@@ -7,12 +7,12 @@
 
 - [x] T1 [專案] git init、建立 GitHub repo，推送目前的 CLAUDE.md／TASKS.md／docs
 - [x] T2 [專案] 建立 Vite + React + TypeScript 專案、Vitest 設定、目錄結構與 base 路徑設定（依賴 T1）
-- [ ] T3 [專案] GitHub Actions 自動部署到 GitHub Pages（需確認）（依賴 T2） ⏳待確認
-- [ ] T4 [core] 資料模型（檔案、節點、樣式、公式、圖片參照）與節點操作（新增子／同層、刪除、編輯、移動、收合）＋單元測試（依賴 T2）
-- [ ] T5 [core] 版面計算：心智圖（左右放射）、邏輯圖（向右）＋單元測試（依賴 T4）
-- [ ] T6 [store] 應用狀態與復原／重做＋單元測試（依賴 T4）
-- [ ] T7 [components] 畫布：繪製節點與連線、滾輪縮放、拖曳平移、置中（需確認）（依賴 T5, T6）
-- [ ] T8 [components] 節點選取、雙擊編輯文字、快捷鍵（Tab／Enter／Delete／方向鍵／復原重做）（需確認）（依賴 T7）
+- [x] T3 [專案] GitHub Actions 自動部署到 GitHub Pages（需確認）（依賴 T2）
+- [x] T4 [core] 資料模型（檔案、節點、樣式、公式、圖片參照）與節點操作（新增子／同層、刪除、編輯、移動、收合）＋單元測試（依賴 T2）
+- [x] T5 [core] 版面計算：心智圖（左右放射）、邏輯圖（向右）＋單元測試（依賴 T4）
+- [x] T6 [store] 應用狀態與復原／重做＋單元測試（依賴 T4）
+- [ ] T7 [components] 畫布：繪製節點與連線、滾輪縮放、拖曳平移、置中（需確認）（依賴 T5, T6） ⏳待確認
+- [ ] T8 [components] 節點選取、雙擊編輯文字、快捷鍵（Tab／Enter／Delete／方向鍵／復原重做）（需確認）（依賴 T7） ⏳待確認
 - [ ] T9 [components] 收合／展開分支（需確認）（依賴 T8）
 - [ ] T10 [components] 拖曳節點改變父節點或順序（需確認）（依賴 T8）
 - [ ] T11 [components] 版面切換（心智圖／邏輯圖）（需確認）（依賴 T7）
