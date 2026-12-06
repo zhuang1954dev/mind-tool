@@ -2,7 +2,7 @@
 
 ## 心智圖工具 MVP（2026-12-06）
 
-> 個人用網頁版心智圖工具第一版，桌面瀏覽器操作，資料存本機 IndexedDB，部署到 GitHub Pages。
+> 個人用網頁版心智圖工具第一版，以桌面瀏覽器為主，手機支援基本編輯，資料存本機 IndexedDB，部署到 GitHub Pages。
 > 規格見 [docs/specs/2026-12-06-mind-map-mvp.md](docs/specs/2026-12-06-mind-map-mvp.md)
 
 - [x] T1 [專案] git init、建立 GitHub repo，推送目前的 CLAUDE.md／TASKS.md／docs
@@ -14,10 +14,13 @@
 - [x] T7 [components] 畫布：繪製節點與連線、滾輪縮放、拖曳平移、置中（需確認）（依賴 T5, T6）
 - [x] T8 [components] 節點選取、雙擊編輯文字、快捷鍵（Tab／Enter／Delete／方向鍵／復原重做）（需確認）（依賴 T7）
 - [ ] T9 [components] 收合／展開分支（需確認）（依賴 T8） ⏳待確認
+- [ ] T9a [components] 工具列：新增子節點、新增同層、刪除、收合／展開、復原、重做按鈕（需確認）（依賴 T9）
+- [ ] T9b [components] 觸控操作：單指拖曳平移、兩指縮放、點選、點兩下編輯；停用瀏覽器原生縮放（需確認）（依賴 T8）
+- [ ] T9c [components] 手機版面：工具列與控制列適應手機寬度、編輯時虛擬鍵盤不遮住節點（需確認）（依賴 T9a, T9b）
 - [ ] T10 [components] 拖曳節點改變父節點或順序（需確認）（依賴 T8）
 - [ ] T11 [components] 版面切換（心智圖／邏輯圖）（需確認）（依賴 T7）
 - [ ] T12 [storage] 資料存取介面與 IndexedDB 實作（檔案、圖片）＋單元測試（依賴 T4）
-- [ ] T13 [components] 自動存檔與多檔管理（列表、新增、重新命名、刪除、開啟）（需確認）（依賴 T6, T12）
+- [ ] T13 [components] 自動存檔與多檔管理（列表、新增、重新命名、刪除、開啟）；須支援手機操作（需確認）（依賴 T6, T12）
 - [ ] T14 [components] 節點樣式面板（背景色、文字色、字體大小、形狀）（需確認）（依賴 T8）
 - [ ] T15 [components] 數學公式：插入／編輯 LaTeX，KaTeX 渲染（需確認）（依賴 T8）
 - [ ] T16 [components] 圖片：上傳、貼上、調整大小（需確認）（依賴 T8, T12）
