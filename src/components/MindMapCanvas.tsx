@@ -48,10 +48,11 @@ function edgePath(parent: NodeBox, child: NodeBox): string {
 interface Props {
   store: EditorStore
   loadImage: LoadImage
+  saveImage: (blob: Blob) => Promise<string>
   bottomInset?: number
 }
 
-export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
+export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: Props) {
   const state = useEditorState(store)
   const file = currentFile(state)
   const measure = useNodeMeasure()
@@ -391,6 +392,7 @@ export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
             box={boxes[editingId]}
             store={store}
             loadImage={loadImage}
+            saveImage={saveImage}
             caretPoint={editPoint?.id === editingId ? editPoint.point : null}
           />
         )}

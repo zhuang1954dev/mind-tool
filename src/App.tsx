@@ -49,6 +49,7 @@ function App() {
               key={`${fileId}:${layout}`}
               store={store}
               loadImage={session.loadImage}
+              saveImage={session.saveImage}
               bottomInset={cover}
             />
           </main>

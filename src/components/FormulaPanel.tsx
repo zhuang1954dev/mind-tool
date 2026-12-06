@@ -2,26 +2,21 @@ import { useEffect, useRef, useState } from 'react'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import type { FormulaEdit } from './editorBridge'
-import { activeEditor } from './editorBridge'
 import { renderFormula } from './formula'
 import { useCoverHeight } from './useCoverHeight'
 import './FormulaPanel.css'
 
 interface Props {
   store: EditorStore
-  /** 修改既有公式；null 為插入新公式 */
-  edit: FormulaEdit | null
   onClose: () => void
   onCoverChange: (height: number) => void
 }
 
-export function FormulaPanel({ store, edit, onClose, onCoverChange }: Props) {
+export function FormulaPanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const state = useEditorState(store)
   const node = state.selectedId ? currentFile(state).nodes[state.selectedId] : undefined
-  const usable = edit !== null || state.editingId !== null || node !== undefined
-  const [draft, setDraft] = useState(edit?.latex ?? '')
+  const [draft, setDraft] = useState('')
   useCoverHeight(ref, onCoverChange)
 
   useEffect(() => {
@@ -32,47 +27,26 @@ export function FormulaPanel({ store, edit, onClose, onCoverChange }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [store, onClose])
 
+  const latex = draft.trim()
   const apply = () => {
-    const latex = draft.trim()
-    if (edit) edit.apply(latex)
-    else if (latex) {
-      const editor = activeEditor()
-      if (editor) editor.insertFormula(latex)
-      else if (node) store.updateContent(node.id, [...node.content, { type: 'formula', latex }])
-    }
-    onClose()
+    if (!node || !latex) return
+    store.updateContent(node.id, [...node.content, { type: 'formula', latex }])
+    setDraft('')
   }
 
-  const remove = () => {
-    edit?.apply('')
-    onClose()
-  }
+  const hint = state.editingId !== null ? '編輯中請直接貼上公式（$...$）' : !node ? '請先選取節點' : null
 
   return (
-    <div
-      ref={ref}
-      className="toolbar-panel formula-panel"
-      role="dialog"
-      aria-label="公式"
-      data-keep-editing
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-        } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault()
-          apply()
-        }
-      }}
-    >
+    <div ref={ref} className="toolbar-panel formula-panel" role="dialog" aria-label="公式">
       <div className="panel-header">
         <span className="panel-heading">公式</span>
         <button type="button" className="panel-close" onClick={onClose}>
           關閉
         </button>
       </div>
-      {usable ? (
+      {hint ? (
+        <p className="formula-hint">{hint}</p>
+      ) : (
         <div className="formula-body">
           <textarea
             className="formula-input"
@@ -81,26 +55,21 @@ export function FormulaPanel({ store, edit, onClose, onCoverChange }: Props) {
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
-            autoFocus
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                apply()
+              }
+            }}
           />
-          <div
-            className="formula-preview"
-            dangerouslySetInnerHTML={{ __html: draft.trim() ? renderFormula(draft) : '' }}
-          />
+          <div className="formula-preview" dangerouslySetInnerHTML={{ __html: latex ? renderFormula(latex) : '' }} />
           <div className="formula-actions">
-            {edit && (
-              <button type="button" onClick={remove}>
-                刪除
-              </button>
-            )}
-            <button type="button" title="Ctrl/⌘+Enter" disabled={!edit && !draft.trim()} onClick={apply}>
-              {edit ? '套用' : '插入'}
+            <button type="button" title="加在節點最後（Ctrl/⌘+Enter）" disabled={!latex} onClick={apply}>
+              加入
             </button>
           </div>
         </div>
-      ) : (
-        <p className="formula-hint">請先選取節點</p>
       )}
     </div>
   )

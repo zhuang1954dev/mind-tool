@@ -1,10 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { ClipboardEvent, FocusEvent, KeyboardEvent, MouseEvent } from 'react'
+import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react'
 import type { NodeBox } from '../core/layout'
+import { plainText, textContent } from '../core/content'
 import type { MindNode, Segment } from '../core/model'
+import { parseFormulaText } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
 import { contentFromDom, contentToHtml } from './contentDom'
-import { editFormula, registerEditor } from './editorBridge'
+import { clipboardSegments } from './clipboardContent'
+import { registerEditor } from './editorBridge'
+import { imageFromClipboard, storeImage } from './imageFile'
 import type { LoadImage } from './imageUrl'
 import { imageUrl } from './imageUrl'
 import { fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
@@ -20,9 +24,12 @@ interface Props {
   box: NodeBox
   store: EditorStore
   loadImage: LoadImage
+  saveImage: SaveImage
   /** 進入編輯時點擊的位置（相對節點左上角）；沒有時全選 */
   caretPoint: CaretPoint | null
 }
+
+type SaveImage = (blob: Blob) => Promise<string>
 
 const ENTER_GUARD_MS = 600
 
@@ -51,17 +58,19 @@ function placeCaret(el: HTMLElement, offset: CaretPoint | null) {
   selection.addRange(range)
 }
 
-function hydrateImages(el: HTMLElement, load: LoadImage) {
-  el.querySelectorAll<HTMLElement>('[data-asset-id]').forEach((span) => {
-    void imageUrl(load, span.dataset.assetId!).then((url) => {
-      if (!url) return
-      const img = document.createElement('img')
-      img.src = url
-      img.alt = ''
-      img.draggable = false
-      span.replaceChildren(img)
-    })
+function hydrateImage(span: HTMLElement, load: LoadImage) {
+  void imageUrl(load, span.dataset.assetId!).then((url) => {
+    if (!url) return
+    const img = document.createElement('img')
+    img.src = url
+    img.alt = ''
+    img.draggable = false
+    span.replaceChildren(img)
   })
+}
+
+function hydrateImages(el: HTMLElement, load: LoadImage) {
+  el.querySelectorAll<HTMLElement>('[data-asset-id]').forEach((span) => hydrateImage(span, load))
 }
 
 function atomOf(segment: Segment): Node {
@@ -70,17 +79,73 @@ function atomOf(segment: Segment): Node {
   return template.content.firstChild!
 }
 
-function createActions(nodeId: string, store: EditorStore, setDraft: (content: Segment[]) => void) {
+function createActions(
+  nodeId: string,
+  store: EditorStore,
+  load: LoadImage,
+  save: SaveImage,
+  setDraft: (content: Segment[]) => void,
+) {
   let done = false
   let element: HTMLElement | null = null
-  /** 最後一次在編輯器內的游標，開面板後插入用 */
+  /** 最後一次在編輯器內的游標 */
   let saved: Range | null = null
+  /** 正在以 $...$ 原始碼修改的公式 */
+  let source: HTMLElement | null = null
   const root = () => element!
   const read = () => contentFromDom(root())
   const update = () => setDraft(read())
-  const saveAfter = (node: Node) => {
-    saved = document.createRange()
-    saved.setStartAfter(node)
+
+  const nodesFor = (segments: Segment[]): Node[] =>
+    segments.map((segment) => {
+      if (segment.type === 'text') return document.createTextNode(segment.text)
+      const atom = atomOf(segment)
+      if (atom instanceof HTMLElement && segment.type === 'image') hydrateImage(atom, load)
+      return atom
+    })
+
+  const placeCaretAt = (range: Range) => {
+    saved = range
+    if (document.activeElement !== root()) return
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }
+
+  const currentRange = (): Range => {
+    const selection = window.getSelection()
+    if (selection && selection.rangeCount > 0 && root().contains(selection.getRangeAt(0).startContainer)) {
+      return selection.getRangeAt(0).cloneRange()
+    }
+    if (saved && root().contains(saved.startContainer)) return saved.cloneRange()
+    const range = document.createRange()
+    range.selectNodeContents(root())
+    range.collapse(false)
+    return range
+  }
+
+  const insert = (segments: Segment[], range: Range) => {
+    range.deleteContents()
+    const nodes = nodesFor(segments)
+    const fragment = document.createDocumentFragment()
+    fragment.append(...nodes)
+    range.insertNode(fragment)
+    const last = nodes[nodes.length - 1]
+    if (last) {
+      const after = document.createRange()
+      after.setStartAfter(last)
+      placeCaretAt(after)
+    }
+    update()
+  }
+
+  /** 原始碼轉回內容：$...$ 成為公式，刪掉 $ 則成為文字 */
+  const closeSource = () => {
+    const el = source
+    source = null
+    if (!el?.isConnected) return
+    el.replaceWith(...nodesFor(parseFormulaText(el.textContent ?? '')))
+    update()
   }
 
   return {
@@ -90,6 +155,7 @@ function createActions(nodeId: string, store: EditorStore, setDraft: (content: S
     update,
     commit() {
       if (done) return
+      closeSource()
       done = true
       store.updateContent(nodeId, read())
     },
@@ -97,58 +163,57 @@ function createActions(nodeId: string, store: EditorStore, setDraft: (content: S
       done = true
       store.stopEditing()
     },
-    saveSelection() {
+    onSelectionChange() {
       const selection = window.getSelection()
       if (!selection || selection.rangeCount === 0) return
       const range = selection.getRangeAt(0)
-      if (root().contains(range.startContainer)) saved = range.cloneRange()
+      if (!root().contains(range.startContainer)) return
+      saved = range.cloneRange()
+      if (source && !source.contains(range.startContainer)) closeSource()
     },
-    resume() {
-      root().focus({ preventScroll: true })
-      const selection = window.getSelection()
-      if (!selection || !saved) return
-      selection.removeAllRanges()
-      selection.addRange(saved)
-    },
-    insertFormula(latex: string) {
-      let range = saved && root().contains(saved.startContainer) ? saved : null
-      if (!range) {
-        range = document.createRange()
-        range.selectNodeContents(root())
-        range.collapse(false)
-      }
-      const atom = atomOf({ type: 'formula', latex })
-      range.deleteContents()
-      range.insertNode(atom)
-      saveAfter(atom)
+    /** 公式就地展開為 $latex$，游標放在結尾 $ 前 */
+    openSource(span: HTMLElement) {
+      closeSource()
+      const latex = span.dataset.latex ?? ''
+      const el = document.createElement('span')
+      el.className = 'mind-formula-source'
+      el.textContent = `$${latex}$`
+      span.replaceWith(el)
+      source = el
+      const range = document.createRange()
+      range.setStart(el.firstChild!, latex.length + 1)
+      placeCaretAt(range)
       update()
     },
-    editFormula(span: HTMLElement) {
-      saveAfter(span)
-      editFormula({
-        latex: span.dataset.latex ?? '',
-        apply(latex) {
-          if (latex) {
-            const atom = atomOf({ type: 'formula', latex })
-            span.replaceWith(atom)
-            saveAfter(atom)
-          } else {
-            saved = document.createRange()
-            saved.setStartBefore(span)
-            span.remove()
-          }
-          update()
-        },
-      })
+    paste(data: DataTransfer) {
+      const range = currentRange()
+      const file = imageFromClipboard(data)
+      if (file) {
+        void storeImage(save, file).then(
+          (image) => {
+            if (!done) insert([image], range)
+          },
+          () => undefined,
+        )
+        return
+      }
+      // 修改公式原始碼時只貼純文字
+      const segments = source?.contains(range.startContainer)
+        ? textContent(data.getData('text/plain'))
+        : clipboardSegments(data)
+      if (segments.every((segment) => segment.type === 'text')) {
+        document.execCommand('insertText', false, plainText(segments))
+        update()
+      } else insert(segments, range)
     },
   }
 }
 
-export function NodeEditor({ node, box, store, loadImage, caretPoint }: Props) {
+export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const initial = useRef({ content: node.content, caretPoint, loadImage })
   const [draft, setDraft] = useState(node.content)
-  const [actions] = useState(() => createActions(node.id, store, setDraft))
+  const [actions] = useState(() => createActions(node.id, store, loadImage, saveImage, setDraft))
   const mountedAt = useRef(0)
 
   useLayoutEffect(() => {
@@ -161,11 +226,11 @@ export function NodeEditor({ node, box, store, loadImage, caretPoint }: Props) {
     hydrateImages(el, load)
     el.focus({ preventScroll: true })
     placeCaret(el, point)
-    actions.saveSelection()
-    document.addEventListener('selectionchange', actions.saveSelection)
+    actions.onSelectionChange()
+    document.addEventListener('selectionchange', actions.onSelectionChange)
     const unregister = registerEditor(actions)
     return () => {
-      document.removeEventListener('selectionchange', actions.saveSelection)
+      document.removeEventListener('selectionchange', actions.onSelectionChange)
       unregister()
     }
   }, [actions])
@@ -186,24 +251,21 @@ export function NodeEditor({ node, box, store, loadImage, caretPoint }: Props) {
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault()
-    document.execCommand('insertText', false, e.clipboardData.getData('text/plain'))
-    actions.update()
+    actions.paste(e.clipboardData)
   }
 
-  /** 點兩下進入編輯時，第二下落在剛出現的編輯器上，不讓瀏覽器把它當成選字 */
+  /** 點兩下進入編輯時，第二下落在剛出現的編輯器上，不當成選字或點公式 */
+  const isEnteringClick = (e: MouseEvent<HTMLDivElement>) =>
+    e.detail > 1 && performance.now() - mountedAt.current < ENTER_GUARD_MS
+
   const onMouseDown = (e: MouseEvent<HTMLDivElement>) => {
-    if (e.detail > 1 && performance.now() - mountedAt.current < ENTER_GUARD_MS) e.preventDefault()
+    if (isEnteringClick(e)) e.preventDefault()
   }
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (isEnteringClick(e)) return
     const span = (e.target as Element).closest<HTMLElement>('.mind-formula')
-    if (span && e.currentTarget.contains(span)) actions.editFormula(span)
-  }
-
-  /** 焦點移到公式面板時繼續編輯 */
-  const onBlur = (e: FocusEvent<HTMLDivElement>) => {
-    if (e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-keep-editing]')) return
-    actions.commit()
+    if (span && e.currentTarget.contains(span)) actions.openSource(span)
   }
 
   const size = measureNode(node, draft)
@@ -238,7 +300,7 @@ export function NodeEditor({ node, box, store, loadImage, caretPoint }: Props) {
       onMouseDown={onMouseDown}
       onClick={onClick}
       onDrop={(e) => e.preventDefault()}
-      onBlur={onBlur}
+      onBlur={actions.commit}
     />
   )
 }
