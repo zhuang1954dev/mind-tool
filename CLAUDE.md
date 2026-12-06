@@ -26,6 +26,12 @@
 - 所有修改心智圖的操作都要經過 store，才能納入復原／重做
 - 介面文字使用繁體中文
 
+## Commit 規範
+
+- 格式：`<type>(<scope>): <subject>`，scope 可省略
+- type 限用：init、feat、fix、refactor、perf、docs、test、build、ci、chore、revert
+- subject 不超過 72 個字元
+
 ## req 設定
 
 - 模組規範：停用
