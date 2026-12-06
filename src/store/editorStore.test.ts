@@ -194,4 +194,26 @@ describe('editorStore', () => {
     expect(file(store).title).toBe('新標題')
     expect(store.getState().history.past).toHaveLength(0)
   })
+
+  it('setLayout 切換版面，可以復原；相同版面不新增紀錄', () => {
+    const { store } = setup()
+    store.setLayout('mindmap')
+    expect(store.getState().history.past).toHaveLength(0)
+    store.setLayout('logic')
+    expect(file(store).layout).toBe('logic')
+    store.undo()
+    expect(file(store).layout).toBe('mindmap')
+  })
+
+  it('setStyle 套用到選取節點，可以復原；無選取時不動作', () => {
+    const { store, a } = setup()
+    store.select(null)
+    store.setStyle({ color: '#e53e3e' })
+    expect(store.getState().history.past).toHaveLength(0)
+    store.select(a)
+    store.setStyle({ color: '#e53e3e' })
+    expect(file(store).nodes[a].style.color).toBe('#e53e3e')
+    store.undo()
+    expect(file(store).nodes[a].style.color).toBeUndefined()
+  })
 })

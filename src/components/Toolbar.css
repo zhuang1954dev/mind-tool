@@ -40,6 +40,10 @@
   cursor: default;
 }
 
+.style-menu {
+  margin-left: auto;
+}
+
 @media (max-width: 640px) {
   .toolbar {
     gap: 4px;
@@ -49,19 +53,23 @@
   }
 
   .toolbar-group:nth-child(1) {
-    flex: 1;
-  }
-
-  .toolbar-group:nth-child(2) {
     flex: 3;
   }
 
-  .toolbar-group:nth-child(3) {
+  .toolbar-group:nth-child(2) {
     flex: 1;
   }
 
-  .toolbar-group:nth-child(4) {
+  .toolbar-group:nth-child(3) {
     flex: 2;
+  }
+
+  .toolbar .toolbar-layout {
+    display: none;
+  }
+
+  .toolbar .file-menu {
+    flex: 1;
   }
 
   .toolbar-group + .toolbar-group {

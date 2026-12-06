@@ -11,7 +11,7 @@ import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
 import { NodeEditor } from './NodeEditor'
-import { FONT_FAMILY, fontSizeOf, lineHeightOf, measureNode } from './nodeAppearance'
+import { FONT_FAMILY, fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
 
@@ -297,12 +297,13 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
         {Object.entries(boxes).map(([id, box]) => {
           const node = file.nodes[id]
           const fontSize = fontSizeOf(node)
+          const padding = paddingOf(node)
           const collapsible = box.side !== 'root' && node.children.length > 0
           return [
             <div
               key={id}
               data-id={id}
-              className={`mind-node${box.side === 'root' ? ' is-root' : ''}${
+              className={`mind-node shape-${node.style.shape ?? 'rounded'}${box.side === 'root' ? ' is-root' : ''}${
                 id === selectedId ? ' is-selected' : ''
               }${drop?.nodeId === id ? ' is-dragging' : ''}${
                 drop?.target?.position === 'child' && drop.target.targetId === id
@@ -314,8 +315,11 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
                 top: box.y,
                 width: box.width,
                 height: box.height,
+                padding: `${padding.y}px ${padding.x}px`,
                 fontSize,
                 lineHeight: `${lineHeightOf(fontSize)}px`,
+                background: node.style.background,
+                color: node.style.color,
               }}
               onClick={() => onNodeClick(id)}
               onDoubleClick={() => store.startEditing(id)}

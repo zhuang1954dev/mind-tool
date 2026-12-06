@@ -1,4 +1,4 @@
-import type { MindFile } from '../core/model'
+import type { Layout, MindFile, NodeStyle } from '../core/model'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
@@ -21,6 +21,9 @@ export interface EditorStore {
   updateText(id: string, text: string): void
   moveNode(id: string, parentId: string, index: number): void
   setCollapsed(id: string, collapsed: boolean): void
+  setLayout(layout: Layout): void
+  /** 套用樣式到選取節點 */
+  setStyle(patch: Partial<NodeStyle>): void
   undo(): void
   redo(): void
   /** 開啟另一個檔案：重設復原紀錄與選取 */
@@ -135,6 +138,16 @@ export function createEditorStore(file: MindFile): EditorStore {
       const selectedId =
         state.selectedId && isVisible(next, state.selectedId) ? state.selectedId : id
       apply(next, selectedId)
+    },
+    setLayout(layout) {
+      const next = ops.setLayout(currentFile(state), layout)
+      if (next !== currentFile(state)) apply(next)
+    },
+    setStyle(patch) {
+      const { selectedId } = state
+      if (!selectedId) return
+      const next = ops.setStyle(currentFile(state), selectedId, patch)
+      if (next !== currentFile(state)) apply(next)
     },
     undo() {
       moveInHistory(history.undo(state.history))
