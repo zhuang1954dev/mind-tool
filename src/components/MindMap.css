@@ -45,6 +45,7 @@
   border-radius: 6px;
   background: #fff;
   white-space: pre;
+  text-align: center;
   cursor: default;
 }
 
@@ -67,4 +68,26 @@
   background: #fff;
   font-size: 13px;
   cursor: default;
+}
+
+.mind-node.is-selected {
+  outline: 2px solid #3182ce;
+  outline-offset: 2px;
+}
+
+.mind-editor {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid #3182ce;
+  border-radius: 6px;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  text-align: center;
+  font-family: inherit;
+  color: #1a202c;
+  background: #fff;
 }

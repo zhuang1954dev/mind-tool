@@ -5,7 +5,9 @@ import type { NodeBox } from '../core/layout'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
+import { NodeEditor } from './NodeEditor'
 import { FONT_FAMILY, fontSizeOf, lineHeightOf, measureNode } from './nodeAppearance'
+import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
 
 interface Viewport {
@@ -19,10 +21,12 @@ interface Pan {
   startY: number
   originX: number
   originY: number
+  moved: boolean
 }
 
 const MIN_SCALE = 0.2
 const MAX_SCALE = 3
+const CLICK_TOLERANCE = 3
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -45,6 +49,9 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   const panRef = useRef<Pan | null>(null)
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
+  const { selectedId, editingId } = state
+
+  useShortcuts(store, boxes)
 
   const center = useCallback(() => {
     const el = containerRef.current
@@ -74,23 +81,33 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
-    if ((e.target as Element).closest('.mind-node, .mind-controls')) return
+    if ((e.target as Element).closest('.mind-node, .mind-editor, .mind-controls')) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    panRef.current = { startX: e.clientX, startY: e.clientY, originX: viewport.x, originY: viewport.y }
+    panRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: viewport.x,
+      originY: viewport.y,
+      moved: false,
+    }
     setPanning(true)
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const pan = panRef.current
     if (!pan) return
+    const dx = e.clientX - pan.startX
+    const dy = e.clientY - pan.startY
+    if (Math.abs(dx) + Math.abs(dy) > CLICK_TOLERANCE) pan.moved = true
     setViewport((v) => ({
       ...v,
-      x: pan.originX + e.clientX - pan.startX,
-      y: pan.originY + e.clientY - pan.startY,
+      x: pan.originX + dx,
+      y: pan.originY + dy,
     }))
   }
 
   const onPointerUp = () => {
+    if (panRef.current && !panRef.current.moved) store.select(null)
     panRef.current = null
     setPanning(false)
   }
@@ -121,7 +138,9 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
           return (
             <div
               key={id}
-              className={`mind-node${box.side === 'root' ? ' is-root' : ''}`}
+              className={`mind-node${box.side === 'root' ? ' is-root' : ''}${
+                id === selectedId ? ' is-selected' : ''
+              }`}
               style={{
                 left: box.x,
                 top: box.y,
@@ -130,11 +149,21 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
                 fontSize,
                 lineHeight: `${lineHeightOf(fontSize)}px`,
               }}
+              onClick={() => store.select(id)}
+              onDoubleClick={() => store.startEditing(id)}
             >
-              {node.text}
+              {id === editingId ? '' : node.text}
             </div>
           )
         })}
+        {editingId && boxes[editingId] && (
+          <NodeEditor
+            key={editingId}
+            node={file.nodes[editingId]}
+            box={boxes[editingId]}
+            store={store}
+          />
+        )}
       </div>
       <div className="mind-controls">
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={center}>
