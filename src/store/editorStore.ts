@@ -121,8 +121,9 @@ export function createEditorStore(file: MindFile): EditorStore {
       apply(next)
     },
     moveNode(id, parentId, index) {
-      const next = ops.moveNode(currentFile(state), id, parentId, index)
-      if (next !== currentFile(state)) apply(next)
+      const expanded = ops.setCollapsed(currentFile(state), parentId, false)
+      const next = ops.moveNode(expanded, id, parentId, index)
+      if (next !== expanded) apply(next)
     },
     setCollapsed(id, collapsed) {
       const next = ops.setCollapsed(currentFile(state), id, collapsed)

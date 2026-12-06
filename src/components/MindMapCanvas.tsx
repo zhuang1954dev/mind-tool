@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { DropTarget } from '../core/dropTarget'
+import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewSize, Viewport } from '../core/viewport'
@@ -16,11 +18,18 @@ import './MindMap.css'
 type Gesture =
   | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
   | { kind: 'pinch'; origin: Viewport; from: [Point, Point] }
+  | { kind: 'drag'; pointerId: number; nodeId: string; start: Point; active: boolean }
+
+interface DropState {
+  nodeId: string
+  target: DropTarget | null
+}
 
 const CLICK_TOLERANCE = 3
 const DOUBLE_TAP_MS = 300
 const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
+const DROP_LINE_OFFSET = 6
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
   const startY = parent.y + parent.height / 2
@@ -41,7 +50,22 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   const lastTapRef = useRef<{ id: string; time: number } | null>(null)
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
+  const [drop, setDrop] = useState<DropState | null>(null)
+  const suppressClickRef = useRef(false)
   const { selectedId, editingId } = state
+  const dragging = drop !== null
+
+  useEffect(() => {
+    if (!dragging) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      gestureRef.current = null
+      setDrop(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [dragging])
 
   useShortcuts(store, boxes)
 
@@ -109,9 +133,19 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const target = e.target as Element
     if (target.closest('.mind-toggle, .mind-editor, .mind-controls')) return
+    suppressClickRef.current = false
     const pointers = pointersRef.current
     pointers.set(e.pointerId, localPoint(e))
-    if (pointers.size === 2) {
+    const nodeElement = target.closest<HTMLElement>('.mind-node')
+    if (pointers.size === 1 && nodeElement && e.pointerType === 'mouse') {
+      gestureRef.current = {
+        kind: 'drag',
+        pointerId: e.pointerId,
+        nodeId: nodeElement.dataset.id!,
+        start: localPoint(e),
+        active: false,
+      }
+    } else if (pointers.size === 2) {
       gestureRef.current = { kind: 'pinch', origin: viewport, from: firstTwoPointers() }
       setPanning(false)
     } else if (pointers.size === 1 && !target.closest('.mind-node')) {
@@ -140,6 +174,19 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
       const dy = point.y - gesture.start.y
       if (Math.abs(dx) + Math.abs(dy) > CLICK_TOLERANCE) gesture.moved = true
       setViewport({ ...gesture.origin, x: gesture.origin.x + dx, y: gesture.origin.y + dy })
+    } else if (gesture?.kind === 'drag' && gesture.pointerId === e.pointerId) {
+      const dx = point.x - gesture.start.x
+      const dy = point.y - gesture.start.y
+      if (!gesture.active) {
+        if (Math.abs(dx) + Math.abs(dy) <= CLICK_TOLERANCE) return
+        gesture.active = true
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      const world = {
+        x: (point.x - viewport.x) / viewport.scale,
+        y: (point.y - viewport.y) / viewport.scale,
+      }
+      setDrop({ nodeId: gesture.nodeId, target: findDropTarget(file, boxes, gesture.nodeId, world) })
     }
   }
 
@@ -156,6 +203,14 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
       setPanning(false)
     } else if (gesture?.kind === 'pinch' && pointers.size < 2) {
       gestureRef.current = null
+    } else if (gesture?.kind === 'drag' && gesture.pointerId === e.pointerId) {
+      if (gesture.active) {
+        suppressClickRef.current = true
+        const target = drop?.target
+        if (e.type === 'pointerup' && target) store.moveNode(gesture.nodeId, target.parentId, target.index)
+      }
+      gestureRef.current = null
+      setDrop(null)
     }
   }
 
@@ -174,6 +229,10 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   }
 
   const onNodeClick = (id: string) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      return
+    }
     if (store.getState().editingId === id) return
     commitEditing()
     store.select(id)
@@ -182,7 +241,7 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   return (
     <div
       ref={containerRef}
-      className={`mind-canvas${panning ? ' is-panning' : ''}`}
+      className={`mind-canvas${panning ? ' is-panning' : ''}${dragging ? ' is-dragging' : ''}`}
       style={{ fontFamily: FONT_FAMILY }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -206,8 +265,13 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
           return [
             <div
               key={id}
+              data-id={id}
               className={`mind-node${box.side === 'root' ? ' is-root' : ''}${
                 id === selectedId ? ' is-selected' : ''
+              }${drop?.nodeId === id ? ' is-dragging' : ''}${
+                drop?.target?.position === 'child' && drop.target.targetId === id
+                  ? ' is-drop-child'
+                  : ''
               }`}
               style={{
                 left: box.x,
@@ -243,6 +307,21 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
             ),
           ]
         })}
+        {drop?.target && drop.target.position !== 'child' && (
+          <div
+            className="mind-drop-line"
+            style={{
+              left: boxes[drop.target.targetId].x,
+              top:
+                drop.target.position === 'before'
+                  ? boxes[drop.target.targetId].y - DROP_LINE_OFFSET
+                  : boxes[drop.target.targetId].y +
+                    boxes[drop.target.targetId].height +
+                    DROP_LINE_OFFSET,
+              width: boxes[drop.target.targetId].width,
+            }}
+          />
+        )}
         {editingId && boxes[editingId] && (
           <NodeEditor
             key={editingId}
