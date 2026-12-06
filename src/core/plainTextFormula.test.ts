@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseFormulaText } from './plainTextFormula'
+import { editableOffset, formulaToText, parseFormulaText, textToFormula } from './plainTextFormula'
 
 const f = (latex: string) => ({ type: 'formula', latex })
 const t = (text: string) => ({ type: 'text', text })
@@ -35,5 +35,41 @@ describe('parseFormulaText', () => {
     expect(parseFormulaText('$x')).toEqual([t('$x')])
     expect(parseFormulaText('$$ $$')).toEqual([t('$$ $$')])
     expect(parseFormulaText('\\(x')).toEqual([t('\\(x')])
+  })
+})
+
+describe('formulaToText／textToFormula', () => {
+  const image = { type: 'image', assetId: 'img1', width: 100, height: 50 } as const
+
+  it('公式轉為 $latex$ 文字，轉回後一致', () => {
+    const content = [t('面積 '), f('\\pi r^2'), t(' 公分'), image, f('x')]
+    const text = formulaToText(content as never)
+    expect(text).toEqual([t('面積 $\\pi r^2$ 公分'), image, t('$x$')])
+    expect(textToFormula(text)).toEqual(content)
+  })
+
+  it('文字中會被誤判為公式的 $ 改寫為 \\$，轉回後仍是文字', () => {
+    const content = [t('價格 $a$ 與 '), f('y')]
+    const text = formulaToText(content as never)
+    expect(text).toEqual([t('價格 \\$a\\$ 與 $y$')])
+    expect(textToFormula(text)).toEqual(content)
+  })
+
+  it('editableOffset 換算展開後的位置', () => {
+    const content = [t('面積 '), f('\\pi'), t(' 公分'), image] as never
+    expect(editableOffset(content, 0, 1)).toBe(1)
+    expect(editableOffset(content, 1, 0)).toBe(3)
+    expect(editableOffset(content, 1, 1)).toBe(8)
+    expect(editableOffset(content, 2, 2)).toBe(10)
+    expect(editableOffset(content, 3, 1)).toBe(12)
+    expect(editableOffset(content, 9, 0)).toBe(12)
+    expect(editableOffset([t('價格 $a$ 與 '), f('y')] as never, 0, 5)).toBe(6)
+  })
+
+  it('不會誤判的 $ 保持原樣；escapeAll 時一律改寫', () => {
+    const content = [t('$5 到 $6')]
+    expect(formulaToText(content as never)).toEqual(content)
+    expect(formulaToText([...content, f('x')] as never, true)).toEqual([t('\\$5 到 \\$6$x$')])
+    expect(textToFormula([t('\\$5 到 \\$6 值 $x$')] as never)).toEqual([t('$5 到 $6 值 '), f('x')])
   })
 })

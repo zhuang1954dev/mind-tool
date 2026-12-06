@@ -97,12 +97,6 @@
   outline-offset: 2px;
 }
 
-.mind-formula-source {
-  border-radius: 3px;
-  background: #ebf4ff;
-  color: #2b6cb0;
-}
-
 .mind-editor {
   position: absolute;
   box-sizing: border-box;
@@ -209,7 +203,7 @@
 
 .mind-image {
   display: inline-block;
-  vertical-align: bottom;
+  vertical-align: middle;
 }
 
 .mind-image img {
