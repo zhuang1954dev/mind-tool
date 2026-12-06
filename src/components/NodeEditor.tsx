@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 import type { NodeBox } from '../core/layout'
 import type { MindNode } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
-import { fontSizeOf, lineHeightOf, measureNode } from './nodeAppearance'
+import { FORMULA_GAP, fontSizeOf, lineHeightOf, measureNode } from './nodeAppearance'
 
 interface Props {
   node: MindNode
@@ -43,7 +43,7 @@ export function NodeEditor({ node, box, store }: Props) {
     }
   }
 
-  const size = measureNode({ ...node, formula: undefined }, draft)
+  const size = measureNode({ ...node, formula: undefined, image: undefined }, draft)
   const left =
     box.side === 'left'
       ? box.x + box.width - size.width
@@ -60,7 +60,11 @@ export function NodeEditor({ node, box, store }: Props) {
       spellCheck={false}
       style={{
         left,
-        top: node.formula ? box.y : box.y + (box.height - size.height) / 2,
+        top: node.image
+          ? box.y + node.image.height + FORMULA_GAP
+          : node.formula
+            ? box.y
+            : box.y + (box.height - size.height) / 2,
         width: size.width,
         height: size.height,
         fontSize,

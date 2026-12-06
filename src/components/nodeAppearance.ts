@@ -36,7 +36,7 @@ function textWidth(text: string, fontSize: number): number {
 /** 文字區塊大小（不含留白）；只有公式沒有文字時為 0 */
 export function measureText(node: MindNode, text: string = node.text): Size {
   const fontSize = fontSizeOf(node)
-  if (text === '' && node.formula) return { width: 0, height: 0 }
+  if (text === '' && (node.formula || node.image)) return { width: 0, height: 0 }
   const lines = text.split('\n')
   const widest = Math.max(...lines.map((line) => textWidth(line, fontSize)))
   return { width: Math.ceil(Math.max(widest, MIN_TEXT_WIDTH)), height: lines.length * lineHeightOf(fontSize) }
@@ -49,6 +49,10 @@ export function measureNode(node: MindNode, text: string = node.text): Size {
     const formula = measureFormula(node.formula, fontSizeOf(node))
     content.width = Math.max(content.width, formula.width)
     content.height += (content.height > 0 ? FORMULA_GAP : 0) + formula.height
+  }
+  if (node.image) {
+    content.width = Math.max(content.width, node.image.width)
+    content.height += (content.height > 0 ? FORMULA_GAP : 0) + node.image.height
   }
   return {
     width: content.width + (padding.x + BORDER) * 2,

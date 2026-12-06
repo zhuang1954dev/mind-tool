@@ -13,6 +13,8 @@ import { commitEditing } from './commitEditing'
 import { NodeEditor } from './NodeEditor'
 import { renderFormula } from './formula'
 import { FONT_FAMILY, FORMULA_GAP, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
+import type { LoadImage } from './NodeImageView'
+import { NodeImageView } from './NodeImageView'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
@@ -43,7 +45,13 @@ function edgePath(parent: NodeBox, child: NodeBox): string {
   return `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`
 }
 
-export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; bottomInset?: number }) {
+interface Props {
+  store: EditorStore
+  loadImage: LoadImage
+  bottomInset?: number
+}
+
+export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
   const state = useEditorState(store)
   const file = currentFile(state)
   const measure = useNodeMeasure()
@@ -331,11 +339,15 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
               onDoubleClick={() => store.startEditing(id)}
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
+              {node.image && (
+                <NodeImageView image={node.image} load={loadImage} />
+              )}
+              {node.image && node.text && id !== editingId && <div style={{ height: FORMULA_GAP }} />}
               {id === editingId ? '' : node.text}
               {node.formula && (
                 <div
                   className="mind-formula"
-                  style={{ marginTop: node.text ? FORMULA_GAP : 0 }}
+                  style={{ marginTop: node.text || node.image ? FORMULA_GAP : 0 }}
                   dangerouslySetInnerHTML={{ __html: renderFormula(node.formula) }}
                 />
               )}

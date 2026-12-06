@@ -230,4 +230,15 @@ describe('editorStore', () => {
     store.undo()
     expect(file(store).nodes[a].formula).toBe('x^2')
   })
+
+  it('setImage 設定與移除圖片，可以復原', () => {
+    const { store, a } = setup()
+    const image = { assetId: 'img1', width: 200, height: 100 }
+    store.setImage(a, image)
+    expect(file(store).nodes[a].image).toEqual(image)
+    store.setImage(a, undefined)
+    expect(file(store).nodes[a].image).toBeUndefined()
+    store.undo()
+    expect(file(store).nodes[a].image).toEqual(image)
+  })
 })

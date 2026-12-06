@@ -1,5 +1,5 @@
 import { createId } from './id'
-import type { Layout, MindFile, MindNode, NodeStyle } from './model'
+import type { Layout, MindFile, MindNode, NodeImage, NodeStyle } from './model'
 
 export interface AddResult {
   file: MindFile
@@ -215,5 +215,30 @@ export function setFormula(
   const next: MindNode = { ...node, updatedAt: now }
   if (value) next.formula = value
   else delete next.formula
+  return withNodes(file, { ...file.nodes, [nodeId]: next }, now)
+}
+
+/** 設定圖片；undefined 時移除圖片 */
+export function setImage(
+  file: MindFile,
+  nodeId: string,
+  image: NodeImage | undefined,
+  now: number = Date.now(),
+): MindFile {
+  const node = file.nodes[nodeId]
+  if (!node) return file
+  const current = node.image
+  if (
+    current === image ||
+    (current &&
+      image &&
+      current.assetId === image.assetId &&
+      current.width === image.width &&
+      current.height === image.height)
+  )
+    return file
+  const next: MindNode = { ...node, updatedAt: now }
+  if (image) next.image = { ...image }
+  else delete next.image
   return withNodes(file, { ...file.nodes, [nodeId]: next }, now)
 }

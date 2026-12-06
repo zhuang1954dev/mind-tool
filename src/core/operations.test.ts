@@ -10,6 +10,7 @@ import {
   setStyle,
   setCollapsed,
   setFormula,
+  setImage,
   updateText,
 } from './operations'
 import type { MindFile } from './model'
@@ -299,5 +300,32 @@ describe('setFormula', () => {
     expect(setFormula(withFormula, a, 'x^2 ', T1)).toBe(withFormula)
     expect(setFormula(file, a, '', T1)).toBe(file)
     expect(setFormula(file, 'missing', 'x', T1)).toBe(file)
+  })
+})
+
+describe('setImage', () => {
+  const image = { assetId: 'img1', width: 200, height: 100 }
+
+  it('設定與調整圖片並更新時間戳記', () => {
+    const { file, a } = sample()
+    const next = setImage(file, a, image, T1)
+    expect(next.nodes[a].image).toEqual(image)
+    expect(next.nodes[a].updatedAt).toBe(T1)
+    const resized = setImage(next, a, { ...image, width: 100, height: 50 }, T1)
+    expect(resized.nodes[a].image).toEqual({ assetId: 'img1', width: 100, height: 50 })
+  })
+
+  it('undefined 時移除圖片', () => {
+    const { file, a } = sample()
+    const withImage = setImage(file, a, image, T1)
+    expect('image' in setImage(withImage, a, undefined, T1).nodes[a]).toBe(false)
+  })
+
+  it('沒有變化或節點不存在時回傳原檔案', () => {
+    const { file, a } = sample()
+    const withImage = setImage(file, a, image, T1)
+    expect(setImage(withImage, a, { ...image }, T1)).toBe(withImage)
+    expect(setImage(file, a, undefined, T1)).toBe(file)
+    expect(setImage(file, 'missing', image, T1)).toBe(file)
   })
 })

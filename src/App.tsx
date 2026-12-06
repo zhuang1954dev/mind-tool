@@ -45,7 +45,12 @@ function App() {
         <>
           <Toolbar store={store} session={session} onCoverChange={setCover} />
           <main className="app-canvas">
-            <MindMapCanvas key={`${fileId}:${layout}`} store={store} bottomInset={cover} />
+            <MindMapCanvas
+              key={`${fileId}:${layout}`}
+              store={store}
+              loadImage={session.loadImage}
+              bottomInset={cover}
+            />
           </main>
         </>
       ) : (

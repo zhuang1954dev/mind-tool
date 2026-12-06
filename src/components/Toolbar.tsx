@@ -8,13 +8,14 @@ import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
 import { FilePanel } from './FilePanel'
 import { FormulaPanel } from './FormulaPanel'
+import { ImagePanel } from './ImagePanel'
 import { MoreSheet } from './MoreSheet'
 import { StylePanel } from './StylePanel'
 import './Toolbar.css'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
-type Panel = 'style' | 'formula' | 'file' | 'more'
+type Panel = 'style' | 'formula' | 'image' | 'file' | 'more'
 
 interface ButtonSpec {
   label: string
@@ -107,6 +108,13 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
           pressed: panel === 'formula',
           run: () => togglePanel('formula'),
         },
+        {
+          label: '圖片',
+          title: '節點圖片',
+          enabled: true,
+          pressed: panel === 'image',
+          run: () => togglePanel('image'),
+        },
       ],
     },
     {
@@ -150,6 +158,7 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
   const moreItems = [
     { label: '樣式', detail: '選取節點後設定', run: () => setPanel('style') },
     { label: '公式', detail: '選取節點後編輯 LaTeX', run: () => setPanel('formula') },
+    { label: '圖片', detail: '選取節點後加入圖片', run: () => setPanel('image') },
     {
       label: '版面',
       detail: `${LAYOUT_NAMES[file.layout]}（點一下切換為${LAYOUT_NAMES[otherLayout]}）`,
@@ -170,6 +179,9 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
       ))}
       {panel === 'style' && <StylePanel store={store} onClose={close} onCoverChange={onCoverChange} />}
       {panel === 'formula' && <FormulaPanel store={store} onClose={close} onCoverChange={onCoverChange} />}
+      {panel === 'image' && (
+        <ImagePanel store={store} session={session} onClose={close} onCoverChange={onCoverChange} />
+      )}
       {panel === 'file' && <FilePanel store={store} session={session} onClose={close} />}
       {panel === 'more' && <MoreSheet items={moreItems} onClose={close} />}
     </div>

@@ -202,3 +202,14 @@
 .mind-formula .katex-display {
   margin: 0;
 }
+
+.mind-image {
+  margin: 0 auto;
+}
+
+.mind-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

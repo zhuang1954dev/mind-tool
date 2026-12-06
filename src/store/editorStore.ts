@@ -1,4 +1,4 @@
-import type { Layout, MindFile, NodeStyle } from '../core/model'
+import type { Layout, MindFile, NodeImage, NodeStyle } from '../core/model'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
@@ -26,6 +26,8 @@ export interface EditorStore {
   setStyle(patch: Partial<NodeStyle>): void
   /** 設定選取節點的公式；空白時移除 */
   setFormula(formula: string): void
+  /** 設定指定節點的圖片；undefined 時移除 */
+  setImage(id: string, image: NodeImage | undefined): void
   undo(): void
   redo(): void
   /** 開啟另一個檔案：重設復原紀錄與選取 */
@@ -155,6 +157,10 @@ export function createEditorStore(file: MindFile): EditorStore {
       const { selectedId } = state
       if (!selectedId) return
       const next = ops.setFormula(currentFile(state), selectedId, formula)
+      if (next !== currentFile(state)) apply(next)
+    },
+    setImage(id, image) {
+      const next = ops.setImage(currentFile(state), id, image)
       if (next !== currentFile(state)) apply(next)
     },
     undo() {
