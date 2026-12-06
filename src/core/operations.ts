@@ -1,5 +1,5 @@
 import { createId } from './id'
-import type { MindFile, MindNode } from './model'
+import type { Layout, MindFile, MindNode } from './model'
 
 export interface AddResult {
   file: MindFile
@@ -170,4 +170,9 @@ export function setCollapsed(
 export function renameFile(file: MindFile, title: string, now: number = Date.now()): MindFile {
   if (file.title === title) return file
   return { ...file, title, updatedAt: now }
+}
+
+export function setLayout(file: MindFile, layout: Layout, now: number = Date.now()): MindFile {
+  if (file.layout === layout) return file
+  return { ...file, layout, updatedAt: now }
 }

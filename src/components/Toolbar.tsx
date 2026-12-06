@@ -1,10 +1,14 @@
+import type { Layout } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
+import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
 import { FileMenu } from './FileMenu'
 import './Toolbar.css'
+
+const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
 interface ButtonSpec {
   label: string
@@ -17,11 +21,35 @@ export function Toolbar({ store, session }: { store: EditorStore; session: FileS
   const state = useEditorState(store)
   const available = getAvailableActions(state)
   const toggleLabel = available.collapsed ? '展開' : '收合'
+  const layout = currentFile(state).layout
 
   const toggleCollapse = () => {
     const { selectedId } = store.getState()
     if (selectedId) store.setCollapsed(selectedId, !available.collapsed)
   }
+
+  const layoutButton: ButtonSpec = {
+    label: `版面：${LAYOUT_NAMES[layout]}`,
+    title: `切換為${LAYOUT_NAMES[layout === 'mindmap' ? 'logic' : 'mindmap']}`,
+    enabled: true,
+    run: () => store.setLayout(layout === 'mindmap' ? 'logic' : 'mindmap'),
+  }
+
+  const renderButton = (button: ButtonSpec) => (
+    <button
+      key={button.label}
+      type="button"
+      title={button.title}
+      disabled={!button.enabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        commitEditing()
+        button.run()
+      }}
+    >
+      {button.label}
+    </button>
+  )
 
   const groups: ButtonSpec[][] = [
     [
@@ -45,26 +73,13 @@ export function Toolbar({ store, session }: { store: EditorStore; session: FileS
 
   return (
     <div className="toolbar" role="toolbar">
-      <FileMenu store={store} session={session} />
       {groups.map((group, index) => (
         <div className="toolbar-group" key={index}>
-          {group.map((button) => (
-            <button
-              key={button.label}
-              type="button"
-              title={button.title}
-              disabled={!button.enabled}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                commitEditing()
-                button.run()
-              }}
-            >
-              {button.label}
-            </button>
-          ))}
+          {group.map(renderButton)}
         </div>
       ))}
+      <div className="toolbar-group toolbar-layout">{renderButton(layoutButton)}</div>
+      <FileMenu store={store} session={session} />
     </div>
   )
 }

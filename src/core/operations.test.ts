@@ -6,6 +6,7 @@ import {
   deleteNode,
   moveNode,
   renameFile,
+  setLayout,
   setCollapsed,
   updateText,
 } from './operations'
@@ -233,5 +234,19 @@ describe('renameFile', () => {
   it('標題相同時回傳原檔案', () => {
     const { file } = sample()
     expect(renameFile(file, '主題', T1)).toBe(file)
+  })
+})
+
+describe('setLayout', () => {
+  it('切換版面並更新時間戳記', () => {
+    const { file } = sample()
+    const next = setLayout(file, 'logic', T1)
+    expect(next.layout).toBe('logic')
+    expect(next.updatedAt).toBe(T1)
+  })
+
+  it('版面相同時回傳原檔案', () => {
+    const { file } = sample()
+    expect(setLayout(file, 'mindmap', T1)).toBe(file)
   })
 })

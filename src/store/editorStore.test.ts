@@ -194,4 +194,14 @@ describe('editorStore', () => {
     expect(file(store).title).toBe('新標題')
     expect(store.getState().history.past).toHaveLength(0)
   })
+
+  it('setLayout 切換版面，可以復原；相同版面不新增紀錄', () => {
+    const { store } = setup()
+    store.setLayout('mindmap')
+    expect(store.getState().history.past).toHaveLength(0)
+    store.setLayout('logic')
+    expect(file(store).layout).toBe('logic')
+    store.undo()
+    expect(file(store).layout).toBe('mindmap')
+  })
 })

@@ -15,7 +15,7 @@ function App() {
   const [store] = useState(() => createEditorStore(newFile()))
   const [session] = useState(() => createFileSession(store, createIndexedDbStorage()))
   const [status, setStatus] = useState<Status>('loading')
-  const fileId = currentFile(useEditorState(store)).id
+  const { id: fileId, layout } = currentFile(useEditorState(store))
   useVisualViewport()
 
   useEffect(() => {
@@ -44,7 +44,7 @@ function App() {
         <>
           <Toolbar store={store} session={session} />
           <main className="app-canvas">
-            <MindMapCanvas key={fileId} store={store} />
+            <MindMapCanvas key={`${fileId}:${layout}`} store={store} />
           </main>
         </>
       ) : (
