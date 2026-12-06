@@ -10,6 +10,7 @@ import type { ContentPos } from './contentDom'
 import { ZERO_WIDTH_SPACE, contentFromDom, contentToHtml, rangeAtUnits } from './contentDom'
 import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { registerEditor } from './editorBridge'
+import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import { imageFromClipboard, storeImage } from './imageFile'
 import type { LoadImage } from './imageUrl'
 import { imageUrl } from './imageUrl'
@@ -101,7 +102,10 @@ function createActions(
   let saved: Range | null = null
   const root = () => element!
   const read = () => contentFromDom(root())
-  const update = () => setDraft(read())
+  const update = () => {
+    setDraft(read())
+    highlightFormulas(root())
+  }
 
   const nodesFor = (segments: Segment[]): Node[] =>
     segments.map((segment) => {
@@ -233,6 +237,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     el.innerHTML = contentToHtml(formulaToText(content))
     hydrateImages(el, load)
     padImages(el)
+    highlightFormulas(el)
     el.focus({ preventScroll: true })
     placeCaret(el, content, pos)
     actions.saveSelection()
@@ -241,6 +246,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     return () => {
       document.removeEventListener('selectionchange', actions.saveSelection)
       unregister()
+      clearFormulaHighlight()
     }
   }, [actions])
 
