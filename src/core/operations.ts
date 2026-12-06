@@ -201,3 +201,19 @@ export function setStyle(
     now,
   )
 }
+
+/** 設定公式；空白時移除公式 */
+export function setFormula(
+  file: MindFile,
+  nodeId: string,
+  formula: string,
+  now: number = Date.now(),
+): MindFile {
+  const node = file.nodes[nodeId]
+  const value = formula.trim()
+  if (!node || (node.formula ?? '') === value) return file
+  const next: MindNode = { ...node, updatedAt: now }
+  if (value) next.formula = value
+  else delete next.formula
+  return withNodes(file, { ...file.nodes, [nodeId]: next }, now)
+}

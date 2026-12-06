@@ -43,7 +43,7 @@ export function NodeEditor({ node, box, store }: Props) {
     }
   }
 
-  const size = measureNode(node, draft)
+  const size = measureNode({ ...node, formula: undefined }, draft)
   const left =
     box.side === 'left'
       ? box.x + box.width - size.width
@@ -60,7 +60,7 @@ export function NodeEditor({ node, box, store }: Props) {
       spellCheck={false}
       style={{
         left,
-        top: box.y + (box.height - size.height) / 2,
+        top: node.formula ? box.y : box.y + (box.height - size.height) / 2,
         width: size.width,
         height: size.height,
         fontSize,

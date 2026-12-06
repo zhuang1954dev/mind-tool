@@ -11,7 +11,9 @@ import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
 import { NodeEditor } from './NodeEditor'
-import { FONT_FAMILY, fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
+import { renderFormula } from './formula'
+import { FONT_FAMILY, FORMULA_GAP, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
+import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
 
@@ -44,7 +46,8 @@ function edgePath(parent: NodeBox, child: NodeBox): string {
 export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; bottomInset?: number }) {
   const state = useEditorState(store)
   const file = currentFile(state)
-  const boxes = useMemo(() => computeLayout(file, measureNode), [file])
+  const measure = useNodeMeasure()
+  const boxes = useMemo(() => computeLayout(file, measure), [file, measure])
   const containerRef = useRef<HTMLDivElement>(null)
   const pointersRef = useRef(new Map<number, Point>())
   const gestureRef = useRef<Gesture | null>(null)
@@ -115,7 +118,9 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
   const revealId = editingId ?? (bottomInset > 0 ? selectedId : null)
   const revealBox = revealId ? boxes[revealId] : undefined
   const revealKey =
-    revealBox && size.width > 0 ? `${revealId}:${size.width}x${size.height}:${bottomInset}` : null
+    revealBox && size.width > 0
+      ? `${revealId}:${revealBox.y}:${revealBox.height}:${size.width}x${size.height}:${bottomInset}`
+      : null
   const [revealedKey, setRevealedKey] = useState<string | null>(null)
   if (revealKey !== revealedKey) {
     setRevealedKey(revealKey)
@@ -327,6 +332,13 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
               {id === editingId ? '' : node.text}
+              {node.formula && (
+                <div
+                  className="mind-formula"
+                  style={{ marginTop: node.text ? FORMULA_GAP : 0 }}
+                  dangerouslySetInnerHTML={{ __html: renderFormula(node.formula) }}
+                />
+              )}
             </div>,
             collapsible && (
               <button

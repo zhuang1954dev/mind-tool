@@ -216,4 +216,18 @@ describe('editorStore', () => {
     store.undo()
     expect(file(store).nodes[a].style.color).toBeUndefined()
   })
+
+  it('setFormula 設定選取節點的公式，可以復原；無選取時不動作', () => {
+    const { store, a } = setup()
+    store.select(null)
+    store.setFormula('x^2')
+    expect(store.getState().history.past).toHaveLength(0)
+    store.select(a)
+    store.setFormula('x^2')
+    expect(file(store).nodes[a].formula).toBe('x^2')
+    store.setFormula('')
+    expect(file(store).nodes[a].formula).toBeUndefined()
+    store.undo()
+    expect(file(store).nodes[a].formula).toBe('x^2')
+  })
 })

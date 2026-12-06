@@ -9,6 +9,7 @@ import {
   setLayout,
   setStyle,
   setCollapsed,
+  setFormula,
   updateText,
 } from './operations'
 import type { MindFile } from './model'
@@ -274,5 +275,29 @@ describe('setStyle', () => {
     expect(setStyle(colored, a, { color: '#e53e3e' }, T1)).toBe(colored)
     expect(setStyle(file, a, { color: undefined }, T1)).toBe(file)
     expect(setStyle(file, 'missing', { color: '#e53e3e' }, T1)).toBe(file)
+  })
+})
+
+describe('setFormula', () => {
+  it('設定公式並去除前後空白', () => {
+    const { file, a } = sample()
+    const next = setFormula(file, a, '  x^2  ', T1)
+    expect(next.nodes[a].formula).toBe('x^2')
+    expect(next.nodes[a].updatedAt).toBe(T1)
+    expect(next.updatedAt).toBe(T1)
+  })
+
+  it('空白時移除公式', () => {
+    const { file, a } = sample()
+    const withFormula = setFormula(file, a, 'x^2', T1)
+    expect('formula' in setFormula(withFormula, a, '  ', T1).nodes[a]).toBe(false)
+  })
+
+  it('沒有變化或節點不存在時回傳原檔案', () => {
+    const { file, a } = sample()
+    const withFormula = setFormula(file, a, 'x^2', T1)
+    expect(setFormula(withFormula, a, 'x^2 ', T1)).toBe(withFormula)
+    expect(setFormula(file, a, '', T1)).toBe(file)
+    expect(setFormula(file, 'missing', 'x', T1)).toBe(file)
   })
 })

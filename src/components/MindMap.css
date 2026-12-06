@@ -193,3 +193,12 @@
   background: #3182ce;
   pointer-events: none;
 }
+
+.mind-formula {
+  white-space: normal;
+  line-height: normal;
+}
+
+.mind-formula .katex-display {
+  margin: 0;
+}

@@ -24,6 +24,8 @@ export interface EditorStore {
   setLayout(layout: Layout): void
   /** 套用樣式到選取節點 */
   setStyle(patch: Partial<NodeStyle>): void
+  /** 設定選取節點的公式；空白時移除 */
+  setFormula(formula: string): void
   undo(): void
   redo(): void
   /** 開啟另一個檔案：重設復原紀錄與選取 */
@@ -147,6 +149,12 @@ export function createEditorStore(file: MindFile): EditorStore {
       const { selectedId } = state
       if (!selectedId) return
       const next = ops.setStyle(currentFile(state), selectedId, patch)
+      if (next !== currentFile(state)) apply(next)
+    },
+    setFormula(formula) {
+      const { selectedId } = state
+      if (!selectedId) return
+      const next = ops.setFormula(currentFile(state), selectedId, formula)
       if (next !== currentFile(state)) apply(next)
     },
     undo() {
