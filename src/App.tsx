@@ -15,6 +15,7 @@ function App() {
   const [store] = useState(() => createEditorStore(newFile()))
   const [session] = useState(() => createFileSession(store, createIndexedDbStorage()))
   const [status, setStatus] = useState<Status>('loading')
+  const [cover, setCover] = useState(0)
   const { id: fileId, layout } = currentFile(useEditorState(store))
   useVisualViewport()
 
@@ -42,9 +43,9 @@ function App() {
     <div className="app" style={{ fontFamily: FONT_FAMILY }}>
       {status === 'ready' ? (
         <>
-          <Toolbar store={store} session={session} />
+          <Toolbar store={store} session={session} onCoverChange={setCover} />
           <main className="app-canvas">
-            <MindMapCanvas key={`${fileId}:${layout}`} store={store} />
+            <MindMapCanvas key={`${fileId}:${layout}`} store={store} bottomInset={cover} />
           </main>
         </>
       ) : (

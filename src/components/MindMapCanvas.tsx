@@ -41,7 +41,7 @@ function edgePath(parent: NodeBox, child: NodeBox): string {
   return `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`
 }
 
-export function MindMapCanvas({ store }: { store: EditorStore }) {
+export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; bottomInset?: number }) {
   const state = useEditorState(store)
   const file = currentFile(state)
   const boxes = useMemo(() => computeLayout(file, measureNode), [file])
@@ -112,15 +112,16 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
     return () => observer.disconnect()
   }, [])
 
-  const editingBox = editingId ? boxes[editingId] : undefined
+  const revealId = editingId ?? (bottomInset > 0 ? selectedId : null)
+  const revealBox = revealId ? boxes[revealId] : undefined
   const revealKey =
-    editingBox && size.width > 0 ? `${editingId}:${size.width}x${size.height}` : null
+    revealBox && size.width > 0 ? `${revealId}:${size.width}x${size.height}:${bottomInset}` : null
   const [revealedKey, setRevealedKey] = useState<string | null>(null)
   if (revealKey !== revealedKey) {
     setRevealedKey(revealKey)
-    if (editingBox) {
-      const visible = { width: size.width, height: size.height - CONTROLS_RESERVE }
-      setViewport((v) => ensureVisible(v, editingBox, visible, VISIBLE_MARGIN))
+    if (revealBox) {
+      const visible = { width: size.width, height: size.height - Math.max(CONTROLS_RESERVE, bottomInset) }
+      setViewport((v) => ensureVisible(v, revealBox, visible, VISIBLE_MARGIN))
     }
   }
 

@@ -40,8 +40,24 @@
   cursor: default;
 }
 
-.style-menu {
+.toolbar-right {
   margin-left: auto;
+}
+
+.toolbar .file-menu-button {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar button[aria-pressed='true'] {
+  background: #ebf8ff;
+  border-color: #3182ce;
+}
+
+.toolbar-mobile {
+  display: none;
 }
 
 @media (max-width: 640px) {
@@ -64,11 +80,12 @@
     flex: 2;
   }
 
-  .toolbar .toolbar-layout {
+  .toolbar .toolbar-desktop {
     display: none;
   }
 
-  .toolbar .file-menu {
+  .toolbar .toolbar-mobile {
+    display: flex;
     flex: 1;
   }
 
