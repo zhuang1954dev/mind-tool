@@ -2,35 +2,23 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { computeLayout } from '../core/layout'
 import type { NodeBox } from '../core/layout'
+import type { Point, Viewport } from '../core/viewport'
+import { pinch, zoomAt } from '../core/viewport'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
+import { commitEditing } from './commitEditing'
 import { NodeEditor } from './NodeEditor'
 import { FONT_FAMILY, fontSizeOf, lineHeightOf, measureNode } from './nodeAppearance'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
 
-interface Viewport {
-  x: number
-  y: number
-  scale: number
-}
+type Gesture =
+  | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
+  | { kind: 'pinch'; origin: Viewport; from: [Point, Point] }
 
-interface Pan {
-  startX: number
-  startY: number
-  originX: number
-  originY: number
-  moved: boolean
-}
-
-const MIN_SCALE = 0.2
-const MAX_SCALE = 3
 const CLICK_TOLERANCE = 3
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
+const DOUBLE_TAP_MS = 300
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
   const startY = parent.y + parent.height / 2
@@ -46,7 +34,9 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   const file = currentFile(state)
   const boxes = useMemo(() => computeLayout(file, measureNode), [file])
   const containerRef = useRef<HTMLDivElement>(null)
-  const panRef = useRef<Pan | null>(null)
+  const pointersRef = useRef(new Map<number, Point>())
+  const gestureRef = useRef<Gesture | null>(null)
+  const lastTapRef = useRef<{ id: string; time: number } | null>(null)
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
   const { selectedId, editingId } = state
@@ -67,49 +57,100 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const rect = el.getBoundingClientRect()
-      const mx = e.clientX - rect.left
-      const my = e.clientY - rect.top
-      setViewport((v) => {
-        const scale = clamp(v.scale * Math.exp(-e.deltaY * 0.0015), MIN_SCALE, MAX_SCALE)
-        const k = scale / v.scale
-        return { scale, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k }
-      })
+      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+      setViewport((v) => zoomAt(v, Math.exp(-e.deltaY * 0.0015), point))
     }
+    const preventGesture = (e: Event) => e.preventDefault()
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    el.addEventListener('gesturestart', preventGesture)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('gesturestart', preventGesture)
+    }
   }, [])
 
+  const localPoint = (e: ReactPointerEvent): Point => {
+    const rect = containerRef.current!.getBoundingClientRect()
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+
+  const firstTwoPointers = (): [Point, Point] => {
+    const [a, b] = pointersRef.current.values()
+    return [a, b]
+  }
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return
-    if ((e.target as Element).closest('.mind-node, .mind-toggle, .mind-editor, .mind-controls')) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    panRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: viewport.x,
-      originY: viewport.y,
-      moved: false,
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const target = e.target as Element
+    if (target.closest('.mind-toggle, .mind-editor, .mind-controls')) return
+    const pointers = pointersRef.current
+    pointers.set(e.pointerId, localPoint(e))
+    if (pointers.size === 2) {
+      gestureRef.current = { kind: 'pinch', origin: viewport, from: firstTwoPointers() }
+      setPanning(false)
+    } else if (pointers.size === 1 && !target.closest('.mind-node')) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      gestureRef.current = {
+        kind: 'pan',
+        pointerId: e.pointerId,
+        start: localPoint(e),
+        origin: viewport,
+        moved: false,
+      }
+      setPanning(true)
     }
-    setPanning(true)
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const pan = panRef.current
-    if (!pan) return
-    const dx = e.clientX - pan.startX
-    const dy = e.clientY - pan.startY
-    if (Math.abs(dx) + Math.abs(dy) > CLICK_TOLERANCE) pan.moved = true
-    setViewport((v) => ({
-      ...v,
-      x: pan.originX + dx,
-      y: pan.originY + dy,
-    }))
+    const pointers = pointersRef.current
+    if (!pointers.has(e.pointerId)) return
+    const point = localPoint(e)
+    pointers.set(e.pointerId, point)
+    const gesture = gestureRef.current
+    if (gesture?.kind === 'pinch' && pointers.size >= 2) {
+      setViewport(pinch(gesture.origin, gesture.from, firstTwoPointers()))
+    } else if (gesture?.kind === 'pan' && gesture.pointerId === e.pointerId) {
+      const dx = point.x - gesture.start.x
+      const dy = point.y - gesture.start.y
+      if (Math.abs(dx) + Math.abs(dy) > CLICK_TOLERANCE) gesture.moved = true
+      setViewport({ ...gesture.origin, x: gesture.origin.x + dx, y: gesture.origin.y + dy })
+    }
   }
 
-  const onPointerUp = () => {
-    if (panRef.current && !panRef.current.moved) store.select(null)
-    panRef.current = null
-    setPanning(false)
+  const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const pointers = pointersRef.current
+    if (!pointers.delete(e.pointerId)) return
+    const gesture = gestureRef.current
+    if (gesture?.kind === 'pan' && gesture.pointerId === e.pointerId) {
+      if (!gesture.moved && e.type === 'pointerup') {
+        commitEditing()
+        store.select(null)
+      }
+      gestureRef.current = null
+      setPanning(false)
+    } else if (gesture?.kind === 'pinch' && pointers.size < 2) {
+      gestureRef.current = null
+    }
+  }
+
+  const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>, id: string) => {
+    if (e.pointerType !== 'touch') return
+    const last = lastTapRef.current
+    if (gestureRef.current?.kind === 'pinch') {
+      lastTapRef.current = null
+    } else if (last && last.id === id && e.timeStamp - last.time < DOUBLE_TAP_MS) {
+      lastTapRef.current = null
+      commitEditing()
+      store.startEditing(id)
+    } else {
+      lastTapRef.current = { id, time: e.timeStamp }
+    }
+  }
+
+  const onNodeClick = (id: string) => {
+    if (store.getState().editingId === id) return
+    commitEditing()
+    store.select(id)
   }
 
   return (
@@ -119,8 +160,8 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
       style={{ fontFamily: FONT_FAMILY }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
     >
       <div
         className="mind-layer"
@@ -150,8 +191,9 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
                 fontSize,
                 lineHeight: `${lineHeightOf(fontSize)}px`,
               }}
-              onClick={() => store.select(id)}
+              onClick={() => onNodeClick(id)}
               onDoubleClick={() => store.startEditing(id)}
+              onPointerUp={(e) => onNodePointerUp(e, id)}
             >
               {id === editingId ? '' : node.text}
             </div>,

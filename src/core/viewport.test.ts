@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import type { Point, Viewport } from './viewport'
+import { MAX_SCALE, MIN_SCALE, pinch, zoomAt } from './viewport'
+
+const toScreen = (v: Viewport, world: Point): Point => ({
+  x: v.x + world.x * v.scale,
+  y: v.y + world.y * v.scale,
+})
+
+const toWorld = (v: Viewport, screen: Point): Point => ({
+  x: (screen.x - v.x) / v.scale,
+  y: (screen.y - v.y) / v.scale,
+})
+
+describe('zoomAt', () => {
+  it('縮放後指定點下方的內容位置不變', () => {
+    const v: Viewport = { x: 100, y: 50, scale: 1 }
+    const point = { x: 300, y: 200 }
+    const world = toWorld(v, point)
+    const next = zoomAt(v, 2, point)
+    expect(next.scale).toBe(2)
+    expect(toScreen(next, world)).toEqual(point)
+  })
+
+  it('縮放比例限制在範圍內', () => {
+    const v: Viewport = { x: 0, y: 0, scale: 1 }
+    expect(zoomAt(v, 100, { x: 0, y: 0 }).scale).toBe(MAX_SCALE)
+    expect(zoomAt(v, 0.001, { x: 0, y: 0 }).scale).toBe(MIN_SCALE)
+  })
+})
+
+describe('pinch', () => {
+  const start: Viewport = { x: 50, y: 50, scale: 1 }
+  const from: [Point, Point] = [
+    { x: 100, y: 100 },
+    { x: 200, y: 100 },
+  ]
+
+  it('兩指張開一倍時放大一倍，中點內容不動', () => {
+    const to: [Point, Point] = [
+      { x: 50, y: 100 },
+      { x: 250, y: 100 },
+    ]
+    const next = pinch(start, from, to)
+    expect(next.scale).toBe(2)
+    const world = toWorld(start, { x: 150, y: 100 })
+    expect(toScreen(next, world)).toEqual({ x: 150, y: 100 })
+  })
+
+  it('兩指同向移動時只平移', () => {
+    const to: [Point, Point] = [
+      { x: 130, y: 120 },
+      { x: 230, y: 120 },
+    ]
+    expect(pinch(start, from, to)).toEqual({ x: 80, y: 70, scale: 1 })
+  })
+
+  it('捏合時中點內容跟著新的中點移動', () => {
+    const to: [Point, Point] = [
+      { x: 140, y: 150 },
+      { x: 190, y: 150 },
+    ]
+    const next = pinch(start, from, to)
+    expect(next.scale).toBe(0.5)
+    const world = toWorld(start, { x: 150, y: 100 })
+    expect(toScreen(next, world)).toEqual({ x: 165, y: 150 })
+  })
+
+  it('縮放比例限制在範圍內', () => {
+    const to: [Point, Point] = [
+      { x: 0, y: 100 },
+      { x: 10000, y: 100 },
+    ]
+    expect(pinch(start, from, to).scale).toBe(MAX_SCALE)
+  })
+
+  it('起始兩點重疊時不縮放', () => {
+    const same: [Point, Point] = [
+      { x: 100, y: 100 },
+      { x: 100, y: 100 },
+    ]
+    expect(pinch(start, same, same).scale).toBe(1)
+  })
+})
