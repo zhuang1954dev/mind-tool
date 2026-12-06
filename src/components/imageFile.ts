@@ -1,3 +1,6 @@
+import type { NodeImage } from '../core/model'
+import type { FileSession } from '../store/fileSession'
+
 const MAX_EDGE = 1600
 export const DEFAULT_IMAGE_WIDTH = 240
 
@@ -31,6 +34,24 @@ export function imageFromClipboard(data: DataTransfer | null): File | undefined 
   if (!data) return undefined
   for (const item of Array.from(data.items)) {
     if (item.kind === 'file' && item.type.startsWith('image/')) return item.getAsFile() ?? undefined
+  }
+  return undefined
+}
+
+/** 縮小並存入目前檔案，回傳節點圖片資料（預設顯示寬度） */
+export async function storeImage(session: FileSession, blob: Blob): Promise<NodeImage> {
+  const prepared = await prepareImage(blob)
+  const assetId = await session.saveImage(prepared.blob)
+  const width = Math.min(prepared.width, DEFAULT_IMAGE_WIDTH)
+  return { assetId, width, height: Math.round((prepared.height * width) / prepared.width) }
+}
+
+/** 從系統剪貼簿讀取第一張圖片；瀏覽器不支援或沒有圖片時回傳 undefined */
+export async function readClipboardImage(): Promise<Blob | undefined> {
+  if (!navigator.clipboard?.read) return undefined
+  for (const item of await navigator.clipboard.read()) {
+    const type = item.types.find((t) => t.startsWith('image/'))
+    if (type) return item.getType(type)
   }
   return undefined
 }

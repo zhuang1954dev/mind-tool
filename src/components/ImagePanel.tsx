@@ -4,7 +4,7 @@ import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { useEditorState } from '../store/useEditor'
-import { DEFAULT_IMAGE_WIDTH, imageFromClipboard, prepareImage } from './imageFile'
+import { imageFromClipboard, storeImage } from './imageFile'
 import { useCoverHeight } from './useCoverHeight'
 import './ImagePanel.css'
 
@@ -40,11 +40,7 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
     const insert = async (blob: Blob) => {
       setStatus('處理中…')
       try {
-        const prepared = await prepareImage(blob)
-        const assetId = await session.saveImage(prepared.blob)
-        const width = Math.min(prepared.width, DEFAULT_IMAGE_WIDTH)
-        const height = Math.round((prepared.height * width) / prepared.width)
-        store.setImage(nodeId, { assetId, width, height })
+        store.setImage(nodeId, await storeImage(session, blob))
         setStatus(null)
       } catch {
         setStatus('無法讀取這張圖片')
@@ -53,7 +49,9 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
     const onPaste = (e: ClipboardEvent) => {
       const file = imageFromClipboard(e.clipboardData)
       if (!file) return
+      // 面板開著時貼到目前節點，不觸發「貼上成子節點」
       e.preventDefault()
+      e.stopImmediatePropagation()
       void insert(file)
     }
     const onPick = () => {
@@ -62,10 +60,10 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
       if (fileInput.current) fileInput.current.value = ''
     }
     const input = fileInput.current
-    window.addEventListener('paste', onPaste)
+    window.addEventListener('paste', onPaste, true)
     input?.addEventListener('change', onPick)
     return () => {
-      window.removeEventListener('paste', onPaste)
+      window.removeEventListener('paste', onPaste, true)
       input?.removeEventListener('change', onPick)
     }
   }, [nodeId, session, store])

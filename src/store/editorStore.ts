@@ -28,6 +28,8 @@ export interface EditorStore {
   setFormula(formula: string): void
   /** 設定指定節點的圖片；undefined 時移除 */
   setImage(id: string, image: NodeImage | undefined): void
+  /** 在指定節點下新增只有圖片的子節點並選取 */
+  addImageChild(parentId: string, image: NodeImage): void
   undo(): void
   redo(): void
   /** 開啟另一個檔案：重設復原紀錄與選取 */
@@ -162,6 +164,12 @@ export function createEditorStore(file: MindFile): EditorStore {
     setImage(id, image) {
       const next = ops.setImage(currentFile(state), id, image)
       if (next !== currentFile(state)) apply(next)
+    },
+    addImageChild(parentId, image) {
+      const expanded = ops.setCollapsed(currentFile(state), parentId, false)
+      const { file: added, nodeId } = ops.addChild(expanded, parentId)
+      if (!nodeId) return
+      apply(ops.setImage(added, nodeId, image), nodeId)
     },
     undo() {
       moveInHistory(history.undo(state.history))

@@ -241,4 +241,23 @@ describe('editorStore', () => {
     store.undo()
     expect(file(store).nodes[a].image).toEqual(image)
   })
+
+  it('addImageChild 新增只有圖片的子節點並選取，一步復原', () => {
+    const { store, a } = setup()
+    const image = { assetId: 'img1', width: 200, height: 100 }
+    store.setCollapsed(a, true)
+    const before = file(store).nodes[a].children.length
+    store.addImageChild(a, image)
+    const children = file(store).nodes[a].children
+    const child = file(store).nodes[children[children.length - 1]]
+    expect(children).toHaveLength(before + 1)
+    expect(child.image).toEqual(image)
+    expect(child.text).toBe('')
+    expect(file(store).nodes[a].collapsed).toBe(false)
+    expect(store.getState().selectedId).toBe(child.id)
+    expect(store.getState().editingId).toBeNull()
+    store.undo()
+    expect(file(store).nodes[a].children).toHaveLength(before)
+    expect(file(store).nodes[a].collapsed).toBe(true)
+  })
 })
