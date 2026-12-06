@@ -5,7 +5,7 @@
 > 個人用網頁版心智圖工具第一版，桌面瀏覽器操作，資料存本機 IndexedDB，部署到 GitHub Pages。
 > 規格見 [docs/specs/2026-12-06-mind-map-mvp.md](docs/specs/2026-12-06-mind-map-mvp.md)
 
-- [ ] T1 [專案] git init、建立 GitHub repo，推送目前的 CLAUDE.md／TASKS.md／docs
+- [x] T1 [專案] git init、建立 GitHub repo，推送目前的 CLAUDE.md／TASKS.md／docs
 - [ ] T2 [專案] 建立 Vite + React + TypeScript 專案、Vitest 設定、目錄結構與 base 路徑設定（依賴 T1）
 - [ ] T3 [專案] GitHub Actions 自動部署到 GitHub Pages（需確認）（依賴 T2）
 - [ ] T4 [core] 資料模型（檔案、節點、樣式、公式、圖片參照）與節點操作（新增子／同層、刪除、編輯、移動、收合）＋單元測試（依賴 T2）
