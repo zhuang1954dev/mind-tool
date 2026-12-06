@@ -37,3 +37,36 @@
   border-color: #e2e8f0;
   cursor: default;
 }
+
+@media (max-width: 640px) {
+  .toolbar {
+    gap: 6px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid #e2e8f0;
+    border-bottom: none;
+  }
+
+  .toolbar-group:nth-child(1) {
+    flex: 3;
+  }
+
+  .toolbar-group:nth-child(2) {
+    flex: 1;
+  }
+
+  .toolbar-group:nth-child(3) {
+    flex: 2;
+  }
+
+  .toolbar-group + .toolbar-group {
+    padding-left: 6px;
+  }
+
+  .toolbar button {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+}

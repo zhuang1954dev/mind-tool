@@ -47,3 +47,30 @@ export function pinch(start: Viewport, from: [Point, Point], to: [Point, Point])
     y: m1.y - (m0.y - start.y) * k,
   }
 }
+
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface ViewSize {
+  width: number
+  height: number
+}
+
+function shift(start: number, length: number, available: number, margin: number): number {
+  if (start < margin) return margin - start
+  if (start + length > available - margin) return Math.max(margin - start, available - margin - start - length)
+  return 0
+}
+
+export function ensureVisible(viewport: Viewport, box: Rect, size: ViewSize, margin: number): Viewport {
+  const left = viewport.x + box.x * viewport.scale
+  const top = viewport.y + box.y * viewport.scale
+  const dx = shift(left, box.width * viewport.scale, size.width, margin)
+  const dy = shift(top, box.height * viewport.scale, size.height, margin)
+  if (dx === 0 && dy === 0) return viewport
+  return { ...viewport, x: viewport.x + dx, y: viewport.y + dy }
+}

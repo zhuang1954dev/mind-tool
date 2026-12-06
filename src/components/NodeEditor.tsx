@@ -17,7 +17,7 @@ export function NodeEditor({ node, box, store }: Props) {
   const doneRef = useRef(false)
 
   useLayoutEffect(() => {
-    ref.current?.focus()
+    ref.current?.focus({ preventScroll: true })
     ref.current?.select()
   }, [])
 

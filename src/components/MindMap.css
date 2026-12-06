@@ -116,3 +116,30 @@
 .mind-toggle.is-collapsed {
   opacity: 1;
 }
+
+@media (max-width: 640px) {
+  .mind-controls {
+    right: 8px;
+    bottom: 8px;
+    font-size: 14px;
+  }
+
+  .mind-controls button {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+
+  .mind-toggle {
+    min-width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    font-size: 12px;
+    line-height: 22px;
+  }
+}
+
+@media (hover: none) {
+  .mind-node:hover + .mind-toggle:not(.is-active):not(.is-collapsed) {
+    opacity: 0;
+  }
+}
