@@ -1,0 +1,87 @@
+import { useEffect } from 'react'
+import type { ClipNode } from '../core/clipboardTree'
+import { extractTree, outlineText, outlineTrees } from '../core/clipboardTree'
+import type { EditorStore } from '../store/editorStore'
+import { currentFile } from '../store/editorStore'
+import type { ClipData, ImageIo } from './clipboardContent'
+import { localizeTrees, payloadHtml, readPayload, textSegments } from './clipboardContent'
+import { imageFromClipboard, storeImage } from './imageFile'
+import { isTextInput } from './useShortcuts'
+
+/** 選取節點的分支轉成剪貼簿內容；沒有選取時回傳 null */
+export function selectedClipData(store: EditorStore): ClipData | null {
+  const state = store.getState()
+  const file = currentFile(state)
+  const tree = state.selectedId ? extractTree(file, state.selectedId) : null
+  if (!tree) return null
+  const text = outlineText([tree])
+  return { text, html: payloadHtml({ kind: 'nodes', fileId: file.id, trees: [tree] }, text) }
+}
+
+/** 剪下：根節點只複製不刪除 */
+export function cutSelected(store: EditorStore): ClipData | null {
+  const data = selectedClipData(store)
+  if (data) store.deleteSelected()
+  return data
+}
+
+/** 貼上為選取節點的子節點 */
+export async function pasteAsChildren(store: EditorStore, io: ImageIo, data: ClipData): Promise<void> {
+  const state = store.getState()
+  const parentId = state.selectedId
+  if (!parentId) return
+  const fileId = currentFile(state).id
+  const payload = readPayload(data.html)
+  let trees: ClipNode[]
+  if (payload) trees = await localizeTrees(payload, fileId, io)
+  else if (data.image) {
+    trees = [{ content: [await storeImage(io.save, data.image)], style: {}, collapsed: false, children: [] }]
+  } else trees = outlineTrees(textSegments(data.html, data.text))
+  // 讀取期間換了檔案或刪掉節點時不貼上
+  if (currentFile(store.getState()).id !== fileId) return
+  store.pasteChildren(parentId, trees)
+}
+
+function hasTextSelection(): boolean {
+  const selection = window.getSelection()
+  return selection !== null && !selection.isCollapsed
+}
+
+/** 未編輯時的 Ctrl/⌘+C／X／V：複製、剪下分支，貼上為子節點 */
+export function useNodeClipboard(store: EditorStore, io: ImageIo) {
+  useEffect(() => {
+    const skip = (e: ClipboardEvent) =>
+      store.getState().editingId !== null || isTextInput(e.target) || hasTextSelection() || !e.clipboardData
+
+    const write = (e: ClipboardEvent, data: ClipData | null) => {
+      if (!data) return
+      e.preventDefault()
+      e.clipboardData!.setData('text/plain', data.text)
+      e.clipboardData!.setData('text/html', data.html)
+    }
+    const onCopy = (e: ClipboardEvent) => {
+      if (!skip(e)) write(e, selectedClipData(store))
+    }
+    const onCut = (e: ClipboardEvent) => {
+      if (!skip(e)) write(e, cutSelected(store))
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (skip(e) || !store.getState().selectedId) return
+      e.preventDefault()
+      const clipboard = e.clipboardData!
+      void pasteAsChildren(store, io, {
+        text: clipboard.getData('text/plain'),
+        html: clipboard.getData('text/html'),
+        image: imageFromClipboard(clipboard),
+      }).catch(() => undefined)
+    }
+    window.addEventListener('copy', onCopy)
+    window.addEventListener('cut', onCut)
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('copy', onCopy)
+      window.removeEventListener('cut', onCut)
+      window.removeEventListener('paste', onPaste)
+    }
+  }, [store, io])
+}

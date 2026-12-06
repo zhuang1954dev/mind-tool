@@ -1,0 +1,170 @@
+import type { ClipNode, ClipPayload } from '../core/clipboardTree'
+import { decodePayload, encodePayload } from '../core/clipboardTree'
+import { normalizeContent } from '../core/content'
+import type { Segment } from '../core/model'
+import { parseFormulaText } from '../core/plainTextFormula'
+import type { LoadImage } from './imageUrl'
+
+const TEX = 'annotation[encoding="application/x-tex"]'
+const BLOCK = /^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|PRE|UL|OL|TABLE|SECTION|ARTICLE)$/
+const PAYLOAD_ATTR = 'data-mind-tool'
+
+/** 剪貼簿內容（文字、HTML、圖片） */
+export interface ClipData {
+  text: string
+  html: string
+  image?: Blob
+}
+
+export interface ImageIo {
+  load: LoadImage
+  save: (blob: Blob) => Promise<string>
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+}
+
+/** 本工具格式嵌在 HTML 屬性中，其他 App 只看到大綱文字 */
+export function payloadHtml(payload: ClipPayload, text: string): string {
+  const lines = text.split('\n').map((line) => `<div>${escapeHtml(line) || '<br>'}</div>`)
+  return `<div ${PAYLOAD_ATTR}="${escapeHtml(encodePayload(payload))}">${lines.join('')}</div>`
+}
+
+export function readPayload(html: string): ClipPayload | null {
+  if (!html.includes(PAYLOAD_ATTR)) return null
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const json = doc.querySelector(`[${PAYLOAD_ATTR}]`)?.getAttribute(PAYLOAD_ATTR)
+  return json ? decodePayload(json) : null
+}
+
+/** 網頁 HTML：有 application/x-tex 標註的公式還原為公式，其餘只取文字 */
+function htmlSegments(html: string): Segment[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const segments: Segment[] = []
+  let buffer = ''
+  const flush = () => {
+    segments.push(...parseFormulaText(buffer))
+    buffer = ''
+  }
+  const newline = () => {
+    if (buffer && !buffer.endsWith('\n')) buffer += '\n'
+  }
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      buffer += (node.textContent ?? '').replace(/[ \t\r\n]+/g, ' ')
+      return
+    }
+    if (!(node instanceof Element) || /^(SCRIPT|STYLE)$/.test(node.tagName)) return
+    if (node.classList.contains('katex') || node.tagName.toUpperCase() === 'MATH') {
+      const latex = node.querySelector(TEX)?.textContent?.trim()
+      if (latex) {
+        flush()
+        segments.push({ type: 'formula', latex })
+        return
+      }
+    }
+    if (node.tagName === 'BR') {
+      buffer += '\n'
+      return
+    }
+    const block = BLOCK.test(node.tagName)
+    if (block) newline()
+    node.childNodes.forEach(walk)
+    if (block) newline()
+  }
+  doc.body.childNodes.forEach(walk)
+  flush()
+  const result = normalizeContent(segments)
+  const first = result[0]
+  if (first?.type === 'text') first.text = first.text.trimStart()
+  const last = result[result.length - 1]
+  if (last?.type === 'text') last.text = last.text.trimEnd()
+  return normalizeContent(result)
+}
+
+/** 外部文字轉內容：網頁公式優先，其次純文字公式寫法 */
+export function textSegments(html: string, text: string): Segment[] {
+  if (html.includes('application/x-tex')) return htmlSegments(html)
+  return parseFormulaText(text)
+}
+
+/** 來自其他檔案的圖片複製到目前檔案（刪除來源檔案時不受影響） */
+async function localizeContent(content: Segment[], copyAsset: (id: string) => Promise<string | null>) {
+  const result: Segment[] = []
+  for (const segment of content) {
+    if (segment.type !== 'image') {
+      result.push(segment)
+      continue
+    }
+    const assetId = await copyAsset(segment.assetId)
+    if (assetId) result.push({ ...segment, assetId })
+  }
+  return result
+}
+
+function assetCopier(fromFileId: string, toFileId: string, io: ImageIo) {
+  const copied = new Map<string, string | null>()
+  return async (id: string) => {
+    if (fromFileId === toFileId) return id
+    if (!copied.has(id)) {
+      const blob = await io.load(id)
+      copied.set(id, blob ? await io.save(blob) : null)
+    }
+    return copied.get(id)!
+  }
+}
+
+export async function localizeTrees(payload: ClipPayload, fileId: string, io: ImageIo): Promise<ClipNode[]> {
+  const copy = assetCopier(payload.fileId, fileId, io)
+  const walk = async (tree: ClipNode): Promise<ClipNode> => {
+    const children: ClipNode[] = []
+    for (const child of tree.children) children.push(await walk(child))
+    return { ...tree, content: await localizeContent(tree.content, copy), children }
+  }
+  if (payload.kind === 'content') {
+    return [{ content: await localizeContent(payload.content, copy), style: {}, collapsed: false, children: [] }]
+  }
+  const trees: ClipNode[] = []
+  for (const tree of payload.trees) trees.push(await walk(tree))
+  return trees
+}
+
+/** 貼到編輯器：分支依序展開，每個節點一行 */
+export async function localizePayloadContent(payload: ClipPayload, fileId: string, io: ImageIo): Promise<Segment[]> {
+  const lines: Segment[][] = []
+  const walk = (tree: ClipNode) => {
+    lines.push(tree.content)
+    tree.children.forEach(walk)
+  }
+  ;(await localizeTrees(payload, fileId, io)).forEach(walk)
+  return normalizeContent(lines.flatMap((line, i) => (i === 0 ? line : [{ type: 'text', text: '\n' }, ...line])))
+}
+
+export async function writeClipboard(data: ClipData): Promise<void> {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/plain': new Blob([data.text], { type: 'text/plain' }),
+        'text/html': new Blob([data.html], { type: 'text/html' }),
+      }),
+    ])
+    return
+  }
+  await navigator.clipboard.writeText(data.text)
+}
+
+export async function readClipboard(): Promise<ClipData> {
+  const data: ClipData = { text: '', html: '' }
+  if (!navigator.clipboard?.read) {
+    data.text = await navigator.clipboard.readText()
+    return data
+  }
+  for (const item of await navigator.clipboard.read()) {
+    const imageType = item.types.find((type) => type.startsWith('image/'))
+    if (imageType && !data.image) data.image = await item.getType(imageType)
+    if (item.types.includes('text/html') && !data.html) data.html = await (await item.getType('text/html')).text()
+    if (item.types.includes('text/plain') && !data.text) data.text = await (await item.getType('text/plain')).text()
+  }
+  return data
+}

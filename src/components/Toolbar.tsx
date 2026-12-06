@@ -5,15 +5,19 @@ import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import { commitEditing } from './commitEditing'
+import { commitEditing } from './editorBridge'
 import { FilePanel } from './FilePanel'
+import { FormulaPanel } from './FormulaPanel'
+import { ImagePanel } from './ImagePanel'
 import { MoreSheet } from './MoreSheet'
+import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
+import { readClipboard, writeClipboard } from './clipboardContent'
 import { StylePanel } from './StylePanel'
 import './Toolbar.css'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
-type Panel = 'style' | 'file' | 'more'
+type Panel = 'style' | 'file' | 'formula' | 'image' | 'more'
 
 interface ButtonSpec {
   label: string
@@ -99,6 +103,20 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
           pressed: panel === 'style',
           run: () => togglePanel('style'),
         },
+        {
+          label: '公式',
+          title: '加入公式（編輯中請直接貼上）',
+          enabled: state.editingId === null,
+          pressed: panel === 'formula',
+          run: () => togglePanel('formula'),
+        },
+        {
+          label: '圖片',
+          title: '加入或調整圖片（編輯中請直接貼上）',
+          enabled: state.editingId === null,
+          pressed: panel === 'image',
+          run: () => togglePanel('image'),
+        },
       ],
     },
     {
@@ -139,8 +157,30 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
     },
   ]
 
+  const imageIo = { load: session.loadImage, save: session.saveImage }
+  const copyToClipboard = (data: ReturnType<typeof selectedClipData>) => {
+    close()
+    if (data) writeClipboard(data).catch(() => window.alert('無法寫入剪貼簿'))
+  }
+  const pasteFromClipboard = () => {
+    close()
+    readClipboard()
+      .then((data) => pasteAsChildren(store, imageIo, data))
+      .catch(() => window.alert('無法讀取剪貼簿，請允許網站讀取剪貼簿'))
+  }
+  const hasSelection = state.selectedId !== null
   const moreItems = [
+    { label: '複製', detail: '複製選取節點與子節點', disabled: !hasSelection, run: () => copyToClipboard(selectedClipData(store)) },
+    {
+      label: '剪下',
+      detail: '複製後刪除（根節點不能剪下）',
+      disabled: !available.delete,
+      run: () => copyToClipboard(cutSelected(store)),
+    },
+    { label: '貼上', detail: '貼上為選取節點的子節點', disabled: !hasSelection, run: pasteFromClipboard },
     { label: '樣式', detail: '選取節點後設定', run: () => setPanel('style') },
+    { label: '公式', detail: '加在選取節點最後', run: () => setPanel('formula') },
+    { label: '圖片', detail: '加入或調整選取節點的圖片', run: () => setPanel('image') },
     {
       label: '版面',
       detail: `${LAYOUT_NAMES[file.layout]}（點一下切換為${LAYOUT_NAMES[otherLayout]}）`,
@@ -160,6 +200,10 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
         </div>
       ))}
       {panel === 'style' && <StylePanel store={store} onClose={close} onCoverChange={onCoverChange} />}
+      {panel === 'formula' && <FormulaPanel store={store} onClose={close} onCoverChange={onCoverChange} />}
+      {panel === 'image' && (
+        <ImagePanel store={store} session={session} onClose={close} onCoverChange={onCoverChange} />
+      )}
       {panel === 'file' && <FilePanel store={store} session={session} onClose={close} />}
       {panel === 'more' && <MoreSheet items={moreItems} onClose={close} />}
     </div>
