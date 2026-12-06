@@ -57,6 +57,26 @@
   color: #fff;
 }
 
+.mind-node.shape-rect {
+  border-radius: 0;
+}
+
+.mind-node.shape-ellipse {
+  border-radius: 50%;
+}
+
+.mind-node.shape-underline {
+  border-width: 0 0 1px;
+  border-color: #4a5568;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mind-node.is-root.shape-underline {
+  border-color: #2b6cb0;
+  color: #2b6cb0;
+}
+
 .mind-controls {
   position: absolute;
   right: 16px;

@@ -1,5 +1,5 @@
 import { createId } from './id'
-import type { Layout, MindFile, MindNode } from './model'
+import type { Layout, MindFile, MindNode, NodeStyle } from './model'
 
 export interface AddResult {
   file: MindFile
@@ -175,4 +175,29 @@ export function renameFile(file: MindFile, title: string, now: number = Date.now
 export function setLayout(file: MindFile, layout: Layout, now: number = Date.now()): MindFile {
   if (file.layout === layout) return file
   return { ...file, layout, updatedAt: now }
+}
+
+/** 套用樣式；值為 undefined 的欄位還原為預設 */
+export function setStyle(
+  file: MindFile,
+  nodeId: string,
+  patch: Partial<NodeStyle>,
+  now: number = Date.now(),
+): MindFile {
+  const node = file.nodes[nodeId]
+  if (!node) return file
+  const style: Record<string, unknown> = { ...node.style }
+  let changed = false
+  for (const [key, value] of Object.entries(patch)) {
+    if (style[key] === value) continue
+    changed = true
+    if (value === undefined) delete style[key]
+    else style[key] = value
+  }
+  if (!changed) return file
+  return withNodes(
+    file,
+    { ...file.nodes, [nodeId]: { ...node, style: style as NodeStyle, updatedAt: now } },
+    now,
+  )
 }

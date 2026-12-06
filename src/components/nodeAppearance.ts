@@ -12,6 +12,12 @@ export function fontSizeOf(node: MindNode): number {
   return node.style.fontSize ?? (node.parentId === null ? 20 : 14)
 }
 
+export function paddingOf(node: MindNode): { x: number; y: number } {
+  return node.style.shape === 'ellipse'
+    ? { x: PADDING_X * 2, y: PADDING_Y + 4 }
+    : { x: PADDING_X, y: PADDING_Y }
+}
+
 export function lineHeightOf(fontSize: number): number {
   return Math.round(fontSize * 1.4)
 }
@@ -27,10 +33,11 @@ function textWidth(text: string, fontSize: number): number {
 
 export function measureNode(node: MindNode, text: string = node.text): Size {
   const fontSize = fontSizeOf(node)
+  const padding = paddingOf(node)
   const lines = text.split('\n')
   const widest = Math.max(...lines.map((line) => textWidth(line, fontSize)))
   return {
-    width: Math.ceil(Math.max(widest, MIN_TEXT_WIDTH)) + (PADDING_X + BORDER) * 2,
-    height: lines.length * lineHeightOf(fontSize) + (PADDING_Y + BORDER) * 2,
+    width: Math.ceil(Math.max(widest, MIN_TEXT_WIDTH)) + (padding.x + BORDER) * 2,
+    height: lines.length * lineHeightOf(fontSize) + (padding.y + BORDER) * 2,
   }
 }

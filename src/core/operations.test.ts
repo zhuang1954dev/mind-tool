@@ -7,6 +7,7 @@ import {
   moveNode,
   renameFile,
   setLayout,
+  setStyle,
   setCollapsed,
   updateText,
 } from './operations'
@@ -248,5 +249,30 @@ describe('setLayout', () => {
   it('版面相同時回傳原檔案', () => {
     const { file } = sample()
     expect(setLayout(file, 'mindmap', T1)).toBe(file)
+  })
+})
+
+describe('setStyle', () => {
+  it('套用樣式並更新時間戳記，保留其他欄位', () => {
+    const { file, a } = sample()
+    const colored = setStyle(file, a, { background: '#fed7d7' }, T1)
+    const next = setStyle(colored, a, { fontSize: 20, shape: 'ellipse' }, T1)
+    expect(next.nodes[a].style).toEqual({ background: '#fed7d7', fontSize: 20, shape: 'ellipse' })
+    expect(next.nodes[a].updatedAt).toBe(T1)
+    expect(next.updatedAt).toBe(T1)
+  })
+
+  it('值為 undefined 時移除該欄位', () => {
+    const { file, a } = sample()
+    const colored = setStyle(file, a, { color: '#e53e3e', fontSize: 16 }, T1)
+    expect(setStyle(colored, a, { color: undefined }, T1).nodes[a].style).toEqual({ fontSize: 16 })
+  })
+
+  it('沒有變化或節點不存在時回傳原檔案', () => {
+    const { file, a } = sample()
+    const colored = setStyle(file, a, { color: '#e53e3e' }, T1)
+    expect(setStyle(colored, a, { color: '#e53e3e' }, T1)).toBe(colored)
+    expect(setStyle(file, a, { color: undefined }, T1)).toBe(file)
+    expect(setStyle(file, 'missing', { color: '#e53e3e' }, T1)).toBe(file)
   })
 })

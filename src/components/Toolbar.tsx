@@ -6,6 +6,7 @@ import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
 import { FileMenu } from './FileMenu'
+import { StyleMenu } from './StyleMenu'
 import './Toolbar.css'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
@@ -78,6 +79,7 @@ export function Toolbar({ store, session }: { store: EditorStore; session: FileS
           {group.map(renderButton)}
         </div>
       ))}
+      <StyleMenu store={store} />
       <div className="toolbar-group toolbar-layout">{renderButton(layoutButton)}</div>
       <FileMenu store={store} session={session} />
     </div>

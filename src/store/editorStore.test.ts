@@ -204,4 +204,16 @@ describe('editorStore', () => {
     store.undo()
     expect(file(store).layout).toBe('mindmap')
   })
+
+  it('setStyle 套用到選取節點，可以復原；無選取時不動作', () => {
+    const { store, a } = setup()
+    store.select(null)
+    store.setStyle({ color: '#e53e3e' })
+    expect(store.getState().history.past).toHaveLength(0)
+    store.select(a)
+    store.setStyle({ color: '#e53e3e' })
+    expect(file(store).nodes[a].style.color).toBe('#e53e3e')
+    store.undo()
+    expect(file(store).nodes[a].style.color).toBeUndefined()
+  })
 })
