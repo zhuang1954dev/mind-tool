@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, Viewport } from './viewport'
-import { MAX_SCALE, MIN_SCALE, pinch, zoomAt } from './viewport'
+import { MAX_SCALE, MIN_SCALE, ensureVisible, pinch, zoomAt } from './viewport'
 
 const toScreen = (v: Viewport, world: Point): Point => ({
   x: v.x + world.x * v.scale,
@@ -80,5 +80,39 @@ describe('pinch', () => {
       { x: 100, y: 100 },
     ]
     expect(pinch(start, same, same).scale).toBe(1)
+  })
+})
+
+describe('ensureVisible', () => {
+  const size = { width: 400, height: 300 }
+  const margin = 20
+
+  it('節點已完整可見時不移動', () => {
+    const v: Viewport = { x: 200, y: 150, scale: 1 }
+    expect(ensureVisible(v, { x: -50, y: -10, width: 100, height: 20 }, size, margin)).toBe(v)
+  })
+
+  it('節點超出下方時往上平移到下緣留白處', () => {
+    const v: Viewport = { x: 200, y: 150, scale: 1 }
+    const next = ensureVisible(v, { x: 0, y: 200, width: 100, height: 20 }, size, margin)
+    expect(next).toEqual({ x: 200, y: 60, scale: 1 })
+  })
+
+  it('節點超出左上方時往右下平移', () => {
+    const v: Viewport = { x: 200, y: 150, scale: 1 }
+    const next = ensureVisible(v, { x: -300, y: -200, width: 100, height: 20 }, size, margin)
+    expect(next).toEqual({ x: 320, y: 220, scale: 1 })
+  })
+
+  it('考慮縮放比例', () => {
+    const v: Viewport = { x: 0, y: 0, scale: 2 }
+    const next = ensureVisible(v, { x: 150, y: 0, width: 50, height: 20 }, size, margin)
+    expect(next.x).toBe(400 - 20 - 400)
+  })
+
+  it('節點比可見範圍大時對齊左上留白', () => {
+    const v: Viewport = { x: 0, y: 0, scale: 1 }
+    const next = ensureVisible(v, { x: 100, y: 100, width: 1000, height: 1000 }, size, margin)
+    expect(next).toEqual({ x: -80, y: -80, scale: 1 })
   })
 })

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { computeLayout } from '../core/layout'
 import type { NodeBox } from '../core/layout'
-import type { Point, Viewport } from '../core/viewport'
-import { pinch, zoomAt } from '../core/viewport'
+import type { Point, ViewSize, Viewport } from '../core/viewport'
+import { ensureVisible, pinch, zoomAt } from '../core/viewport'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
@@ -19,6 +19,8 @@ type Gesture =
 
 const CLICK_TOLERANCE = 3
 const DOUBLE_TAP_MS = 300
+const VISIBLE_MARGIN = 16
+const CONTROLS_RESERVE = 56
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
   const startY = parent.y + parent.height / 2
@@ -50,6 +52,30 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   }, [])
 
   useLayoutEffect(center, [center])
+
+  const [size, setSize] = useState<ViewSize>({ width: 0, height: 0 })
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() =>
+      setSize({ width: el.clientWidth, height: el.clientHeight }),
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const editingBox = editingId ? boxes[editingId] : undefined
+  const revealKey =
+    editingBox && size.width > 0 ? `${editingId}:${size.width}x${size.height}` : null
+  const [revealedKey, setRevealedKey] = useState<string | null>(null)
+  if (revealKey !== revealedKey) {
+    setRevealedKey(revealKey)
+    if (editingBox) {
+      const visible = { width: size.width, height: size.height - CONTROLS_RESERVE }
+      setViewport((v) => ensureVisible(v, editingBox, visible, VISIBLE_MARGIN))
+    }
+  }
 
   useEffect(() => {
     const el = containerRef.current
