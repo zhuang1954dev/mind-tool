@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { addChild, createFile } from '../core/operations'
+import { getAvailableActions } from './availableActions'
+import { createEditorStore } from './editorStore'
+
+function setup() {
+  let file = createFile('主題')
+  const root = file.rootId
+  let r = addChild(file, root)
+  file = r.file
+  const a = r.nodeId!
+  r = addChild(file, a)
+  file = r.file
+  const a1 = r.nodeId!
+  return { store: createEditorStore(file), root, a, a1 }
+}
+
+const actions = (store: ReturnType<typeof setup>['store']) => getAvailableActions(store.getState())
+
+describe('getAvailableActions', () => {
+  it('沒有選取時只能復原／重做（依歷程）', () => {
+    const { store } = setup()
+    store.select(null)
+    expect(actions(store)).toEqual({
+      addChild: false,
+      addSibling: false,
+      delete: false,
+      toggleCollapse: false,
+      collapsed: false,
+      undo: false,
+      redo: false,
+    })
+  })
+
+  it('選取根節點時只能新增子節點', () => {
+    const { store, root } = setup()
+    store.select(root)
+    expect(actions(store)).toMatchObject({
+      addChild: true,
+      addSibling: false,
+      delete: false,
+      toggleCollapse: false,
+    })
+  })
+
+  it('選取有子節點的一般節點時全部可用', () => {
+    const { store, a } = setup()
+    store.select(a)
+    expect(actions(store)).toMatchObject({
+      addChild: true,
+      addSibling: true,
+      delete: true,
+      toggleCollapse: true,
+      collapsed: false,
+    })
+  })
+
+  it('沒有子節點時不能收合', () => {
+    const { store, a1 } = setup()
+    store.select(a1)
+    expect(actions(store).toggleCollapse).toBe(false)
+  })
+
+  it('收合後 collapsed 為 true', () => {
+    const { store, a } = setup()
+    store.setCollapsed(a, true)
+    store.select(a)
+    expect(actions(store)).toMatchObject({ toggleCollapse: true, collapsed: true })
+  })
+
+  it('依歷程決定能否復原與重做', () => {
+    const { store, a } = setup()
+    store.select(a)
+    store.addChild()
+    expect(actions(store)).toMatchObject({ undo: true, redo: false })
+    store.undo()
+    expect(actions(store)).toMatchObject({ undo: false, redo: true })
+  })
+})
