@@ -10,7 +10,8 @@ import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
-import type { CaretPoint } from './NodeEditor'
+import type { ContentPos } from './contentDom'
+import { contentPosAt } from './contentDom'
 import { NodeEditor } from './NodeEditor'
 import { FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
 import type { LoadImage } from './imageUrl'
@@ -64,7 +65,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
   const [drop, setDrop] = useState<DropState | null>(null)
-  const [editPoint, setEditPoint] = useState<{ id: string; point: CaretPoint } | null>(null)
+  const [editPos, setEditPos] = useState<{ id: string; pos: ContentPos | null } | null>(null)
   const suppressClickRef = useRef(false)
   const longPressRef = useRef<number | null>(null)
   const { selectedId, editingId } = state
@@ -264,10 +265,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
     }
   }
 
-  /** 記錄點擊位置相對節點左上角的距離，編輯器出現後依此放游標（畫布可能已平移） */
+  /** 記錄點擊位置對應的內容位置，編輯器出現後依此放游標 */
   const startEditingAt = (id: string, e: { clientX: number; clientY: number; currentTarget: Element }) => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    setEditPoint({ id, point: { x: e.clientX - rect.left, y: e.clientY - rect.top } })
+    const pos = e.currentTarget instanceof HTMLElement ? contentPosAt(e.currentTarget, e.clientX, e.clientY) : null
+    setEditPos({ id, pos })
     store.startEditing(id)
   }
 
@@ -393,7 +394,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
             store={store}
             loadImage={loadImage}
             saveImage={saveImage}
-            caretPoint={editPoint?.id === editingId ? editPoint.point : null}
+            caretPos={editPos?.id === editingId ? editPos.pos : null}
           />
         )}
       </div>

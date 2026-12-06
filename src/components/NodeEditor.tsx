@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react'
 import type { NodeBox } from '../core/layout'
-import { plainText, textContent } from '../core/content'
+import { plainText } from '../core/content'
 import type { MindNode, Segment } from '../core/model'
-import { parseFormulaText } from '../core/plainTextFormula'
+import { editableOffset, formulaToText, textToFormula } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
-import { contentFromDom, contentToHtml } from './contentDom'
+import type { ContentPos } from './contentDom'
+import { ZERO_WIDTH_SPACE, contentFromDom, contentToHtml, rangeAtUnits } from './contentDom'
 import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { registerEditor } from './editorBridge'
 import { imageFromClipboard, storeImage } from './imageFile'
@@ -14,46 +15,29 @@ import type { LoadImage } from './imageUrl'
 import { imageUrl } from './imageUrl'
 import { fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
 
-/** 相對節點左上角的位置（螢幕像素） */
-export interface CaretPoint {
-  x: number
-  y: number
-}
-
 interface Props {
   node: MindNode
   box: NodeBox
   store: EditorStore
   loadImage: LoadImage
   saveImage: SaveImage
-  /** 進入編輯時點擊的位置（相對節點左上角）；沒有時全選 */
-  caretPoint: CaretPoint | null
+  /** 進入編輯時點擊的內容位置；沒有時全選 */
+  caretPos: ContentPos | null
 }
 
 type SaveImage = (blob: Blob) => Promise<string>
 
 const ENTER_GUARD_MS = 600
 
-function rangeFromPoint(point: CaretPoint): Range | null {
-  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(point.x, point.y)
-  const position = document.caretPositionFromPoint?.(point.x, point.y)
-  if (!position) return null
-  const range = document.createRange()
-  range.setStart(position.offsetNode, position.offset)
-  return range
-}
-
-function placeCaret(el: HTMLElement, offset: CaretPoint | null) {
+/** 依內容位置放游標（公式展開後寬度改變，不能用點擊座標）；沒有位置時全選 */
+function placeCaret(el: HTMLElement, content: Segment[], pos: ContentPos | null) {
   const selection = window.getSelection()
   if (!selection) return
-  const rect = el.getBoundingClientRect()
-  const point = offset && { x: rect.left + offset.x, y: rect.top + offset.y }
-  let range = point ? rangeFromPoint(point) : null
-  if (range && !el.contains(range.startContainer)) range = null
-  if (!range) {
+  let range: Range
+  if (pos) range = rangeAtUnits(el, editableOffset(content, pos.segment, pos.offset))
+  else {
     range = document.createRange()
     range.selectNodeContents(el)
-    if (point) range.collapse(false)
   }
   selection.removeAllRanges()
   selection.addRange(range)
@@ -80,6 +64,30 @@ function atomOf(segment: Segment): Node {
   return template.content.firstChild!
 }
 
+/** 圖片前後沒有文字時補零寬字元，游標落在文字上，高度維持一行 */
+function padImages(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('[data-asset-id]').forEach((span) => {
+    const prev = span.previousSibling
+    if (!(prev instanceof Text && prev.data)) span.before(ZERO_WIDTH_SPACE)
+    const next = span.nextSibling
+    if (!(next instanceof Text && next.data)) span.after(ZERO_WIDTH_SPACE)
+  })
+}
+
+/** 游標緊鄰圖片旁的零寬字元時先越過它，方向鍵與 Backspace／Delete 才會直接作用在圖片上 */
+function skipPadding(key: string) {
+  const backward = key === 'Backspace' || key === 'ArrowLeft'
+  const forward = key === 'Delete' || key === 'ArrowRight'
+  if (!backward && !forward) return
+  const selection = window.getSelection()
+  if (!selection || !selection.isCollapsed || !(selection.anchorNode instanceof Text)) return
+  const text = selection.anchorNode
+  const offset = selection.anchorOffset
+  if (backward && text.data[offset - 1] === ZERO_WIDTH_SPACE) selection.collapse(text, offset - 1)
+  if (forward && text.data[offset] === ZERO_WIDTH_SPACE) selection.collapse(text, offset + 1)
+}
+
+/** 編輯器中公式以 $latex$ 文字修改，只有圖片是整塊 */
 function createActions(
   nodeId: string,
   store: EditorStore,
@@ -91,8 +99,6 @@ function createActions(
   let element: HTMLElement | null = null
   /** 最後一次在編輯器內的游標 */
   let saved: Range | null = null
-  /** 正在以 $...$ 原始碼修改的公式 */
-  let source: HTMLElement | null = null
   const root = () => element!
   const read = () => contentFromDom(root())
   const update = () => setDraft(read())
@@ -125,27 +131,29 @@ function createActions(
     return range
   }
 
-  const insert = (segments: Segment[], range: Range) => {
+  /** 插入內容（公式轉為 $...$ 文字），游標移到插入內容之後 */
+  const insert = (content: Segment[], range: Range) => {
+    const segments = formulaToText(content, true)
+    if (segments.every((segment) => segment.type === 'text')) {
+      placeCaretAt(range)
+      document.execCommand('insertText', false, plainText(segments))
+      update()
+      return
+    }
     range.deleteContents()
     const nodes = nodesFor(segments)
     const fragment = document.createDocumentFragment()
     fragment.append(...nodes)
     range.insertNode(fragment)
     const last = nodes[nodes.length - 1]
-    if (last) {
-      const after = document.createRange()
-      after.setStartAfter(last)
-      placeCaretAt(after)
-    }
-    update()
-  }
-
-  /** 原始碼轉回內容：$...$ 成為公式，刪掉 $ 則成為文字 */
-  const closeSource = () => {
-    const el = source
-    source = null
-    if (!el?.isConnected) return
-    el.replaceWith(...nodesFor(parseFormulaText(el.textContent ?? '')))
+    padImages(root())
+    // 游標放在文字節點內，高度才會是一行
+    const after = document.createRange()
+    const next = last.nextSibling
+    if (last instanceof Text) after.setStart(last, last.data.length)
+    else if (next instanceof Text) after.setStart(next, next.data.startsWith(ZERO_WIDTH_SPACE) ? 1 : 0)
+    else after.setStartAfter(last)
+    placeCaretAt(after)
     update()
   }
 
@@ -156,35 +164,18 @@ function createActions(
     update,
     commit() {
       if (done) return
-      closeSource()
       done = true
-      store.updateContent(nodeId, read())
+      store.updateContent(nodeId, textToFormula(read()))
     },
     cancel() {
       done = true
       store.stopEditing()
     },
-    onSelectionChange() {
+    saveSelection() {
       const selection = window.getSelection()
       if (!selection || selection.rangeCount === 0) return
       const range = selection.getRangeAt(0)
-      if (!root().contains(range.startContainer)) return
-      saved = range.cloneRange()
-      if (source && !source.contains(range.startContainer)) closeSource()
-    },
-    /** 公式就地展開為 $latex$，游標放在結尾 $ 前 */
-    openSource(span: HTMLElement) {
-      closeSource()
-      const latex = span.dataset.latex ?? ''
-      const el = document.createElement('span')
-      el.className = 'mind-formula-source'
-      el.textContent = `$${latex}$`
-      span.replaceWith(el)
-      source = el
-      const range = document.createRange()
-      range.setStart(el.firstChild!, latex.length + 1)
-      placeCaretAt(range)
-      update()
+      if (root().contains(range.startContainer)) saved = range.cloneRange()
     },
     /** 複製選取範圍：文字中的公式寫成 $...$，並附本工具格式 */
     copy(data: DataTransfer, cut: boolean) {
@@ -192,7 +183,7 @@ function createActions(
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return
       const range = selection.getRangeAt(0)
       if (!root().contains(range.commonAncestorContainer)) return
-      const content = contentFromDom(range.cloneContents())
+      const content = textToFormula(contentFromDom(range.cloneContents()))
       const text = plainText(content)
       const fileId = currentFile(store.getState()).id
       data.setData('text/plain', text)
@@ -204,43 +195,32 @@ function createActions(
     },
     paste(data: DataTransfer) {
       const range = currentRange()
-      const payload = source?.contains(range.startContainer) ? null : readPayload(data.getData('text/html'))
-      if (payload) {
-        const fileId = currentFile(store.getState()).id
-        void localizePayloadContent(payload, fileId, { load, save }).then(
+      const later = (task: Promise<Segment[]>) =>
+        void task.then(
           (segments) => {
             if (!done) insert(segments, range)
           },
           () => undefined,
         )
+      const payload = readPayload(data.getData('text/html'))
+      if (payload) {
+        later(localizePayloadContent(payload, currentFile(store.getState()).id, { load, save }))
         return
       }
       const file = imageFromClipboard(data)
       if (file) {
-        void storeImage(save, file).then(
-          (image) => {
-            if (!done) insert([image], range)
-          },
-          () => undefined,
-        )
+        later(storeImage(save, file).then((image) => [image]))
         return
       }
-      // 修改公式原始碼時只貼純文字
-      const segments = source?.contains(range.startContainer)
-        ? textContent(data.getData('text/plain'))
-        : textSegments(data.getData('text/html'), data.getData('text/plain'))
-      if (segments.every((segment) => segment.type === 'text')) {
-        document.execCommand('insertText', false, plainText(segments))
-        update()
-      } else insert(segments, range)
+      insert(textSegments(data.getData('text/html'), data.getData('text/plain')), range)
     },
   }
 }
 
-export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint }: Props) {
+export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  const initial = useRef({ content: node.content, caretPoint, loadImage })
-  const [draft, setDraft] = useState(node.content)
+  const initial = useRef({ content: node.content, caretPos, loadImage })
+  const [draft, setDraft] = useState(() => formulaToText(node.content))
   const [actions] = useState(() => createActions(node.id, store, loadImage, saveImage, setDraft))
   const mountedAt = useRef(0)
 
@@ -249,22 +229,24 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint 
     if (!el) return
     actions.attach(el)
     mountedAt.current = performance.now()
-    const { content, caretPoint: point, loadImage: load } = initial.current
-    el.innerHTML = contentToHtml(content)
+    const { content, caretPos: pos, loadImage: load } = initial.current
+    el.innerHTML = contentToHtml(formulaToText(content))
     hydrateImages(el, load)
+    padImages(el)
     el.focus({ preventScroll: true })
-    placeCaret(el, point)
-    actions.onSelectionChange()
-    document.addEventListener('selectionchange', actions.onSelectionChange)
+    placeCaret(el, content, pos)
+    actions.saveSelection()
+    document.addEventListener('selectionchange', actions.saveSelection)
     const unregister = registerEditor(actions)
     return () => {
-      document.removeEventListener('selectionchange', actions.onSelectionChange)
+      document.removeEventListener('selectionchange', actions.saveSelection)
       unregister()
     }
   }, [actions])
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing) return
+    if (!e.shiftKey) skipPadding(e.key)
     if (e.key === 'Enter') {
       e.preventDefault()
       if (e.shiftKey) {
@@ -287,18 +269,12 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint 
     actions.copy(e.clipboardData, cut)
   }
 
-  /** 點兩下進入編輯時，第二下落在剛出現的編輯器上，不當成選字或點公式 */
-  const isEnteringClick = (e: MouseEvent<HTMLDivElement>) =>
-    e.detail > 1 && performance.now() - mountedAt.current < ENTER_GUARD_MS
-
+  /**
+   * 手機點兩下進入編輯時，第二下的滑鼠相容事件落在剛出現的編輯器上；
+   * 不讓瀏覽器依點擊座標移動游標或選字（公式展開後座標已對不上內容）
+   */
   const onMouseDown = (e: MouseEvent<HTMLDivElement>) => {
-    if (isEnteringClick(e)) e.preventDefault()
-  }
-
-  const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (isEnteringClick(e)) return
-    const span = (e.target as Element).closest<HTMLElement>('.mind-formula')
-    if (span && e.currentTarget.contains(span)) actions.openSource(span)
+    if (performance.now() - mountedAt.current < ENTER_GUARD_MS) e.preventDefault()
   }
 
   const size = measureNode(node, draft)
@@ -333,7 +309,6 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint 
       onCopy={(e) => onCopy(e, false)}
       onCut={(e) => onCopy(e, true)}
       onMouseDown={onMouseDown}
-      onClick={onClick}
       onDrop={(e) => e.preventDefault()}
       onBlur={actions.commit}
     />

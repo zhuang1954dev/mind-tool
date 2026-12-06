@@ -2,7 +2,7 @@ import { normalizeContent } from '../core/content'
 import type { Segment } from '../core/model'
 import { renderFormula } from './formula'
 
-const ZERO_WIDTH_SPACE = '​'
+export const ZERO_WIDTH_SPACE = '​'
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -63,4 +63,72 @@ export function contentFromDom(root: Node): Segment[] {
   }
   root.childNodes.forEach(walk)
   return normalizeContent(segments)
+}
+
+/** 節點內容中的位置：第 segment 個片段的第 offset 個字；公式／圖片 offset 0 為前、1 為後 */
+export interface ContentPos {
+  segment: number
+  offset: number
+}
+
+function rangeFromPoint(x: number, y: number): Range | null {
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y)
+  const position = document.caretPositionFromPoint?.(x, y)
+  if (!position) return null
+  const range = document.createRange()
+  range.setStart(position.offsetNode, position.offset)
+  return range
+}
+
+/** 點擊位置對應到節點內容（NodeContent 每個片段是節點的一個子元素） */
+export function contentPosAt(el: HTMLElement, x: number, y: number): ContentPos | null {
+  const range = rangeFromPoint(x, y)
+  if (!range || !el.contains(range.startContainer)) return null
+  const children = Array.from(el.childNodes)
+  if (range.startContainer === el) return { segment: range.startOffset, offset: 0 }
+  let child: Node = range.startContainer
+  while (child.parentNode !== el) child = child.parentNode!
+  const segment = children.indexOf(child as ChildNode)
+  if (child instanceof Text) return { segment, offset: range.startOffset }
+  const rect = (child as Element).getBoundingClientRect()
+  return { segment, offset: x > rect.left + rect.width / 2 ? 1 : 0 }
+}
+
+/** 編輯器中第 units 個位置（每字、每張圖片、每個換行算 1；零寬字元不算） */
+export function rangeAtUnits(root: HTMLElement, units: number): Range {
+  const range = document.createRange()
+  let remaining = units
+  const walk = (node: Node): boolean => {
+    if (node instanceof Text) {
+      for (let i = 0; i < node.data.length; i++) {
+        if (node.data[i] === ZERO_WIDTH_SPACE) continue
+        if (remaining === 0) {
+          range.setStart(node, i)
+          return true
+        }
+        remaining--
+      }
+      if (remaining === 0) {
+        range.setStart(node, node.data.length)
+        return true
+      }
+      return false
+    }
+    if (!(node instanceof HTMLElement)) return false
+    if (node.dataset.assetId !== undefined || node.tagName === 'BR') {
+      if (remaining === 0) {
+        range.setStartBefore(node)
+        return true
+      }
+      remaining--
+      return false
+    }
+    return Array.from(node.childNodes).some(walk)
+  }
+  if (!Array.from(root.childNodes).some(walk)) {
+    range.selectNodeContents(root)
+    range.collapse(false)
+  }
+  range.collapse(true)
+  return range
 }
