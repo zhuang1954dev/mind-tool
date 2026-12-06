@@ -1,17 +1,18 @@
+import { contentEquals, normalizeContent, textContent } from './content'
 import { createId } from './id'
-import type { Layout, MindFile, MindNode, NodeStyle } from './model'
+import type { Layout, MindFile, MindNode, NodeStyle, Segment } from './model'
 
 export interface AddResult {
   file: MindFile
   nodeId: string | null
 }
 
-function newNode(parentId: string | null, text: string, now: number): MindNode {
+function newNode(parentId: string | null, content: Segment[], now: number): MindNode {
   return {
     id: createId(),
     parentId,
     children: [],
-    text,
+    content,
     collapsed: false,
     style: {},
     updatedAt: now,
@@ -42,7 +43,7 @@ function insertChild(
   now: number,
 ): AddResult {
   const parent = file.nodes[parentId]
-  const child = newNode(parentId, '', now)
+  const child = newNode(parentId, [], now)
   const children = [...parent.children]
   children.splice(index, 0, child.id)
   const nodes = {
@@ -54,7 +55,7 @@ function insertChild(
 }
 
 export function createFile(title: string, now: number = Date.now()): MindFile {
-  const root = newNode(null, title, now)
+  const root = newNode(null, textContent(title), now)
   return {
     id: createId(),
     title,
@@ -110,15 +111,16 @@ export function deleteNode(
   return withNodes(file, nodes, now)
 }
 
-export function updateText(
+export function updateContent(
   file: MindFile,
   nodeId: string,
-  text: string,
+  content: Segment[],
   now: number = Date.now(),
 ): MindFile {
   const node = file.nodes[nodeId]
-  if (!node || node.text === text) return file
-  return withNodes(file, { ...file.nodes, [nodeId]: { ...node, text, updatedAt: now } }, now)
+  const next = normalizeContent(content)
+  if (!node || contentEquals(node.content, next)) return file
+  return withNodes(file, { ...file.nodes, [nodeId]: { ...node, content: next, updatedAt: now } }, now)
 }
 
 export function moveNode(

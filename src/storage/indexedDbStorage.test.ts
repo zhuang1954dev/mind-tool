@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { addChild, createFile, updateText } from '../core/operations'
+import { addChild, createFile, updateContent } from '../core/operations'
 import { createIndexedDbStorage } from './indexedDbStorage'
 
 function setup() {
@@ -11,7 +11,16 @@ function setup() {
 function sampleFile(title: string, now: number) {
   const file = createFile(title, now)
   const { file: withChild, nodeId } = addChild(file, file.rootId, now)
-  return updateText(withChild, nodeId!, '子節點', now)
+  return updateContent(
+    withChild,
+    nodeId!,
+    [
+      { type: 'text', text: '子節點' },
+      { type: 'formula', latex: 'x^2' },
+      { type: 'image', assetId: 'img1', width: 100, height: 50 },
+    ],
+    now,
+  )
 }
 
 describe('IndexedDB storage', () => {

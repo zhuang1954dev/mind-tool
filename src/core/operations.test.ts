@@ -9,7 +9,7 @@ import {
   setLayout,
   setStyle,
   setCollapsed,
-  updateText,
+  updateContent,
 } from './operations'
 import type { MindFile } from './model'
 
@@ -47,7 +47,7 @@ describe('createFile', () => {
     expect(file.layout).toBe('mindmap')
     expect(file.createdAt).toBe(T0)
     expect(file.updatedAt).toBe(T0)
-    expect(root.text).toBe('主題')
+    expect(root.content).toEqual([{ type: 'text', text: '主題' }])
     expect(root.parentId).toBeNull()
     expect(root.children).toEqual([])
     expect(root.collapsed).toBe(false)
@@ -70,7 +70,7 @@ describe('addChild', () => {
     const { file: next, nodeId } = addChild(file, root, T1)
     expect(childrenOf(next, root)).toEqual([a, b, nodeId])
     expect(next.nodes[nodeId!].parentId).toBe(root)
-    expect(next.nodes[nodeId!].text).toBe('')
+    expect(next.nodes[nodeId!].content).toEqual([])
     expect(next.nodes[nodeId!].updatedAt).toBe(T1)
     expect(next.nodes[root].updatedAt).toBe(T1)
     expect(next.updatedAt).toBe(T1)
@@ -132,23 +132,32 @@ describe('deleteNode', () => {
   })
 })
 
-describe('updateText', () => {
-  it('修改文字並更新時間戳記', () => {
+describe('updateContent', () => {
+  const formula = { type: 'formula', latex: 'x^2' } as const
+
+  it('修改內容並正規化，更新時間戳記', () => {
     const { file, a } = sample()
-    const next = updateText(file, a, '新文字', T1)
-    expect(next.nodes[a].text).toBe('新文字')
+    const next = updateContent(
+      file,
+      a,
+      [{ type: 'text', text: '面積' }, { type: 'text', text: ' ' }, formula, { type: 'text', text: '' }],
+      T1,
+    )
+    expect(next.nodes[a].content).toEqual([{ type: 'text', text: '面積 ' }, formula])
     expect(next.nodes[a].updatedAt).toBe(T1)
     expect(next.updatedAt).toBe(T1)
   })
 
-  it('文字相同時回傳原檔案', () => {
+  it('內容相同時回傳原檔案', () => {
     const { file, a } = sample()
-    expect(updateText(file, a, '', T1)).toBe(file)
+    expect(updateContent(file, a, [{ type: 'text', text: '' }], T1)).toBe(file)
+    const next = updateContent(file, a, [formula], T1)
+    expect(updateContent(next, a, [{ ...formula }], T1)).toBe(next)
   })
 
   it('節點不存在時回傳原檔案', () => {
     const { file } = sample()
-    expect(updateText(file, 'missing', 'x', T1)).toBe(file)
+    expect(updateContent(file, 'missing', [formula], T1)).toBe(file)
   })
 })
 

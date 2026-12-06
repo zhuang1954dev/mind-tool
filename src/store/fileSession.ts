@@ -1,3 +1,4 @@
+import { createId } from '../core/id'
 import type { MindFile } from '../core/model'
 import { createFile, renameFile } from '../core/operations'
 import type { FileSummary, MindStorage } from '../storage/storage'
@@ -18,6 +19,9 @@ export interface FileSession {
   remove(id: string): Promise<void>
   /** 立即儲存尚未存檔的變更 */
   flush(): Promise<void>
+  /** 將圖片存到目前檔案，回傳圖片 ID */
+  saveImage(blob: Blob): Promise<string>
+  loadImage(id: string): Promise<Blob | undefined>
 }
 
 export function newFile(now: number = Date.now()): MindFile {
@@ -107,5 +111,13 @@ export function createFileSession(
       await openLatest()
     },
     flush,
+    async saveImage(blob) {
+      const id = createId()
+      await storage.saveAsset({ id, fileId: present().id, blob, updatedAt: Date.now() })
+      return id
+    },
+    async loadImage(id) {
+      return (await storage.getAsset(id))?.blob
+    },
   }
 }

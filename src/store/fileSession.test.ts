@@ -21,7 +21,7 @@ describe('fileSession', () => {
     const { storage, session, file } = setup()
     await session.start()
     expect(file().title).toBe(NEW_FILE_TITLE)
-    expect(file().nodes[file().rootId].text).toBe(NEW_ROOT_TEXT)
+    expect(file().nodes[file().rootId].content).toEqual([{ type: 'text', text: NEW_ROOT_TEXT }])
     expect((await storage.listFiles()).map((f) => f.id)).toEqual([file().id])
   })
 
@@ -124,5 +124,16 @@ describe('fileSession', () => {
     await session.remove(onlyId)
     expect(file().id).not.toBe(onlyId)
     expect((await storage.listFiles()).map((f) => f.id)).toEqual([file().id])
+  })
+
+  it('saveImage 存到目前檔案，刪除檔案時一併刪除', async () => {
+    const { session, file } = setup()
+    await session.start()
+    const blob = new Blob(['png'], { type: 'image/png' })
+    const id = await session.saveImage(blob)
+    const loaded = await session.loadImage(id)
+    expect(await loaded?.text()).toBe('png')
+    await session.remove(file().id)
+    expect(await session.loadImage(id)).toBeUndefined()
   })
 })

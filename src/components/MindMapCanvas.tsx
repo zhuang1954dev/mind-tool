@@ -10,8 +10,12 @@ import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
+import type { CaretPoint } from './NodeEditor'
 import { NodeEditor } from './NodeEditor'
-import { FONT_FAMILY, fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
+import { FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
+import type { LoadImage } from './imageUrl'
+import { NodeContent } from './NodeContent'
+import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
 
@@ -41,10 +45,17 @@ function edgePath(parent: NodeBox, child: NodeBox): string {
   return `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`
 }
 
-export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; bottomInset?: number }) {
+interface Props {
+  store: EditorStore
+  loadImage: LoadImage
+  bottomInset?: number
+}
+
+export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
   const state = useEditorState(store)
   const file = currentFile(state)
-  const boxes = useMemo(() => computeLayout(file, measureNode), [file])
+  const measure = useNodeMeasure()
+  const boxes = useMemo(() => computeLayout(file, measure), [file, measure])
   const containerRef = useRef<HTMLDivElement>(null)
   const pointersRef = useRef(new Map<number, Point>())
   const gestureRef = useRef<Gesture | null>(null)
@@ -52,6 +63,7 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
   const [drop, setDrop] = useState<DropState | null>(null)
+  const [editPoint, setEditPoint] = useState<{ id: string; point: CaretPoint } | null>(null)
   const suppressClickRef = useRef(false)
   const longPressRef = useRef<number | null>(null)
   const { selectedId, editingId } = state
@@ -115,7 +127,9 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
   const revealId = editingId ?? (bottomInset > 0 ? selectedId : null)
   const revealBox = revealId ? boxes[revealId] : undefined
   const revealKey =
-    revealBox && size.width > 0 ? `${revealId}:${size.width}x${size.height}:${bottomInset}` : null
+    revealBox && size.width > 0
+      ? `${revealId}:${revealBox.y}:${revealBox.height}:${size.width}x${size.height}:${bottomInset}`
+      : null
   const [revealedKey, setRevealedKey] = useState<string | null>(null)
   if (revealKey !== revealedKey) {
     setRevealedKey(revealKey)
@@ -249,6 +263,13 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
     }
   }
 
+  /** 記錄點擊位置相對節點左上角的距離，編輯器出現後依此放游標（畫布可能已平移） */
+  const startEditingAt = (id: string, e: { clientX: number; clientY: number; currentTarget: Element }) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    setEditPoint({ id, point: { x: e.clientX - rect.left, y: e.clientY - rect.top } })
+    store.startEditing(id)
+  }
+
   const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>, id: string) => {
     if (e.pointerType !== 'touch') return
     const last = lastTapRef.current
@@ -258,7 +279,7 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
     } else if (last && last.id === id && e.timeStamp - last.time < DOUBLE_TAP_MS) {
       lastTapRef.current = null
       commitEditing()
-      store.startEditing(id)
+      startEditingAt(id, e)
     } else {
       lastTapRef.current = { id, time: e.timeStamp }
     }
@@ -323,10 +344,10 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
                 color: node.style.color,
               }}
               onClick={() => onNodeClick(id)}
-              onDoubleClick={() => store.startEditing(id)}
+              onDoubleClick={(e) => startEditingAt(id, e)}
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
-              {id === editingId ? '' : node.text}
+              {id !== editingId && <NodeContent content={node.content} loadImage={loadImage} />}
             </div>,
             collapsible && (
               <button
@@ -369,6 +390,8 @@ export function MindMapCanvas({ store, bottomInset = 0 }: { store: EditorStore; 
             node={file.nodes[editingId]}
             box={boxes[editingId]}
             store={store}
+            loadImage={loadImage}
+            caretPoint={editPoint?.id === editingId ? editPoint.point : null}
           />
         )}
       </div>

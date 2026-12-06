@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { NodeShape, NodeStyle } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
+import { useCoverHeight } from './useCoverHeight'
 import './StylePanel.css'
 
 const BACKGROUNDS = ['#ffffff', '#fed7d7', '#feebc8', '#fefcbf', '#c6f6d5', '#bee3f8', '#e9d8fd', '#2d3748']
@@ -15,8 +16,6 @@ const SHAPES: [NodeShape, string][] = [
   ['ellipse', '橢圓'],
   ['underline', '底線'],
 ]
-
-const MOBILE_QUERY = '(max-width: 640px)'
 
 interface Props {
   store: EditorStore
@@ -32,16 +31,7 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
   const style: NodeStyle = node?.style ?? {}
   const shape = style.shape ?? 'rounded'
 
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || !window.matchMedia(MOBILE_QUERY).matches) return
-    const observer = new ResizeObserver(() => onCoverChange(el.offsetHeight))
-    observer.observe(el)
-    return () => {
-      observer.disconnect()
-      onCoverChange(0)
-    }
-  }, [onCoverChange])
+  useCoverHeight(ref, onCoverChange)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

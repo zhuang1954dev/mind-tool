@@ -1,7 +1,7 @@
 import type { MindFile } from '../core/model'
 import type { Asset, FileSummary, MindStorage } from './storage'
 
-const DB_NAME = 'mind-tool'
+const DB_NAME = 'mind-tool-v2'
 const DB_VERSION = 1
 const FILES = 'files'
 const ASSETS = 'assets'

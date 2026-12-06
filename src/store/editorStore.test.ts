@@ -90,15 +90,15 @@ describe('editorStore', () => {
     expect(store.getState()).toBe(before)
   })
 
-  it('updateText 修改文字並結束編輯；文字相同只結束編輯', () => {
+  it('updateContent 修改內容並結束編輯；內容相同只結束編輯', () => {
     const { store, a } = setup()
     store.startEditing(a)
-    store.updateText(a, '新文字')
-    expect(file(store).nodes[a].text).toBe('新文字')
+    store.updateContent(a, [{ type: 'text', text: '新文字' }])
+    expect(file(store).nodes[a].content).toEqual([{ type: 'text', text: '新文字' }])
     expect(store.getState().editingId).toBeNull()
     const historyBefore = store.getState().history
     store.startEditing(a)
-    store.updateText(a, '新文字')
+    store.updateContent(a, [{ type: 'text', text: '新文字' }])
     expect(store.getState().history).toBe(historyBefore)
     expect(store.getState().editingId).toBeNull()
   })
@@ -141,7 +141,7 @@ describe('editorStore', () => {
     const original = file(store)
     store.select(a)
     store.addChild()
-    store.updateText(store.getState().selectedId!, 'x')
+    store.updateContent(store.getState().selectedId!, [{ type: 'text', text: 'x' }])
     store.moveNode(b, a, 0)
     store.setCollapsed(a, true)
     store.select(b)

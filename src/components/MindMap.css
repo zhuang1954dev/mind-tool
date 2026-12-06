@@ -101,17 +101,18 @@
   position: absolute;
   box-sizing: border-box;
   margin: 0;
-  padding: 6px 12px;
   border: 1px solid #3182ce;
   border-radius: 6px;
   outline: none;
-  resize: none;
   overflow: hidden;
   white-space: pre;
   text-align: center;
   font-family: inherit;
   color: #1a202c;
   background: #fff;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .mind-toggle {
@@ -191,5 +192,23 @@
   margin-top: -1.5px;
   border-radius: 2px;
   background: #3182ce;
+  pointer-events: none;
+}
+
+.mind-formula {
+  display: inline-block;
+  white-space: nowrap;
+  line-height: normal;
+}
+
+.mind-image {
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+.mind-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }

@@ -1,4 +1,4 @@
-import type { Layout, MindFile, NodeStyle } from '../core/model'
+import type { Layout, MindFile, NodeStyle, Segment } from '../core/model'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
@@ -18,7 +18,7 @@ export interface EditorStore {
   addChild(): void
   addSibling(): void
   deleteSelected(): void
-  updateText(id: string, text: string): void
+  updateContent(id: string, content: Segment[]): void
   moveNode(id: string, parentId: string, index: number): void
   setCollapsed(id: string, collapsed: boolean): void
   setLayout(layout: Layout): void
@@ -119,8 +119,8 @@ export function createEditorStore(file: MindFile): EditorStore {
       const nextSelected = nextSelectionAfterDelete(file, selectedId)
       apply(ops.deleteNode(file, selectedId), nextSelected)
     },
-    updateText(id, text) {
-      const next = ops.updateText(currentFile(state), id, text)
+    updateContent(id, content) {
+      const next = ops.updateContent(currentFile(state), id, content)
       if (next === currentFile(state)) {
         stopEditing()
         return
