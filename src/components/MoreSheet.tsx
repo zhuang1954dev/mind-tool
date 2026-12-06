@@ -18,8 +18,14 @@ export function MoreSheet({ items, onClose }: { items: MoreItem[]; onClose: () =
 
   return (
     <>
-      <div className="panel-backdrop" onClick={onClose} />
-      <div className="toolbar-panel more-sheet" role="dialog" aria-label="更多">
+      <div className="panel-backdrop" onMouseDown={(e) => e.preventDefault()} onClick={onClose} />
+      <div
+        className="toolbar-panel more-sheet"
+        role="dialog"
+        aria-label="更多"
+        data-keep-editing
+        onMouseDown={(e) => e.preventDefault()}
+      >
         <div className="panel-header">
           <span className="panel-heading">更多</span>
           <button type="button" className="panel-close" onClick={onClose}>

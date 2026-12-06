@@ -3,7 +3,7 @@ import type { NodeShape, NodeStyle } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import { commitEditing } from './commitEditing'
+import { commitEditing } from './editorBridge'
 import { useCoverHeight } from './useCoverHeight'
 import './StylePanel.css'
 
