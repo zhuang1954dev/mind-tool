@@ -12,7 +12,7 @@ const ARROWS: Record<string, Direction> = {
   ArrowRight: 'right',
 }
 
-function isTextInput(target: EventTarget | null): boolean {
+export function isTextInput(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, [contenteditable="true"]') !== null
 }
 

@@ -5,6 +5,7 @@ export interface MoreItem {
   label: string
   detail: string
   run: () => void
+  disabled?: boolean
 }
 
 export function MoreSheet({ items, onClose }: { items: MoreItem[]; onClose: () => void }) {
@@ -28,7 +29,7 @@ export function MoreSheet({ items, onClose }: { items: MoreItem[]; onClose: () =
         </div>
         <div className="more-items">
           {items.map((item) => (
-            <button key={item.label} type="button" className="more-item" onClick={item.run}>
+            <button key={item.label} type="button" className="more-item" disabled={item.disabled} onClick={item.run}>
               <span>{item.label}</span>
               <span className="more-item-detail">{item.detail}</span>
             </button>

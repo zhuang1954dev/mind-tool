@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { addChild, createFile } from '../core/operations'
+import type { ClipNode } from '../core/clipboardTree'
 import { createEditorStore, currentFile } from './editorStore'
 
 function setup() {
@@ -215,5 +216,25 @@ describe('editorStore', () => {
     expect(file(store).nodes[a].style.color).toBe('#e53e3e')
     store.undo()
     expect(file(store).nodes[a].style.color).toBeUndefined()
+  })
+
+  it('pasteChildren 貼上分支為子節點並選取第一個；可以一步復原', () => {
+    const store = createEditorStore(createFile('根'))
+    const rootId = file(store).rootId
+    const tree = (t: string, children: ClipNode[] = []): ClipNode => ({
+      content: [{ type: 'text', text: t }],
+      style: {},
+      collapsed: false,
+      children,
+    })
+    store.pasteChildren(rootId, [tree('甲', [tree('乙')]), tree('丙')])
+    const root = file(store).nodes[rootId]
+    expect(root.children).toHaveLength(2)
+    expect(store.getState().selectedId).toBe(root.children[0])
+    expect(file(store).nodes[root.children[0]].children).toHaveLength(1)
+    store.undo()
+    expect(file(store).nodes[rootId].children).toHaveLength(0)
+    store.pasteChildren(rootId, [])
+    expect(store.getState().history.past).toHaveLength(0)
   })
 })

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MindMapCanvas } from './components/MindMapCanvas'
+import { useNodeClipboard } from './components/nodeClipboard'
 import { Toolbar } from './components/Toolbar'
 import { createEditorStore, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
@@ -17,7 +18,9 @@ function App() {
   const [status, setStatus] = useState<Status>('loading')
   const [cover, setCover] = useState(0)
   const { id: fileId, layout } = currentFile(useEditorState(store))
+  const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
   useVisualViewport()
+  useNodeClipboard(store, imageIo)
 
   useEffect(() => {
     session.start().then(

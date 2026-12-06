@@ -1,3 +1,5 @@
+import type { ClipNode } from '../core/clipboardTree'
+import { insertTrees } from '../core/clipboardTree'
 import type { Layout, MindFile, NodeStyle, Segment } from '../core/model'
 import * as ops from '../core/operations'
 import type { History } from './history'
@@ -18,6 +20,8 @@ export interface EditorStore {
   addChild(): void
   addSibling(): void
   deleteSelected(): void
+  /** 貼上分支為 parentId 的子節點並選取第一個 */
+  pasteChildren(parentId: string, trees: ClipNode[]): void
   updateContent(id: string, content: Segment[]): void
   moveNode(id: string, parentId: string, index: number): void
   setCollapsed(id: string, collapsed: boolean): void
@@ -118,6 +122,10 @@ export function createEditorStore(file: MindFile): EditorStore {
       if (!selectedId || selectedId === file.rootId) return
       const nextSelected = nextSelectionAfterDelete(file, selectedId)
       apply(ops.deleteNode(file, selectedId), nextSelected)
+    },
+    pasteChildren(parentId, trees) {
+      const { file: next, ids } = insertTrees(currentFile(state), parentId, trees)
+      if (ids.length > 0) apply(next, ids[0])
     },
     updateContent(id, content) {
       const next = ops.updateContent(currentFile(state), id, content)

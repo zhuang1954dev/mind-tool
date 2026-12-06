@@ -5,8 +5,9 @@ import { plainText, textContent } from '../core/content'
 import type { MindNode, Segment } from '../core/model'
 import { parseFormulaText } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
+import { currentFile } from '../store/editorStore'
 import { contentFromDom, contentToHtml } from './contentDom'
-import { clipboardSegments } from './clipboardContent'
+import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { registerEditor } from './editorBridge'
 import { imageFromClipboard, storeImage } from './imageFile'
 import type { LoadImage } from './imageUrl'
@@ -185,8 +186,35 @@ function createActions(
       placeCaretAt(range)
       update()
     },
+    /** 複製選取範圍：文字中的公式寫成 $...$，並附本工具格式 */
+    copy(data: DataTransfer, cut: boolean) {
+      const selection = window.getSelection()
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return
+      const range = selection.getRangeAt(0)
+      if (!root().contains(range.commonAncestorContainer)) return
+      const content = contentFromDom(range.cloneContents())
+      const text = plainText(content)
+      const fileId = currentFile(store.getState()).id
+      data.setData('text/plain', text)
+      data.setData('text/html', payloadHtml({ kind: 'content', fileId, content }, text))
+      if (cut) {
+        range.deleteContents()
+        update()
+      }
+    },
     paste(data: DataTransfer) {
       const range = currentRange()
+      const payload = source?.contains(range.startContainer) ? null : readPayload(data.getData('text/html'))
+      if (payload) {
+        const fileId = currentFile(store.getState()).id
+        void localizePayloadContent(payload, fileId, { load, save }).then(
+          (segments) => {
+            if (!done) insert(segments, range)
+          },
+          () => undefined,
+        )
+        return
+      }
       const file = imageFromClipboard(data)
       if (file) {
         void storeImage(save, file).then(
@@ -200,7 +228,7 @@ function createActions(
       // 修改公式原始碼時只貼純文字
       const segments = source?.contains(range.startContainer)
         ? textContent(data.getData('text/plain'))
-        : clipboardSegments(data)
+        : textSegments(data.getData('text/html'), data.getData('text/plain'))
       if (segments.every((segment) => segment.type === 'text')) {
         document.execCommand('insertText', false, plainText(segments))
         update()
@@ -254,6 +282,11 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint 
     actions.paste(e.clipboardData)
   }
 
+  const onCopy = (e: ClipboardEvent<HTMLDivElement>, cut: boolean) => {
+    e.preventDefault()
+    actions.copy(e.clipboardData, cut)
+  }
+
   /** 點兩下進入編輯時，第二下落在剛出現的編輯器上，不當成選字或點公式 */
   const isEnteringClick = (e: MouseEvent<HTMLDivElement>) =>
     e.detail > 1 && performance.now() - mountedAt.current < ENTER_GUARD_MS
@@ -297,6 +330,8 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPoint 
       onInput={actions.update}
       onKeyDown={onKeyDown}
       onPaste={onPaste}
+      onCopy={(e) => onCopy(e, false)}
+      onCut={(e) => onCopy(e, true)}
       onMouseDown={onMouseDown}
       onClick={onClick}
       onDrop={(e) => e.preventDefault()}
