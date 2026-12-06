@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
@@ -12,6 +12,7 @@ import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import type { ContentPos } from './contentDom'
 import { contentPosAt } from './contentDom'
+import { ImagePreview } from './ImagePreview'
 import { NodeEditor } from './NodeEditor'
 import { FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
 import type { LoadImage } from './imageUrl'
@@ -36,6 +37,8 @@ const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
 const DROP_LINE_OFFSET = 6
 const LONG_PRESS_MS = 400
+/** 點圖片後等這段時間沒有變成雙擊（進入編輯）才開預覽 */
+const PREVIEW_DELAY_MS = 450
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
   const startY = parent.y + parent.height / 2
@@ -68,6 +71,8 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
   const [editPos, setEditPos] = useState<{ id: string; pos: ContentPos | null } | null>(null)
   const suppressClickRef = useRef(false)
   const longPressRef = useRef<number | null>(null)
+  const previewTimerRef = useRef<number | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
   const { selectedId, editingId } = state
   const dragging = drop !== null
 
@@ -76,7 +81,15 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
     longPressRef.current = null
   }
 
-  useEffect(() => cancelLongPress, [])
+  const cancelPreview = () => {
+    if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current)
+    previewTimerRef.current = null
+  }
+
+  useEffect(() => () => {
+    cancelLongPress()
+    cancelPreview()
+  }, [])
 
   const startLongPress = (pointerId: number, nodeId: string) => {
     cancelLongPress()
@@ -268,6 +281,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
   /** 記錄點擊位置對應的內容位置，編輯器出現後依此放游標 */
   const startEditingAt = (id: string, e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const pos = e.currentTarget instanceof HTMLElement ? contentPosAt(e.currentTarget, e.clientX, e.clientY) : null
+    cancelPreview()
     setEditPos({ id, pos })
     store.startEditing(id)
   }
@@ -287,7 +301,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
     }
   }
 
-  const onNodeClick = (id: string) => {
+  const onNodeClick = (e: ReactMouseEvent, id: string) => {
     if (suppressClickRef.current) {
       suppressClickRef.current = false
       return
@@ -295,6 +309,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
     if (store.getState().editingId === id) return
     commitEditing()
     store.select(id)
+    const assetId = (e.target as Element).closest<HTMLElement>('.mind-image')?.dataset.assetId
+    cancelPreview()
+    if (assetId && e.detail <= 1) {
+      previewTimerRef.current = window.setTimeout(() => {
+        previewTimerRef.current = null
+        if (store.getState().editingId === null) setPreview(assetId)
+      }, PREVIEW_DELAY_MS)
+    }
   }
 
   return (
@@ -345,7 +367,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
                 background: node.style.background,
                 color: node.style.color,
               }}
-              onClick={() => onNodeClick(id)}
+              onClick={(e) => onNodeClick(e, id)}
               onDoubleClick={(e) => startEditingAt(id, e)}
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
@@ -404,6 +426,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
         </button>
         <span>{Math.round(viewport.scale * 100)}%</span>
       </div>
+      {preview && <ImagePreview assetId={preview} loadImage={loadImage} onClose={() => setPreview(null)} />}
     </div>
   )
 }

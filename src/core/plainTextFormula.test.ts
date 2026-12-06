@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editableOffset, formulaToText, parseFormulaText, textToFormula } from './plainTextFormula'
+import { editableOffset, formulaRanges, formulaToText, parseFormulaText, textToFormula } from './plainTextFormula'
 
 const f = (latex: string) => ({ type: 'formula', latex })
 const t = (text: string) => ({ type: 'text', text })
@@ -71,5 +71,19 @@ describe('formulaToText／textToFormula', () => {
     expect(formulaToText(content as never)).toEqual(content)
     expect(formulaToText([...content, f('x')] as never, true)).toEqual([t('\\$5 到 \\$6$x$')])
     expect(textToFormula([t('\\$5 到 \\$6 值 $x$')] as never)).toEqual([t('$5 到 $6 值 '), f('x')])
+  })
+})
+
+describe('formulaRanges', () => {
+  it('回傳公式原始碼的範圍，含分隔符號', () => {
+    expect(formulaRanges('面積 $\\pi r^2$ 與 $$x$$')).toEqual([
+      [3, 12],
+      [15, 20],
+    ])
+  })
+
+  it('錢號與不成立的 $ 不算公式', () => {
+    expect(formulaRanges('\\$5 和 $ 10')).toEqual([])
+    expect(formulaRanges('\\(a\\) b')).toEqual([[0, 5]])
   })
 })

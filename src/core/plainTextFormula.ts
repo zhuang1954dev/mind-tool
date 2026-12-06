@@ -24,26 +24,15 @@ function findInlineEnd(text: string, from: number): number {
   return -1
 }
 
-/**
- * 純文字轉內容：$...$、$$...$$、\(...\)、\[...\] 成為公式。
- * $ 後接空白或結尾 $ 後接數字不視為公式；\$ 為錢號。
- */
-export function parseFormulaText(text: string): Segment[] {
-  const segments: Segment[] = []
-  let buffer = ''
-  const flush = () => {
-    if (buffer) segments.push({ type: 'text', text: buffer })
-    buffer = ''
-  }
-  const pushFormula = (latex: string) => {
-    flush()
-    segments.push({ type: 'formula', latex })
-  }
+type Token = { kind: 'text'; text: string } | { kind: 'formula'; latex: string; start: number; end: number }
 
+/** 掃描純文字，公式附原始碼範圍 [start, end) */
+function scanFormulaText(text: string): Token[] {
+  const tokens: Token[] = []
   let i = 0
   outer: while (i < text.length) {
     if (text.startsWith('\\$', i)) {
-      buffer += '$'
+      tokens.push({ kind: 'text', text: '$' })
       i += 2
       continue
     }
@@ -52,7 +41,7 @@ export function parseFormulaText(text: string): Segment[] {
       const end = text.indexOf(close, i + open.length)
       const latex = end < 0 ? '' : text.slice(i + open.length, end).trim()
       if (latex) {
-        pushFormula(latex)
+        tokens.push({ kind: 'formula', latex, start: i, end: end + close.length })
         i = end + close.length
         continue outer
       }
@@ -60,16 +49,33 @@ export function parseFormulaText(text: string): Segment[] {
     if (text[i] === '$' && !isSpace(text[i + 1])) {
       const end = findInlineEnd(text, i + 1)
       if (end > i + 1) {
-        pushFormula(text.slice(i + 1, end))
+        tokens.push({ kind: 'formula', latex: text.slice(i + 1, end), start: i, end: end + 1 })
         i = end + 1
         continue
       }
     }
-    buffer += text[i]
+    tokens.push({ kind: 'text', text: text[i] })
     i++
   }
-  flush()
-  return normalizeContent(segments)
+  return tokens
+}
+
+/**
+ * 純文字轉內容：$...$、$$...$$、\(...\)、\[...\] 成為公式。
+ * $ 後接空白或結尾 $ 後接數字不視為公式；\$ 為錢號。
+ */
+export function parseFormulaText(text: string): Segment[] {
+  return normalizeContent(
+    scanFormulaText(text).map(
+      (token): Segment =>
+        token.kind === 'text' ? { type: 'text', text: token.text } : { type: 'formula', latex: token.latex },
+    ),
+  )
+}
+
+/** 文字中會轉為公式的原始碼範圍 [start, end) */
+export function formulaRanges(text: string): [number, number][] {
+  return scanFormulaText(text).flatMap((token) => (token.kind === 'formula' ? [[token.start, token.end]] : []))
 }
 
 /** 文字片段中的 $...$ 轉為公式（圖片不變） */

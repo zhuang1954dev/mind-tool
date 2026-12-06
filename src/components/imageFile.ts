@@ -1,7 +1,7 @@
 import type { ImageSegment } from '../core/model'
 
 const MAX_EDGE = 1600
-const DEFAULT_IMAGE_WIDTH = 240
+const DEFAULT_IMAGE_WIDTH = 40
 
 interface PreparedImage {
   blob: Blob
