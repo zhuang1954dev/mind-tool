@@ -30,6 +30,7 @@ const DOUBLE_TAP_MS = 300
 const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
 const DROP_LINE_OFFSET = 6
+const LONG_PRESS_MS = 400
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
   const startY = parent.y + parent.height / 2
@@ -52,8 +53,30 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   const [panning, setPanning] = useState(false)
   const [drop, setDrop] = useState<DropState | null>(null)
   const suppressClickRef = useRef(false)
+  const longPressRef = useRef<number | null>(null)
   const { selectedId, editingId } = state
   const dragging = drop !== null
+
+  const cancelLongPress = () => {
+    if (longPressRef.current !== null) window.clearTimeout(longPressRef.current)
+    longPressRef.current = null
+  }
+
+  useEffect(() => cancelLongPress, [])
+
+  const startLongPress = (pointerId: number, nodeId: string) => {
+    cancelLongPress()
+    longPressRef.current = window.setTimeout(() => {
+      longPressRef.current = null
+      const gesture = gestureRef.current
+      if (gesture?.kind !== 'drag' || gesture.pointerId !== pointerId || gesture.active) return
+      gesture.active = true
+      lastTapRef.current = null
+      containerRef.current?.setPointerCapture(pointerId)
+      navigator.vibrate?.(30)
+      setDrop({ nodeId, target: null })
+    }, LONG_PRESS_MS)
+  }
 
   useEffect(() => {
     if (!dragging) return
@@ -136,16 +159,21 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
     suppressClickRef.current = false
     const pointers = pointersRef.current
     pointers.set(e.pointerId, localPoint(e))
+    const current = gestureRef.current
+    if (current?.kind === 'drag' && current.active) return
     const nodeElement = target.closest<HTMLElement>('.mind-node')
-    if (pointers.size === 1 && nodeElement && e.pointerType === 'mouse') {
+    if (pointers.size === 1 && nodeElement && e.pointerType !== 'pen') {
+      const nodeId = nodeElement.dataset.id!
       gestureRef.current = {
         kind: 'drag',
         pointerId: e.pointerId,
-        nodeId: nodeElement.dataset.id!,
+        nodeId,
         start: localPoint(e),
         active: false,
       }
+      if (e.pointerType === 'touch') startLongPress(e.pointerId, nodeId)
     } else if (pointers.size === 2) {
+      cancelLongPress()
       gestureRef.current = { kind: 'pinch', origin: viewport, from: firstTwoPointers() }
       setPanning(false)
     } else if (pointers.size === 1 && !target.closest('.mind-node')) {
@@ -179,6 +207,11 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
       const dy = point.y - gesture.start.y
       if (!gesture.active) {
         if (Math.abs(dx) + Math.abs(dy) <= CLICK_TOLERANCE) return
+        if (e.pointerType !== 'mouse') {
+          cancelLongPress()
+          gestureRef.current = null
+          return
+        }
         gesture.active = true
         e.currentTarget.setPointerCapture(e.pointerId)
       }
@@ -204,6 +237,7 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
     } else if (gesture?.kind === 'pinch' && pointers.size < 2) {
       gestureRef.current = null
     } else if (gesture?.kind === 'drag' && gesture.pointerId === e.pointerId) {
+      cancelLongPress()
       if (gesture.active) {
         suppressClickRef.current = true
         const target = drop?.target
@@ -217,7 +251,8 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
   const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>, id: string) => {
     if (e.pointerType !== 'touch') return
     const last = lastTapRef.current
-    if (gestureRef.current?.kind === 'pinch') {
+    const gesture = gestureRef.current
+    if (gesture?.kind === 'pinch' || (gesture?.kind === 'drag' && gesture.active)) {
       lastTapRef.current = null
     } else if (last && last.id === id && e.timeStamp - last.time < DOUBLE_TAP_MS) {
       lastTapRef.current = null
@@ -247,6 +282,7 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <div
         className="mind-layer"
