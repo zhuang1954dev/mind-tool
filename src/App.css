@@ -1,0 +1,10 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-canvas {
+  flex: 1;
+  min-height: 0;
+}
