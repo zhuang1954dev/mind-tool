@@ -110,6 +110,25 @@ describe('editorStore', () => {
     expect(file(store).nodes[root].children).toEqual([a])
   })
 
+  it('moveNode 移到收合的節點底下時一起展開，一步復原', () => {
+    const { store, root, a, b } = setup()
+    store.setCollapsed(a, true)
+    store.moveNode(b, a, 1)
+    expect(file(store).nodes[a].collapsed).toBe(false)
+    expect(file(store).nodes[a].children[1]).toBe(b)
+    store.undo()
+    expect(file(store).nodes[a].collapsed).toBe(true)
+    expect(file(store).nodes[root].children).toEqual([a, b])
+  })
+
+  it('moveNode 不合法時不展開也不新增紀錄', () => {
+    const { store, a, a1 } = setup()
+    store.setCollapsed(a1, true)
+    const before = store.getState().history
+    store.moveNode(a, a1, 0)
+    expect(store.getState().history).toBe(before)
+  })
+
   it('收合後選取的節點被隱藏時改選收合的節點', () => {
     const { store, a, a1 } = setup()
     store.select(a1)

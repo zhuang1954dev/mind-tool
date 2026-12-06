@@ -143,3 +143,31 @@
     opacity: 0;
   }
 }
+
+.mind-canvas.is-dragging,
+.mind-canvas.is-dragging .mind-node {
+  cursor: grabbing;
+}
+
+.mind-node.is-dragging {
+  opacity: 0.4;
+}
+
+.mind-node.is-drop-child {
+  outline: 2px dashed #3182ce;
+  outline-offset: 2px;
+  background: #ebf8ff;
+}
+
+.mind-node.is-root.is-drop-child {
+  background: #2c5282;
+}
+
+.mind-drop-line {
+  position: absolute;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+  background: #3182ce;
+  pointer-events: none;
+}
