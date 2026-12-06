@@ -47,12 +47,6 @@ export async function buildExport(
   return { format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now, file, assets }
 }
 
-/** 下載檔名：去掉檔名不能用的字元 */
-export function exportFileName(title: string): string {
-  const name = title.replace(/[\\/:*?"<>|]/g, '_').trim()
-  return `${name || '未命名'}.json`
-}
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 

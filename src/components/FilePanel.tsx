@@ -5,7 +5,9 @@ import type { FileSession } from '../store/fileSession'
 import type { FileSummary } from '../storage/storage'
 import { downloadBlob } from '../export/download'
 import { createId } from '../core/id'
-import { buildExport, dataUrlToBlob, exportFileName, parseExport, prepareImport } from '../export/jsonFile'
+import { exportFileName } from '../export/fileName'
+import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
+import { toMarkdown } from '../export/markdown'
 import { useEditorState } from '../store/useEditor'
 import './FilePanel.css'
 
@@ -70,12 +72,17 @@ export function FilePanel({ store, session, onClose }: Props) {
     try {
       const current = currentFile(store.getState())
       const data = await buildExport(current, session.loadImage)
-      downloadBlob(exportFileName(current.title), new Blob([JSON.stringify(data)], { type: 'application/json' }))
+      downloadBlob(exportFileName(current.title, 'json'), new Blob([JSON.stringify(data)], { type: 'application/json' }))
     } catch {
       window.alert('匯出失敗，請再試一次。')
     } finally {
       setExporting(false)
     }
+  }
+
+  const exportMarkdown = () => {
+    const current = currentFile(store.getState())
+    downloadBlob(exportFileName(current.title, 'md'), new Blob([toMarkdown(current)], { type: 'text/markdown' }))
   }
 
   const importJson = async (picked: File | undefined) => {
@@ -129,6 +136,9 @@ export function FilePanel({ store, session, onClose }: Props) {
           </button>
           <button type="button" onClick={() => importInput.current?.click()}>
             匯入 JSON
+          </button>
+          <button type="button" onClick={exportMarkdown}>
+            匯出 Markdown
           </button>
           <input
             ref={importInput}

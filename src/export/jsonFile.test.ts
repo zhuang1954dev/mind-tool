@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addChild, createFile, updateContent } from '../core/operations'
-import { blobToDataUrl, buildExport, dataUrlToBlob, exportFileName, imageAssetIds, parseExport, prepareImport } from './jsonFile'
+import { exportFileName } from './fileName'
+import { blobToDataUrl, buildExport, dataUrlToBlob, imageAssetIds, parseExport, prepareImport } from './jsonFile'
 
 function sampleFile() {
   const file = createFile('主題', 100)
@@ -44,8 +45,8 @@ describe('JSON 匯出', () => {
   })
 
   it('檔名去掉不能用的字元', () => {
-    expect(exportFileName('a/b:c?')).toBe('a_b_c_.json')
-    expect(exportFileName('  ')).toBe('未命名.json')
+    expect(exportFileName('a/b:c?', 'json')).toBe('a_b_c_.json')
+    expect(exportFileName('  ', 'md')).toBe('未命名.md')
   })
 })
 
