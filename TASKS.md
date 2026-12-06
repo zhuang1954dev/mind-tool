@@ -1,0 +1,27 @@
+# TASKS
+
+## 心智圖工具 MVP（2026-12-06）
+
+> 個人用網頁版心智圖工具第一版，桌面瀏覽器操作，資料存本機 IndexedDB，部署到 GitHub Pages。
+> 規格見 [docs/specs/2026-12-06-mind-map-mvp.md](docs/specs/2026-12-06-mind-map-mvp.md)
+
+- [ ] T1 [專案] git init、建立 GitHub repo，推送目前的 CLAUDE.md／TASKS.md／docs
+- [ ] T2 [專案] 建立 Vite + React + TypeScript 專案、Vitest 設定、目錄結構與 base 路徑設定（依賴 T1）
+- [ ] T3 [專案] GitHub Actions 自動部署到 GitHub Pages（需確認）（依賴 T2）
+- [ ] T4 [core] 資料模型（檔案、節點、樣式、公式、圖片參照）與節點操作（新增子／同層、刪除、編輯、移動、收合）＋單元測試（依賴 T2）
+- [ ] T5 [core] 版面計算：心智圖（左右放射）、邏輯圖（向右）＋單元測試（依賴 T4）
+- [ ] T6 [store] 應用狀態與復原／重做＋單元測試（依賴 T4）
+- [ ] T7 [components] 畫布：繪製節點與連線、滾輪縮放、拖曳平移、置中（需確認）（依賴 T5, T6）
+- [ ] T8 [components] 節點選取、雙擊編輯文字、快捷鍵（Tab／Enter／Delete／方向鍵／復原重做）（需確認）（依賴 T7）
+- [ ] T9 [components] 收合／展開分支（需確認）（依賴 T8）
+- [ ] T10 [components] 拖曳節點改變父節點或順序（需確認）（依賴 T8）
+- [ ] T11 [components] 版面切換（心智圖／邏輯圖）（需確認）（依賴 T7）
+- [ ] T12 [storage] 資料存取介面與 IndexedDB 實作（檔案、圖片）＋單元測試（依賴 T4）
+- [ ] T13 [components] 自動存檔與多檔管理（列表、新增、重新命名、刪除、開啟）（需確認）（依賴 T6, T12）
+- [ ] T14 [components] 節點樣式面板（背景色、文字色、字體大小、形狀）（需確認）（依賴 T8）
+- [ ] T15 [components] 數學公式：插入／編輯 LaTeX，KaTeX 渲染（需確認）（依賴 T8）
+- [ ] T16 [components] 圖片：上傳、貼上、調整大小（需確認）（依賴 T8, T12）
+- [ ] T17 [export] 匯入／匯出 JSON（含圖片）＋單元測試（依賴 T12）
+- [ ] T18 [export] 匯出 Markdown 大綱＋單元測試（依賴 T4）
+- [ ] T19 [export] 匯出 PNG（需確認）（依賴 T7）
+- [ ] T20 [專案] 整體驗收：依規格驗收條件逐項測試（需確認）（依賴 T1–T19）
