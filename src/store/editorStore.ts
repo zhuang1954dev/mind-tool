@@ -23,6 +23,10 @@ export interface EditorStore {
   setCollapsed(id: string, collapsed: boolean): void
   undo(): void
   redo(): void
+  /** 開啟另一個檔案：重設復原紀錄與選取 */
+  loadFile(file: MindFile): void
+  /** 修改目前檔案標題，不納入復原紀錄 */
+  setTitle(title: string): void
 }
 
 export function currentFile(state: EditorState): MindFile {
@@ -137,6 +141,22 @@ export function createEditorStore(file: MindFile): EditorStore {
     },
     redo() {
       moveInHistory(history.redo(state.history))
+    },
+    loadFile(next) {
+      setState({ history: history.createHistory(next), selectedId: next.rootId, editingId: null })
+    },
+    setTitle(title) {
+      const present = ops.renameFile(state.history.present, title)
+      if (present === state.history.present) return
+      const retitle = (f: MindFile) => ({ ...f, title })
+      setState({
+        ...state,
+        history: {
+          past: state.history.past.map(retitle),
+          present,
+          future: state.history.future.map(retitle),
+        },
+      })
     },
   }
 }

@@ -166,3 +166,8 @@ export function setCollapsed(
     now,
   )
 }
+
+export function renameFile(file: MindFile, title: string, now: number = Date.now()): MindFile {
+  if (file.title === title) return file
+  return { ...file, title, updatedAt: now }
+}

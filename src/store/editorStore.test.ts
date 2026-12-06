@@ -170,4 +170,28 @@ describe('editorStore', () => {
     store.deleteSelected()
     expect(store.getState()).toBe(before)
   })
+
+  it('loadFile 開啟另一個檔案並重設復原紀錄與選取', () => {
+    const { store, a } = setup()
+    store.select(a)
+    store.addChild()
+    const other = createFile('另一個')
+    store.loadFile(other)
+    expect(file(store)).toBe(other)
+    expect(store.getState().selectedId).toBe(other.rootId)
+    expect(store.getState().editingId).toBeNull()
+    store.undo()
+    expect(file(store)).toBe(other)
+  })
+
+  it('setTitle 修改標題但不新增復原紀錄，復原後標題保持', () => {
+    const { store, a } = setup()
+    store.select(a)
+    store.addChild()
+    store.setTitle('新標題')
+    expect(file(store).title).toBe('新標題')
+    store.undo()
+    expect(file(store).title).toBe('新標題')
+    expect(store.getState().history.past).toHaveLength(0)
+  })
 })

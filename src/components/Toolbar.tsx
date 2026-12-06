@@ -1,7 +1,9 @@
 import type { EditorStore } from '../store/editorStore'
+import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
+import { FileMenu } from './FileMenu'
 import './Toolbar.css'
 
 interface ButtonSpec {
@@ -11,7 +13,7 @@ interface ButtonSpec {
   run: () => void
 }
 
-export function Toolbar({ store }: { store: EditorStore }) {
+export function Toolbar({ store, session }: { store: EditorStore; session: FileSession }) {
   const state = useEditorState(store)
   const available = getAvailableActions(state)
   const toggleLabel = available.collapsed ? '展開' : '收合'
@@ -43,6 +45,7 @@ export function Toolbar({ store }: { store: EditorStore }) {
 
   return (
     <div className="toolbar" role="toolbar">
+      <FileMenu store={store} session={session} />
       {groups.map((group, index) => (
         <div className="toolbar-group" key={index}>
           {group.map((button) => (
