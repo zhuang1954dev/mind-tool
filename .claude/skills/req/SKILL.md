@@ -21,6 +21,7 @@ disable-model-invocation: true
 | `handoff.md` | 交接備註格式（交接指令） |
 | `archive.md` | 歸檔格式（第八步） |
 | `module-settings.md` | req 設定的詢問與模組規範搬移檢查（第四步） |
+| `readme.md` | README.md 結構（第六、七步） |
 
 **核心原則**：TASKS.md 的勾選狀態是進度的唯一依據。`- [x]` 只代表使用者確認過、真的完成了，換對話後才能依勾選狀態正確接續。
 
@@ -43,7 +44,7 @@ disable-model-invocation: true
 ## 第三步：掃描專案（唯讀）
 
 - 查看專案根目錄結構，判斷語言/框架、模組劃分與現況。
-- 讀取既有的根目錄 `CLAUDE.md`（含 `## req 設定`）、相關模組目錄的 `CLAUDE.md`、`.claude/rules/`、`TASKS.md`、`docs/specs/`（若存在）。
+- 讀取既有的根目錄 `CLAUDE.md`（含 `## req 設定`）、相關模組目錄的 `CLAUDE.md`、`.claude/rules/`、`TASKS.md`、`docs/specs/`、`README.md`（若存在）。
 - 此步驟不做任何修改。
 
 ## 第四步：分類並處理規範
@@ -124,6 +125,7 @@ paths:
 ## 第六步：建立 / 更新 TASKS.md
 
 - 讀取 `tasks-block.md`，依格式與拆解規則將需求拆解成 task。
+- 根目錄沒有 `README.md` 時，加一個 task：`[文件] 依 readme.md 建立 README.md（需確認）`。
 - 先**顯示清單給使用者確認**。🛑 確認後才寫入檔案。
 
 寫入後回報：
@@ -142,7 +144,7 @@ TASKS.md 已更新，共 N 個 task。
 每個 task 的流程：
 
 1. 說明這個 task 的執行計畫。🛑 等使用者確認。
-2. 執行。
+2. 執行。若 task 改變使用者看得到的功能、操作方式或限制，讀取 `readme.md`，更新 `README.md` 對應段落，與程式放在同一個 commit；交出產出時一併說明 README 改了哪裡。
 3. 依 task 類型處理：
    - **一般 task**：在 TASKS.md 勾選為 `- [x]`。
    - **需確認 task**（標有 `（需確認）`）：在 TASKS.md 該 task 尾端加上 `⏳待確認`，交出產出並說明需要核對的重點。🛑 等使用者核對。
