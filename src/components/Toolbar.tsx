@@ -1,6 +1,7 @@
 import type { EditorStore } from '../store/editorStore'
 import { getAvailableActions } from '../store/availableActions'
 import { useEditorState } from '../store/useEditor'
+import { commitEditing } from './commitEditing'
 import './Toolbar.css'
 
 interface ButtonSpec {
@@ -8,11 +9,6 @@ interface ButtonSpec {
   title: string
   enabled: boolean
   run: () => void
-}
-
-function commitEditing() {
-  const active = document.activeElement
-  if (active instanceof HTMLElement && active.classList.contains('mind-editor')) active.blur()
 }
 
 export function Toolbar({ store }: { store: EditorStore }) {
