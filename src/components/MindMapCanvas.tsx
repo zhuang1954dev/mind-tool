@@ -81,7 +81,7 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
-    if ((e.target as Element).closest('.mind-node, .mind-editor, .mind-controls')) return
+    if ((e.target as Element).closest('.mind-node, .mind-toggle, .mind-editor, .mind-controls')) return
     e.currentTarget.setPointerCapture(e.pointerId)
     panRef.current = {
       startX: e.clientX,
@@ -135,7 +135,8 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
         {Object.entries(boxes).map(([id, box]) => {
           const node = file.nodes[id]
           const fontSize = fontSizeOf(node)
-          return (
+          const collapsible = box.side !== 'root' && node.children.length > 0
+          return [
             <div
               key={id}
               className={`mind-node${box.side === 'root' ? ' is-root' : ''}${
@@ -153,8 +154,26 @@ export function MindMapCanvas({ store }: { store: EditorStore }) {
               onDoubleClick={() => store.startEditing(id)}
             >
               {id === editingId ? '' : node.text}
-            </div>
-          )
+            </div>,
+            collapsible && (
+              <button
+                key={`${id}-toggle`}
+                type="button"
+                className={`mind-toggle${node.collapsed ? ' is-collapsed' : ''}${
+                  id === selectedId ? ' is-active' : ''
+                }`}
+                style={{
+                  left: box.side === 'left' ? box.x : box.x + box.width,
+                  top: box.y + box.height / 2,
+                }}
+                title={node.collapsed ? '展開' : '收合'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => store.setCollapsed(id, !node.collapsed)}
+              >
+                {node.collapsed ? node.children.length : '−'}
+              </button>
+            ),
+          ]
         })}
         {editingId && boxes[editingId] && (
           <NodeEditor
