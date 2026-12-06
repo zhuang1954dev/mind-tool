@@ -5,6 +5,7 @@ import {
   createFile,
   deleteNode,
   moveNode,
+  renameFile,
   setCollapsed,
   updateText,
 } from './operations'
@@ -217,5 +218,20 @@ describe('setCollapsed', () => {
   it('節點不存在時回傳原檔案', () => {
     const { file } = sample()
     expect(setCollapsed(file, 'missing', true, T1)).toBe(file)
+  })
+})
+
+describe('renameFile', () => {
+  it('修改標題並更新時間戳記，節點不變', () => {
+    const { file } = sample()
+    const next = renameFile(file, '新標題', T1)
+    expect(next.title).toBe('新標題')
+    expect(next.updatedAt).toBe(T1)
+    expect(next.nodes).toBe(file.nodes)
+  })
+
+  it('標題相同時回傳原檔案', () => {
+    const { file } = sample()
+    expect(renameFile(file, '主題', T1)).toBe(file)
   })
 })

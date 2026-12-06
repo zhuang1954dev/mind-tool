@@ -1,21 +1,57 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MindMapCanvas } from './components/MindMapCanvas'
 import { Toolbar } from './components/Toolbar'
-import { createFile } from './core/operations'
-import { createEditorStore } from './store/editorStore'
+import { createEditorStore, currentFile } from './store/editorStore'
+import { createFileSession, newFile } from './store/fileSession'
+import { useEditorState } from './store/useEditor'
+import { createIndexedDbStorage } from './storage/indexedDbStorage'
 import { FONT_FAMILY } from './components/nodeAppearance'
 import { useVisualViewport } from './components/useVisualViewport'
 import './App.css'
 
+type Status = 'loading' | 'ready' | 'error'
+
 function App() {
-  const [store] = useState(() => createEditorStore(createFile('中心主題')))
+  const [store] = useState(() => createEditorStore(newFile()))
+  const [session] = useState(() => createFileSession(store, createIndexedDbStorage()))
+  const [status, setStatus] = useState<Status>('loading')
+  const fileId = currentFile(useEditorState(store)).id
   useVisualViewport()
+
+  useEffect(() => {
+    session.start().then(
+      () => setStatus('ready'),
+      () => setStatus('error'),
+    )
+  }, [session])
+
+  useEffect(() => {
+    const flush = () => void session.flush()
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', flush)
+    }
+  }, [session])
+
   return (
     <div className="app" style={{ fontFamily: FONT_FAMILY }}>
-      <Toolbar store={store} />
-      <main className="app-canvas">
-        <MindMapCanvas store={store} />
-      </main>
+      {status === 'ready' ? (
+        <>
+          <Toolbar store={store} session={session} />
+          <main className="app-canvas">
+            <MindMapCanvas key={fileId} store={store} />
+          </main>
+        </>
+      ) : (
+        <p className="app-message">
+          {status === 'loading' ? '載入中…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
+        </p>
+      )}
     </div>
   )
 }

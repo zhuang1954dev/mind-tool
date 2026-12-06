@@ -5,6 +5,8 @@
   padding: 6px 12px;
   border-bottom: 1px solid #e2e8f0;
   background: #fff;
+  position: relative;
+  z-index: 10;
 }
 
 .toolbar-group {
@@ -40,33 +42,37 @@
 
 @media (max-width: 640px) {
   .toolbar {
-    gap: 6px;
+    gap: 4px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     border-top: 1px solid #e2e8f0;
     border-bottom: none;
   }
 
   .toolbar-group:nth-child(1) {
-    flex: 3;
-  }
-
-  .toolbar-group:nth-child(2) {
     flex: 1;
   }
 
+  .toolbar-group:nth-child(2) {
+    flex: 3;
+  }
+
   .toolbar-group:nth-child(3) {
+    flex: 1;
+  }
+
+  .toolbar-group:nth-child(4) {
     flex: 2;
   }
 
   .toolbar-group + .toolbar-group {
-    padding-left: 6px;
+    padding-left: 4px;
   }
 
-  .toolbar button {
+  .toolbar-group > button {
     flex: 1;
-    min-width: 0;
     min-height: 40px;
-    padding: 0 4px;
+    padding: 0 2px;
+    white-space: nowrap;
     font-size: 14px;
   }
 }

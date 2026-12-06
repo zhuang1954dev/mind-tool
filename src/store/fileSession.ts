@@ -1,0 +1,111 @@
+import type { MindFile } from '../core/model'
+import { createFile, renameFile } from '../core/operations'
+import type { FileSummary, MindStorage } from '../storage/storage'
+import type { EditorStore } from './editorStore'
+import { currentFile } from './editorStore'
+
+export const NEW_FILE_TITLE = '未命名'
+export const NEW_ROOT_TEXT = '中心主題'
+const SAVE_DELAY = 500
+
+export interface FileSession {
+  /** 開啟最近編輯的檔案，沒有檔案時新增一個；重複呼叫回傳同一個 Promise */
+  start(): Promise<void>
+  list(): Promise<FileSummary[]>
+  open(id: string): Promise<void>
+  create(): Promise<void>
+  rename(id: string, title: string): Promise<void>
+  remove(id: string): Promise<void>
+  /** 立即儲存尚未存檔的變更 */
+  flush(): Promise<void>
+}
+
+export function newFile(now: number = Date.now()): MindFile {
+  return renameFile(createFile(NEW_ROOT_TEXT, now), NEW_FILE_TITLE, now)
+}
+
+export function createFileSession(
+  store: EditorStore,
+  storage: MindStorage,
+  { delay = SAVE_DELAY }: { delay?: number } = {},
+): FileSession {
+  let saved: MindFile | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let starting: Promise<void> | undefined
+
+  const present = () => currentFile(store.getState())
+
+  const cancelPending = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+
+  const flush = async () => {
+    cancelPending()
+    const file = present()
+    if (saved === null || file === saved) return
+    saved = file
+    await storage.saveFile(file)
+  }
+
+  const show = (file: MindFile) => {
+    cancelPending()
+    saved = file
+    store.loadFile(file)
+  }
+
+  const create = async () => {
+    await flush()
+    const file = newFile()
+    await storage.saveFile(file)
+    show(file)
+  }
+
+  const openLatest = async () => {
+    const [latest] = await storage.listFiles()
+    const file = latest && (await storage.getFile(latest.id))
+    if (file) show(file)
+    else await create()
+  }
+
+  store.subscribe(() => {
+    if (saved === null || present() === saved) return
+    cancelPending()
+    timer = setTimeout(() => void flush(), delay)
+  })
+
+  return {
+    start() {
+      starting ??= openLatest()
+      return starting
+    },
+    list: () => storage.listFiles(),
+    async open(id) {
+      if (id === present().id) return
+      await flush()
+      const file = await storage.getFile(id)
+      if (file) show(file)
+    },
+    create,
+    async rename(id, title) {
+      if (id === present().id) {
+        store.setTitle(title)
+        await flush()
+        return
+      }
+      const file = await storage.getFile(id)
+      if (file) await storage.saveFile(renameFile(file, title))
+    },
+    async remove(id) {
+      if (id !== present().id) {
+        await storage.deleteFile(id)
+        return
+      }
+      cancelPending()
+      saved = null
+      await storage.deleteFile(id)
+      await openLatest()
+    },
+    flush,
+  }
+}
