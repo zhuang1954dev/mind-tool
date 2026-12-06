@@ -36,6 +36,14 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
         else store.undo()
         return
       }
+      if (mod && e.key === '/') {
+        e.preventDefault()
+        const node = state.selectedId ? currentFile(state).nodes[state.selectedId] : null
+        if (node && node.parentId !== null && node.children.length > 0) {
+          store.setCollapsed(node.id, !node.collapsed)
+        }
+        return
+      }
       if (mod || e.altKey) return
 
       const direction = ARROWS[e.key]

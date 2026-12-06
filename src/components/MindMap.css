@@ -91,3 +91,28 @@
   color: #1a202c;
   background: #fff;
 }
+
+.mind-toggle {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid #a0aec0;
+  border-radius: 9px;
+  background: #fff;
+  color: #4a5568;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.mind-node:hover + .mind-toggle,
+.mind-toggle:hover,
+.mind-toggle.is-active,
+.mind-toggle.is-collapsed {
+  opacity: 1;
+}
