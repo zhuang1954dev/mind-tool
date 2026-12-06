@@ -90,15 +90,15 @@ describe('editorStore', () => {
     expect(store.getState()).toBe(before)
   })
 
-  it('updateText 修改文字並結束編輯；文字相同只結束編輯', () => {
+  it('updateContent 修改內容並結束編輯；內容相同只結束編輯', () => {
     const { store, a } = setup()
     store.startEditing(a)
-    store.updateText(a, '新文字')
-    expect(file(store).nodes[a].text).toBe('新文字')
+    store.updateContent(a, [{ type: 'text', text: '新文字' }])
+    expect(file(store).nodes[a].content).toEqual([{ type: 'text', text: '新文字' }])
     expect(store.getState().editingId).toBeNull()
     const historyBefore = store.getState().history
     store.startEditing(a)
-    store.updateText(a, '新文字')
+    store.updateContent(a, [{ type: 'text', text: '新文字' }])
     expect(store.getState().history).toBe(historyBefore)
     expect(store.getState().editingId).toBeNull()
   })
@@ -141,7 +141,7 @@ describe('editorStore', () => {
     const original = file(store)
     store.select(a)
     store.addChild()
-    store.updateText(store.getState().selectedId!, 'x')
+    store.updateContent(store.getState().selectedId!, [{ type: 'text', text: 'x' }])
     store.moveNode(b, a, 0)
     store.setCollapsed(a, true)
     store.select(b)
@@ -215,49 +215,5 @@ describe('editorStore', () => {
     expect(file(store).nodes[a].style.color).toBe('#e53e3e')
     store.undo()
     expect(file(store).nodes[a].style.color).toBeUndefined()
-  })
-
-  it('setFormula 設定選取節點的公式，可以復原；無選取時不動作', () => {
-    const { store, a } = setup()
-    store.select(null)
-    store.setFormula('x^2')
-    expect(store.getState().history.past).toHaveLength(0)
-    store.select(a)
-    store.setFormula('x^2')
-    expect(file(store).nodes[a].formula).toBe('x^2')
-    store.setFormula('')
-    expect(file(store).nodes[a].formula).toBeUndefined()
-    store.undo()
-    expect(file(store).nodes[a].formula).toBe('x^2')
-  })
-
-  it('setImage 設定與移除圖片，可以復原', () => {
-    const { store, a } = setup()
-    const image = { assetId: 'img1', width: 200, height: 100 }
-    store.setImage(a, image)
-    expect(file(store).nodes[a].image).toEqual(image)
-    store.setImage(a, undefined)
-    expect(file(store).nodes[a].image).toBeUndefined()
-    store.undo()
-    expect(file(store).nodes[a].image).toEqual(image)
-  })
-
-  it('addImageChild 新增只有圖片的子節點並選取，一步復原', () => {
-    const { store, a } = setup()
-    const image = { assetId: 'img1', width: 200, height: 100 }
-    store.setCollapsed(a, true)
-    const before = file(store).nodes[a].children.length
-    store.addImageChild(a, image)
-    const children = file(store).nodes[a].children
-    const child = file(store).nodes[children[children.length - 1]]
-    expect(children).toHaveLength(before + 1)
-    expect(child.image).toEqual(image)
-    expect(child.text).toBe('')
-    expect(file(store).nodes[a].collapsed).toBe(false)
-    expect(store.getState().selectedId).toBe(child.id)
-    expect(store.getState().editingId).toBeNull()
-    store.undo()
-    expect(file(store).nodes[a].children).toHaveLength(before)
-    expect(file(store).nodes[a].collapsed).toBe(true)
   })
 })

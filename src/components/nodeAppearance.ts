@@ -1,6 +1,6 @@
 import type { Size } from '../core/layout'
-import type { MindNode } from '../core/model'
-import { measureFormula } from './formula'
+import type { MindNode, Segment } from '../core/model'
+import { contentToHtml } from './contentDom'
 
 export const FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif'
@@ -8,7 +8,6 @@ export const PADDING_X = 12
 export const PADDING_Y = 6
 export const BORDER = 1
 export const MIN_TEXT_WIDTH = 24
-export const FORMULA_GAP = 4
 
 export function fontSizeOf(node: MindNode): number {
   return node.style.fontSize ?? (node.parentId === null ? 20 : 14)
@@ -24,38 +23,42 @@ export function lineHeightOf(fontSize: number): number {
   return Math.round(fontSize * 1.4)
 }
 
-let context: CanvasRenderingContext2D | null = null
+const cache = new Map<string, Size>()
+let probe: HTMLDivElement | null = null
 
-function textWidth(text: string, fontSize: number): number {
-  context ??= document.createElement('canvas').getContext('2d')
-  if (!context) return text.length * fontSize
-  context.font = `${fontSize}px ${FONT_FAMILY}`
-  return context.measureText(text).width
+/** 以隱藏元素實際排版量測內容大小（不含留白），結果快取 */
+export function measureContent(content: Segment[], fontSize: number): Size {
+  const key = `${fontSize}|${JSON.stringify(content)}`
+  const cached = cache.get(key)
+  if (cached) return cached
+  if (!probe) {
+    probe = document.createElement('div')
+    probe.className = 'mind-content-probe'
+    probe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;display:inline-block;white-space:pre;font-family:${FONT_FAMILY}`
+    document.body.appendChild(probe)
+  }
+  probe.style.fontSize = `${fontSize}px`
+  probe.style.lineHeight = `${lineHeightOf(fontSize)}px`
+  probe.innerHTML = contentToHtml(content, { filler: true })
+  const rect = probe.getBoundingClientRect()
+  const size = {
+    width: Math.max(Math.ceil(rect.width), MIN_TEXT_WIDTH),
+    height: Math.max(Math.ceil(rect.height), lineHeightOf(fontSize)),
+  }
+  cache.set(key, size)
+  return size
 }
 
-/** 文字區塊大小（不含留白）；只有公式沒有文字時為 0 */
-export function measureText(node: MindNode, text: string = node.text): Size {
-  const fontSize = fontSizeOf(node)
-  if (text === '' && (node.formula || node.image)) return { width: 0, height: 0 }
-  const lines = text.split('\n')
-  const widest = Math.max(...lines.map((line) => textWidth(line, fontSize)))
-  return { width: Math.ceil(Math.max(widest, MIN_TEXT_WIDTH)), height: lines.length * lineHeightOf(fontSize) }
+/** 字型載入後量測結果會改變 */
+export function clearMeasureCache() {
+  cache.clear()
 }
 
-export function measureNode(node: MindNode, text: string = node.text): Size {
+export function measureNode(node: MindNode, content: Segment[] = node.content): Size {
   const padding = paddingOf(node)
-  const content = measureText(node, text)
-  if (node.formula) {
-    const formula = measureFormula(node.formula, fontSizeOf(node))
-    content.width = Math.max(content.width, formula.width)
-    content.height += (content.height > 0 ? FORMULA_GAP : 0) + formula.height
-  }
-  if (node.image) {
-    content.width = Math.max(content.width, node.image.width)
-    content.height += (content.height > 0 ? FORMULA_GAP : 0) + node.image.height
-  }
+  const size = measureContent(content, fontSizeOf(node))
   return {
-    width: content.width + (padding.x + BORDER) * 2,
-    height: content.height + (padding.y + BORDER) * 2,
+    width: size.width + (padding.x + BORDER) * 2,
+    height: size.height + (padding.y + BORDER) * 2,
   }
 }

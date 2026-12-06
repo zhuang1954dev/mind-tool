@@ -9,9 +9,7 @@ import {
   setLayout,
   setStyle,
   setCollapsed,
-  setFormula,
-  setImage,
-  updateText,
+  updateContent,
 } from './operations'
 import type { MindFile } from './model'
 
@@ -49,7 +47,7 @@ describe('createFile', () => {
     expect(file.layout).toBe('mindmap')
     expect(file.createdAt).toBe(T0)
     expect(file.updatedAt).toBe(T0)
-    expect(root.text).toBe('主題')
+    expect(root.content).toEqual([{ type: 'text', text: '主題' }])
     expect(root.parentId).toBeNull()
     expect(root.children).toEqual([])
     expect(root.collapsed).toBe(false)
@@ -72,7 +70,7 @@ describe('addChild', () => {
     const { file: next, nodeId } = addChild(file, root, T1)
     expect(childrenOf(next, root)).toEqual([a, b, nodeId])
     expect(next.nodes[nodeId!].parentId).toBe(root)
-    expect(next.nodes[nodeId!].text).toBe('')
+    expect(next.nodes[nodeId!].content).toEqual([])
     expect(next.nodes[nodeId!].updatedAt).toBe(T1)
     expect(next.nodes[root].updatedAt).toBe(T1)
     expect(next.updatedAt).toBe(T1)
@@ -134,23 +132,32 @@ describe('deleteNode', () => {
   })
 })
 
-describe('updateText', () => {
-  it('修改文字並更新時間戳記', () => {
+describe('updateContent', () => {
+  const formula = { type: 'formula', latex: 'x^2' } as const
+
+  it('修改內容並正規化，更新時間戳記', () => {
     const { file, a } = sample()
-    const next = updateText(file, a, '新文字', T1)
-    expect(next.nodes[a].text).toBe('新文字')
+    const next = updateContent(
+      file,
+      a,
+      [{ type: 'text', text: '面積' }, { type: 'text', text: ' ' }, formula, { type: 'text', text: '' }],
+      T1,
+    )
+    expect(next.nodes[a].content).toEqual([{ type: 'text', text: '面積 ' }, formula])
     expect(next.nodes[a].updatedAt).toBe(T1)
     expect(next.updatedAt).toBe(T1)
   })
 
-  it('文字相同時回傳原檔案', () => {
+  it('內容相同時回傳原檔案', () => {
     const { file, a } = sample()
-    expect(updateText(file, a, '', T1)).toBe(file)
+    expect(updateContent(file, a, [{ type: 'text', text: '' }], T1)).toBe(file)
+    const next = updateContent(file, a, [formula], T1)
+    expect(updateContent(next, a, [{ ...formula }], T1)).toBe(next)
   })
 
   it('節點不存在時回傳原檔案', () => {
     const { file } = sample()
-    expect(updateText(file, 'missing', 'x', T1)).toBe(file)
+    expect(updateContent(file, 'missing', [formula], T1)).toBe(file)
   })
 })
 
@@ -276,56 +283,5 @@ describe('setStyle', () => {
     expect(setStyle(colored, a, { color: '#e53e3e' }, T1)).toBe(colored)
     expect(setStyle(file, a, { color: undefined }, T1)).toBe(file)
     expect(setStyle(file, 'missing', { color: '#e53e3e' }, T1)).toBe(file)
-  })
-})
-
-describe('setFormula', () => {
-  it('設定公式並去除前後空白', () => {
-    const { file, a } = sample()
-    const next = setFormula(file, a, '  x^2  ', T1)
-    expect(next.nodes[a].formula).toBe('x^2')
-    expect(next.nodes[a].updatedAt).toBe(T1)
-    expect(next.updatedAt).toBe(T1)
-  })
-
-  it('空白時移除公式', () => {
-    const { file, a } = sample()
-    const withFormula = setFormula(file, a, 'x^2', T1)
-    expect('formula' in setFormula(withFormula, a, '  ', T1).nodes[a]).toBe(false)
-  })
-
-  it('沒有變化或節點不存在時回傳原檔案', () => {
-    const { file, a } = sample()
-    const withFormula = setFormula(file, a, 'x^2', T1)
-    expect(setFormula(withFormula, a, 'x^2 ', T1)).toBe(withFormula)
-    expect(setFormula(file, a, '', T1)).toBe(file)
-    expect(setFormula(file, 'missing', 'x', T1)).toBe(file)
-  })
-})
-
-describe('setImage', () => {
-  const image = { assetId: 'img1', width: 200, height: 100 }
-
-  it('設定與調整圖片並更新時間戳記', () => {
-    const { file, a } = sample()
-    const next = setImage(file, a, image, T1)
-    expect(next.nodes[a].image).toEqual(image)
-    expect(next.nodes[a].updatedAt).toBe(T1)
-    const resized = setImage(next, a, { ...image, width: 100, height: 50 }, T1)
-    expect(resized.nodes[a].image).toEqual({ assetId: 'img1', width: 100, height: 50 })
-  })
-
-  it('undefined 時移除圖片', () => {
-    const { file, a } = sample()
-    const withImage = setImage(file, a, image, T1)
-    expect('image' in setImage(withImage, a, undefined, T1).nodes[a]).toBe(false)
-  })
-
-  it('沒有變化或節點不存在時回傳原檔案', () => {
-    const { file, a } = sample()
-    const withImage = setImage(file, a, image, T1)
-    expect(setImage(withImage, a, { ...image }, T1)).toBe(withImage)
-    expect(setImage(file, a, undefined, T1)).toBe(file)
-    expect(setImage(file, 'missing', image, T1)).toBe(file)
   })
 })

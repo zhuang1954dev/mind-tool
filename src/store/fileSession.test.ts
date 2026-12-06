@@ -21,7 +21,7 @@ describe('fileSession', () => {
     const { storage, session, file } = setup()
     await session.start()
     expect(file().title).toBe(NEW_FILE_TITLE)
-    expect(file().nodes[file().rootId].text).toBe(NEW_ROOT_TEXT)
+    expect(file().nodes[file().rootId].content).toEqual([{ type: 'text', text: NEW_ROOT_TEXT }])
     expect((await storage.listFiles()).map((f) => f.id)).toEqual([file().id])
   })
 

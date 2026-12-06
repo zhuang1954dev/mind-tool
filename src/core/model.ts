@@ -9,21 +9,34 @@ export interface NodeStyle {
   shape?: NodeShape
 }
 
-export interface NodeImage {
+export interface TextSegment {
+  type: 'text'
+  /** 可含換行 */
+  text: string
+}
+
+export interface FormulaSegment {
+  type: 'formula'
+  latex: string
+}
+
+export interface ImageSegment {
+  type: 'image'
   assetId: string
   width: number
   height: number
 }
 
+/** 節點內容片段，依序行內排列 */
+export type Segment = TextSegment | FormulaSegment | ImageSegment
+
 export interface MindNode {
   id: string
   parentId: string | null
   children: string[]
-  text: string
+  content: Segment[]
   collapsed: boolean
   style: NodeStyle
-  formula?: string
-  image?: NodeImage
   updatedAt: number
 }
 

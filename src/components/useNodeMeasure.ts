@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MindNode } from '../core/model'
-import { clearFormulaCache } from './formula'
-import { measureNode } from './nodeAppearance'
+import { clearMeasureCache, measureNode } from './nodeAppearance'
 
 const createMeasure = () => (node: MindNode) => measureNode(node)
 
@@ -12,7 +11,7 @@ export function useNodeMeasure() {
     const fonts = document.fonts
     if (!fonts) return
     const onLoaded = () => {
-      clearFormulaCache()
+      clearMeasureCache()
       setMeasure(createMeasure)
     }
     fonts.addEventListener('loadingdone', onLoaded)

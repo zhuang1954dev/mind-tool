@@ -10,11 +10,11 @@ import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './commitEditing'
+import type { CaretPoint } from './NodeEditor'
 import { NodeEditor } from './NodeEditor'
-import { renderFormula } from './formula'
-import { FONT_FAMILY, FORMULA_GAP, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
-import type { LoadImage } from './NodeImageView'
-import { NodeImageView } from './NodeImageView'
+import { FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
+import type { LoadImage } from './imageUrl'
+import { NodeContent } from './NodeContent'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
@@ -63,6 +63,7 @@ export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
   const [drop, setDrop] = useState<DropState | null>(null)
+  const [editPoint, setEditPoint] = useState<{ id: string; point: CaretPoint } | null>(null)
   const suppressClickRef = useRef(false)
   const longPressRef = useRef<number | null>(null)
   const { selectedId, editingId } = state
@@ -262,6 +263,13 @@ export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
     }
   }
 
+  /** 記錄點擊位置相對節點左上角的距離，編輯器出現後依此放游標（畫布可能已平移） */
+  const startEditingAt = (id: string, e: { clientX: number; clientY: number; currentTarget: Element }) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    setEditPoint({ id, point: { x: e.clientX - rect.left, y: e.clientY - rect.top } })
+    store.startEditing(id)
+  }
+
   const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>, id: string) => {
     if (e.pointerType !== 'touch') return
     const last = lastTapRef.current
@@ -271,7 +279,7 @@ export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
     } else if (last && last.id === id && e.timeStamp - last.time < DOUBLE_TAP_MS) {
       lastTapRef.current = null
       commitEditing()
-      store.startEditing(id)
+      startEditingAt(id, e)
     } else {
       lastTapRef.current = { id, time: e.timeStamp }
     }
@@ -336,21 +344,10 @@ export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
                 color: node.style.color,
               }}
               onClick={() => onNodeClick(id)}
-              onDoubleClick={() => store.startEditing(id)}
+              onDoubleClick={(e) => startEditingAt(id, e)}
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
-              {node.image && (
-                <NodeImageView image={node.image} load={loadImage} />
-              )}
-              {node.image && node.text && id !== editingId && <div style={{ height: FORMULA_GAP }} />}
-              {id === editingId ? '' : node.text}
-              {node.formula && (
-                <div
-                  className="mind-formula"
-                  style={{ marginTop: node.text || node.image ? FORMULA_GAP : 0 }}
-                  dangerouslySetInnerHTML={{ __html: renderFormula(node.formula) }}
-                />
-              )}
+              {id !== editingId && <NodeContent content={node.content} loadImage={loadImage} />}
             </div>,
             collapsible && (
               <button
@@ -393,6 +390,8 @@ export function MindMapCanvas({ store, loadImage, bottomInset = 0 }: Props) {
             node={file.nodes[editingId]}
             box={boxes[editingId]}
             store={store}
+            loadImage={loadImage}
+            caretPoint={editPoint?.id === editingId ? editPoint.point : null}
           />
         )}
       </div>
