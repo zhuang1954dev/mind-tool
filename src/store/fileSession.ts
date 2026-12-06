@@ -19,6 +19,8 @@ export interface FileSession {
   remove(id: string): Promise<void>
   /** 立即儲存尚未存檔的變更 */
   flush(): Promise<void>
+  /** 儲存匯入的檔案與其圖片並開啟 */
+  importFile(file: MindFile, assets: { id: string; blob: Blob }[]): Promise<void>
   /** 將圖片存到目前檔案，回傳圖片 ID */
   saveImage(blob: Blob): Promise<string>
   loadImage(id: string): Promise<Blob | undefined>
@@ -111,6 +113,14 @@ export function createFileSession(
       await openLatest()
     },
     flush,
+    async importFile(file, assets) {
+      await flush()
+      for (const { id, blob } of assets) {
+        await storage.saveAsset({ id, fileId: file.id, blob, updatedAt: file.updatedAt })
+      }
+      await storage.saveFile(file)
+      show(file)
+    },
     async saveImage(blob) {
       const id = createId()
       await storage.saveAsset({ id, fileId: present().id, blob, updatedAt: Date.now() })

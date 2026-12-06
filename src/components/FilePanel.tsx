@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import type { FileSummary } from '../storage/storage'
+import { downloadBlob } from '../export/download'
+import { createId } from '../core/id'
+import { buildExport, dataUrlToBlob, exportFileName, parseExport, prepareImport } from '../export/jsonFile'
 import { useEditorState } from '../store/useEditor'
 import './FilePanel.css'
 
@@ -24,6 +27,8 @@ interface Props {
 export function FilePanel({ store, session, onClose }: Props) {
   const file = currentFile(useEditorState(store))
   const [files, setFiles] = useState<FileSummary[]>([])
+  const [exporting, setExporting] = useState(false)
+  const importInput = useRef<HTMLInputElement>(null)
 
   const refresh = async () => {
     await session.flush()
@@ -60,6 +65,38 @@ export function FilePanel({ store, session, onClose }: Props) {
     onClose()
   }
 
+  const exportJson = async () => {
+    setExporting(true)
+    try {
+      const current = currentFile(store.getState())
+      const data = await buildExport(current, session.loadImage)
+      downloadBlob(exportFileName(current.title), new Blob([JSON.stringify(data)], { type: 'application/json' }))
+    } catch {
+      window.alert('匯出失敗，請再試一次。')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const importJson = async (picked: File | undefined) => {
+    if (!picked) return
+    const data = parseExport(await picked.text())
+    if (!data) {
+      window.alert('無法匯入：檔案格式不正確')
+      return
+    }
+    try {
+      const { file: imported, assets } = prepareImport(data, createId)
+      await session.importFile(
+        imported,
+        assets.map(({ id, dataUrl }) => ({ id, blob: dataUrlToBlob(dataUrl) })),
+      )
+      onClose()
+    } catch {
+      window.alert('匯入失敗，請再試一次。')
+    }
+  }
+
   const rename = async (item: FileSummary) => {
     const title = window.prompt('檔案名稱', item.title)?.trim()
     if (!title) return
@@ -79,12 +116,30 @@ export function FilePanel({ store, session, onClose }: Props) {
       <div className="file-panel" role="dialog" aria-label="檔案列表">
         <div className="panel-header">
           <span className="panel-heading">檔案</span>
-          <button type="button" onClick={() => void createFile()}>
-            新增
-          </button>
           <button type="button" className="panel-close" onClick={onClose}>
             關閉
           </button>
+        </div>
+        <div className="file-actions">
+          <button type="button" onClick={() => void createFile()}>
+            新增
+          </button>
+          <button type="button" disabled={exporting} onClick={() => void exportJson()}>
+            {exporting ? '匯出中…' : '匯出 JSON'}
+          </button>
+          <button type="button" onClick={() => importInput.current?.click()}>
+            匯入 JSON
+          </button>
+          <input
+            ref={importInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              void importJson(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
         </div>
         <ul className="file-list">
           {files.map((item) => (
