@@ -283,7 +283,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     if (performance.now() - mountedAt.current < ENTER_GUARD_MS) e.preventDefault()
   }
 
-  const size = measureNode(node, draft)
+  const size = measureNode(node, draft, false)
   const padding = paddingOf(node)
   const fontSize = fontSizeOf(node)
   const left =

@@ -1,6 +1,8 @@
+import { inlineMarkers } from '../core/inlineMarks'
 import { formulaRanges } from '../core/plainTextFormula'
 
 const NAME = 'mind-formula-source'
+const MARKER_NAME = 'mind-inline-marker'
 
 const supported = () => typeof Highlight !== 'undefined' && 'highlights' in CSS
 
@@ -40,20 +42,41 @@ function boundary(run: Run, index: number, end: boolean): [Text, number] {
   return [part.node, index - part.start]
 }
 
-/** 標示編輯器中會轉為公式的 $...$ 文字 */
+function toRange(run: Run, [start, end]: [number, number]): Range {
+  const range = document.createRange()
+  range.setStart(...boundary(run, start, false))
+  range.setEnd(...boundary(run, end, true))
+  return range
+}
+
+/** 公式以外的文字中，行內格式記號的範圍（格式不跨公式） */
+function markerRanges(text: string, formulas: [number, number][]): [number, number][] {
+  const result: [number, number][] = []
+  let from = 0
+  for (const [start, end] of [...formulas, [text.length, text.length] as [number, number]]) {
+    const piece = text.slice(from, start)
+    for (const [a, b] of inlineMarkers(piece)) result.push([from + a, from + b])
+    from = end
+  }
+  return result
+}
+
+/** 標示編輯器中會轉為公式的 $...$ 文字，以及行內格式的記號 */
 export function highlightFormulas(root: HTMLElement) {
   if (!supported()) return
-  const ranges = textRuns(root).flatMap((run) =>
-    formulaRanges(run.text).map(([start, end]) => {
-      const range = document.createRange()
-      range.setStart(...boundary(run, start, false))
-      range.setEnd(...boundary(run, end, true))
-      return range
-    }),
-  )
-  CSS.highlights.set(NAME, new Highlight(...ranges))
+  const formulas: Range[] = []
+  const markers: Range[] = []
+  for (const run of textRuns(root)) {
+    const ranges = formulaRanges(run.text)
+    formulas.push(...ranges.map((range) => toRange(run, range)))
+    markers.push(...markerRanges(run.text, ranges).map((range) => toRange(run, range)))
+  }
+  CSS.highlights.set(NAME, new Highlight(...formulas))
+  CSS.highlights.set(MARKER_NAME, new Highlight(...markers))
 }
 
 export function clearFormulaHighlight() {
-  if (supported()) CSS.highlights.delete(NAME)
+  if (!supported()) return
+  CSS.highlights.delete(NAME)
+  CSS.highlights.delete(MARKER_NAME)
 }

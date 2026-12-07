@@ -105,6 +105,12 @@ describe('parseMarkdownDoc', () => {
       ]),
     )
     roundTrip(build(chain(8)))
+    roundTrip(
+      build([
+        [text('**粗** *斜* ~~刪~~ `碼` [連](https://a.tw)')],
+        [[[text('*斜開頭*\n**粗開頭**\n\\*星號')], []]],
+      ]),
+    )
   })
 
   it('外部 Markdown：跳級標題、清單縮排、第一行不是標題', () => {

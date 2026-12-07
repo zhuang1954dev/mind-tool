@@ -1,4 +1,5 @@
 import { normalizeContent } from '../core/content'
+import { parseInline } from '../core/inlineMarks'
 import type { Segment } from '../core/model'
 import { renderFormula } from './formula'
 
@@ -14,13 +15,33 @@ export function needsTrailingFiller(content: Segment[]): boolean {
   return last?.type === 'text' && last.text.endsWith('\n')
 }
 
-/** 內容轉 HTML（量測與編輯器使用）；公式與圖片為不可編輯的區塊 */
-export function contentToHtml(content: Segment[], { filler = false } = {}): string {
+const MARK_TAGS = { bold: 'strong', italic: 'em', strike: 's', code: 'code class="mind-code"' } as const
+
+/** 文字中的行內 Markdown 轉為顯示用 HTML；每段文字標上在原始文字中的起點（data-raw） */
+export function inlineHtml(text: string): string {
+  return parseInline(text)
+    .map((leaf) => {
+      let html = `<span data-raw="${leaf.start}">${escapeHtml(leaf.text)}</span>`
+      for (const mark of [...leaf.marks].reverse()) {
+        const tag = MARK_TAGS[mark]
+        html = `<${tag}>${html}</${tag.split(' ')[0]}>`
+      }
+      if (leaf.link) html = `<span class="mind-link" data-href="${escapeHtml(leaf.link)}">${html}</span>`
+      return html
+    })
+    .join('')
+}
+
+/**
+ * 內容轉 HTML（量測與編輯器使用）；公式與圖片為不可編輯的區塊。
+ * formatted 時文字依行內 Markdown 顯示（與節點顯示相同），否則為原始文字（編輯器）
+ */
+export function contentToHtml(content: Segment[], { filler = false, formatted = false } = {}): string {
   const html = content
     .map((segment) => {
       switch (segment.type) {
         case 'text':
-          return escapeHtml(segment.text)
+          return formatted ? `<span class="mind-text">${inlineHtml(segment.text)}</span>` : escapeHtml(segment.text)
         case 'formula':
           return `<span class="mind-formula" contenteditable="false" data-latex="${escapeHtml(segment.latex)}">${renderFormula(segment.latex)}</span>`
         case 'image':
@@ -80,7 +101,21 @@ function rangeFromPoint(x: number, y: number): Range | null {
   return range
 }
 
-/** 點擊位置對應到節點內容（NodeContent 每個片段是節點的一個子元素） */
+/** 格式化文字（.mind-text）中的位置換算回原始文字位置 */
+function rawOffsetIn(span: Element, container: Node, offset: number): number {
+  if (container instanceof Text) {
+    const leaf = container.parentElement?.closest<HTMLElement>('[data-raw]')
+    return leaf ? Number(leaf.dataset.raw) + offset : 0
+  }
+  // 位置落在元素之間：取位置之前最後一段文字的結尾
+  const point = document.createRange()
+  point.setStart(container, offset)
+  const before = [...span.querySelectorAll<HTMLElement>('[data-raw]')].filter((leaf) => point.comparePoint(leaf, 0) < 0)
+  const last = before[before.length - 1]
+  return last ? Number(last.dataset.raw) + (last.textContent ?? '').length : 0
+}
+
+/** 點擊位置對應到節點內容（NodeContent 每個片段是節點的一個子元素；文字以 .mind-text 包住） */
 export function contentPosAt(el: HTMLElement, x: number, y: number): ContentPos | null {
   const range = rangeFromPoint(x, y)
   if (!range || !el.contains(range.startContainer)) return null
@@ -90,6 +125,9 @@ export function contentPosAt(el: HTMLElement, x: number, y: number): ContentPos 
   while (child.parentNode !== el) child = child.parentNode!
   const segment = children.indexOf(child as ChildNode)
   if (child instanceof Text) return { segment, offset: range.startOffset }
+  if (child instanceof Element && child.classList.contains('mind-text')) {
+    return { segment, offset: rawOffsetIn(child, range.startContainer, range.startOffset) }
+  }
   const rect = (child as Element).getBoundingClientRect()
   return { segment, offset: x > rect.left + rect.width / 2 ? 1 : 0 }
 }

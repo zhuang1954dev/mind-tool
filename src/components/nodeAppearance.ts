@@ -26,9 +26,9 @@ export function lineHeightOf(fontSize: number): number {
 const cache = new Map<string, Size>()
 let probe: HTMLDivElement | null = null
 
-/** 以隱藏元素實際排版量測內容大小（不含留白），結果快取 */
-export function measureContent(content: Segment[], fontSize: number): Size {
-  const key = `${fontSize}|${JSON.stringify(content)}`
+/** 以隱藏元素實際排版量測內容大小（不含留白），結果快取；formatted 時依行內 Markdown 顯示量測 */
+export function measureContent(content: Segment[], fontSize: number, formatted = true): Size {
+  const key = `${fontSize}|${formatted}|${JSON.stringify(content)}`
   const cached = cache.get(key)
   if (cached) return cached
   if (!probe) {
@@ -39,7 +39,7 @@ export function measureContent(content: Segment[], fontSize: number): Size {
   }
   probe.style.fontSize = `${fontSize}px`
   probe.style.lineHeight = `${lineHeightOf(fontSize)}px`
-  probe.innerHTML = contentToHtml(content, { filler: true })
+  probe.innerHTML = contentToHtml(content, { filler: true, formatted })
   const rect = probe.getBoundingClientRect()
   const size = {
     width: Math.max(Math.ceil(rect.width), MIN_TEXT_WIDTH),
@@ -54,9 +54,10 @@ export function clearMeasureCache() {
   cache.clear()
 }
 
-export function measureNode(node: MindNode, content: Segment[] = node.content): Size {
+/** 節點大小；編輯器量測原始文字時 formatted 為 false */
+export function measureNode(node: MindNode, content: Segment[] = node.content, formatted = true): Size {
   const padding = paddingOf(node)
-  const size = measureContent(content, fontSizeOf(node))
+  const size = measureContent(content, fontSizeOf(node), formatted)
   return {
     width: size.width + (padding.x + BORDER) * 2,
     height: size.height + (padding.y + BORDER) * 2,
