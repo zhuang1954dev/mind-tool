@@ -1,6 +1,6 @@
 # Issue 工作流程
 
-任務與 bug 一律以 GitHub Issues 管理（repo 為目前目錄的 git remote）。專案專屬設定（scope label 等）見專案 `CLAUDE.md` 的 `## Issue 設定`。`/req`、`/bug` 與手動開發都依此規則。
+任務與 bug 一律以 GitHub Issues 管理（repo 為目前目錄的 git remote）。專案專屬設定（scope label 等）見專案 `CLAUDE.md` 的 `## Issue 設定`。`/req`、`/bugfix` 與手動開發都依此規則。
 
 ## 1. Issue 類型與內文
 
@@ -8,7 +8,7 @@
 |---|---|---|
 | 需求 issue | 一個需求，作為 parent | `enhancement`＋`scope:*` |
 | task issue | 需求拆出的一件事，以 sub-issue 掛在需求 issue 下 | `enhancement` 或 `documentation`＋`scope:*` |
-| bug issue | 一個 bug，格式見 `/bug` | `bug`＋`scope:*` |
+| bug issue | 一個 bug，格式見 `/bugfix` | `bug`＋`scope:*` |
 
 - 標題寫「要做的事」，不加 Tn 編號；issue 編號即唯一識別。
 
