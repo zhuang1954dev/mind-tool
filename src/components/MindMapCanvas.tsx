@@ -37,7 +37,7 @@ const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
 const DROP_LINE_OFFSET = 6
 const LONG_PRESS_MS = 400
-/** 點圖片後等這段時間沒有變成雙擊（進入編輯）才開預覽 */
+/** 點圖片或連結後等這段時間沒有變成雙擊（進入編輯）才開預覽或連結 */
 const PREVIEW_DELAY_MS = 450
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
@@ -309,12 +309,16 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
     if (store.getState().editingId === id) return
     commitEditing()
     store.select(id)
-    const assetId = (e.target as Element).closest<HTMLElement>('.mind-image')?.dataset.assetId
+    const target = e.target as Element
+    const assetId = target.closest<HTMLElement>('.mind-image')?.dataset.assetId
+    const href = target.closest<HTMLElement>('.mind-link')?.dataset.href
     cancelPreview()
-    if (assetId && e.detail <= 1) {
+    if ((assetId || href) && e.detail <= 1) {
       previewTimerRef.current = window.setTimeout(() => {
         previewTimerRef.current = null
-        if (store.getState().editingId === null) setPreview(assetId)
+        if (store.getState().editingId !== null) return
+        if (assetId) setPreview(assetId)
+        else window.open(href, '_blank', 'noopener,noreferrer')
       }, PREVIEW_DELAY_MS)
     }
   }

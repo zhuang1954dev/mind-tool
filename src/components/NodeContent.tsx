@@ -1,6 +1,5 @@
-import { Fragment } from 'react'
 import type { Segment } from '../core/model'
-import { needsTrailingFiller } from './contentDom'
+import { inlineHtml, needsTrailingFiller } from './contentDom'
 import { renderFormula } from './formula'
 import type { LoadImage } from './imageUrl'
 import { NodeImageView } from './NodeImageView'
@@ -11,7 +10,7 @@ export function NodeContent({ content, loadImage }: { content: Segment[]; loadIm
       {content.map((segment, index) => {
         switch (segment.type) {
           case 'text':
-            return <Fragment key={index}>{segment.text}</Fragment>
+            return <span key={index} className="mind-text" dangerouslySetInnerHTML={{ __html: inlineHtml(segment.text) }} />
           case 'formula':
             return (
               <span
