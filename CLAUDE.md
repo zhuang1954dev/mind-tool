@@ -17,7 +17,7 @@
 - `src/components/`：React UI 元件
 - `src/store/`：應用狀態與復原／重做
 - `src/storage/`：資料存取層
-- `src/export/`：匯入／匯出（PNG、JSON、Markdown）
+- `src/export/`：匯入／匯出（JSON、Markdown）
 
 ## 開發規範
 
