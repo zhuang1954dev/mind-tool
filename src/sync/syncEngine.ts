@@ -23,11 +23,29 @@ export interface SyncEngine {
   idle(): Promise<void>
 }
 
+/** 雲端每筆資料上限約 1 MB，超過的檔案不上傳 */
+export const MAX_FILE_BYTES = 1_000_000
+
+const fileBytes = (file: MindFile) => new TextEncoder().encode(JSON.stringify(file)).length
+
+interface Options {
+  onError?: (error: unknown) => void
+  /** 太大無法同步的檔案改變時通知（標題清單） */
+  onTooLarge?: (titles: string[]) => void
+}
+
 export function createSyncEngine(
   local: MindStorage & SyncStorage,
   remote: RemoteStore,
-  onError: (error: unknown) => void = console.error,
+  { onError = console.error, onTooLarge }: Options = {},
 ): SyncEngine {
+  const tooLarge = new Map<string, string>()
+  const markTooLarge = (file: MindFile, large: boolean) => {
+    const had = tooLarge.get(file.id)
+    if (large) tooLarge.set(file.id, file.title)
+    else tooLarge.delete(file.id)
+    if (had !== tooLarge.get(file.id)) onTooLarge?.([...tooLarge.values()])
+  }
   let queue: Promise<void> = Promise.resolve()
   let target: SyncTarget | null = null
   let pushQueued = false
@@ -75,6 +93,9 @@ export function createSyncEngine(
     }
     const file = await local.getFile(id)
     if (!file) return
+    const large = fileBytes(file) > MAX_FILE_BYTES
+    markTooLarge(file, large)
+    if (large) return
     const written = await remote.updateFile(id, (server) => {
       if (!server) return record.base ? undefined : file
       return mergeFile(record.base, file, server)

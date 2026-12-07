@@ -20,8 +20,11 @@ type Status = 'loading' | 'ready' | 'error'
 /** 登入後的工作區：本機快照依帳號分開，並與雲端同步 */
 function Workspace({ uid }: { uid: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
+  const [tooLarge, setTooLarge] = useState<string[]>([])
   const [engine] = useState(() =>
-    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v3-${uid}`), createFirestoreRemote(firestore, uid)),
+    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v3-${uid}`), createFirestoreRemote(firestore, uid), {
+      onTooLarge: setTooLarge,
+    }),
   )
   const [session] = useState(() => createFileSession(store, engine.storage))
   const [status, setStatus] = useState<Status>('loading')
@@ -63,6 +66,11 @@ function Workspace({ uid }: { uid: string }) {
   return status === 'ready' ? (
     <>
       <Toolbar store={store} session={session} onCoverChange={setCover} onSignOut={() => void signOut()} />
+      {tooLarge.length > 0 && (
+        <p className="sync-warning">
+          {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
+        </p>
+      )}
       <main className="app-canvas">
         <MindMapCanvas
           key={`${fileId}:${layout}`}

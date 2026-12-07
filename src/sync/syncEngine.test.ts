@@ -7,7 +7,7 @@ import type { Asset } from '../storage/storage'
 import { createEditorStore, currentFile } from '../store/editorStore'
 import { createFileSession, newFile } from '../store/fileSession'
 import type { RemoteChange, RemoteStore } from './remote'
-import { createSyncEngine } from './syncEngine'
+import { createSyncEngine, MAX_FILE_BYTES } from './syncEngine'
 
 const DELAY = 10
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -76,7 +76,11 @@ async function setup(remote = fakeRemote(), prepare?: (storage: ReturnType<typeo
   const local = createIndexedDbStorage(new IDBFactory(), 'test')
   await prepare?.(local)
   const errors: unknown[] = []
-  const engine = createSyncEngine(local, remote.store, (error) => errors.push(error))
+  const tooLarge: string[][] = []
+  const engine = createSyncEngine(local, remote.store, {
+    onError: (error) => errors.push(error),
+    onTooLarge: (titles) => tooLarge.push(titles),
+  })
   const store = createEditorStore(newFile())
   const session = createFileSession(store, engine.storage, { delay: DELAY })
   await session.start()
@@ -88,7 +92,7 @@ async function setup(remote = fakeRemote(), prepare?: (storage: ReturnType<typeo
   }
   await settle()
   const file = () => currentFile(store.getState())
-  return { remote, local, engine, store, session, stop, settle, file, errors }
+  return { remote, local, engine, store, session, stop, settle, file, errors, tooLarge }
 }
 
 const label = (file: MindFile | undefined, id: string) => {
@@ -231,5 +235,19 @@ describe('syncEngine', () => {
     await settle()
     expect(Object.keys(remote.files.get(file().id)!.nodes)).toHaveLength(2)
     expect((await local.listSyncRecords()).every((record) => !record.pending)).toBe(true)
+  })
+
+  it('檔案太大時不上傳、保留待上傳並通知；變小後上傳並清除通知', async () => {
+    const { remote, local, store, file, settle, tooLarge } = await setup()
+    const rootId = file().rootId
+    store.updateContent(rootId, text('x'.repeat(MAX_FILE_BYTES)))
+    await settle()
+    expect(label(remote.files.get(file().id), rootId)).not.toMatch(/^x+$/)
+    expect(tooLarge.at(-1)).toEqual([file().title])
+    expect((await local.listSyncRecords())[0].pending).toBe(true)
+    store.updateContent(rootId, text('小'))
+    await settle()
+    expect(label(remote.files.get(file().id), rootId)).toBe('小')
+    expect(tooLarge.at(-1)).toEqual([])
   })
 })

@@ -58,3 +58,12 @@
   margin: 0;
   color: #c53030;
 }
+
+.sync-warning {
+  margin: 0;
+  padding: 6px 12px;
+  background: #fffaf0;
+  border-bottom: 1px solid #fbd38d;
+  color: #9c4221;
+  font-size: 13px;
+}
