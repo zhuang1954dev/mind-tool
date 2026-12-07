@@ -1,3 +1,4 @@
+import { sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
 import type { Asset, FileSummary, MindStorage, SyncRecord, SyncStorage } from './storage'
 
@@ -106,7 +107,7 @@ export function createIndexedDbStorage(
       write([FILES, SYNC], (t) => {
         t.objectStore(FILES).get(base.id).onsuccess = (e) => {
           const file = (e.target as IDBRequest<MindFile | undefined>).result
-          const pending = file !== undefined && JSON.stringify(file) !== JSON.stringify(base)
+          const pending = file !== undefined && !sameFile(file, base)
           t.objectStore(SYNC).put({ fileId: base.id, base, pending, deleted: false })
         }
       }),

@@ -102,3 +102,20 @@ export function mergeFile(base: MindFile | undefined, local: MindFile, remote: M
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
   }
 }
+
+/** 依鍵排序後序列化，忽略 undefined 欄位與鍵的順序 */
+function stable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stable)
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+      .map((key) => [key, stable((value as Record<string, unknown>)[key])]),
+  )
+}
+
+/** 兩份檔案內容是否相同（不論欄位順序） */
+export function sameFile(a: MindFile, b: MindFile): boolean {
+  return JSON.stringify(stable(a)) === JSON.stringify(stable(b))
+}

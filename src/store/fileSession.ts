@@ -24,6 +24,14 @@ export interface FileSession {
   /** 將圖片存到目前檔案，回傳圖片 ID */
   saveImage(blob: Blob): Promise<string>
   loadImage(id: string): Promise<Blob | undefined>
+  /** 目前開啟的檔案 ID */
+  openFileId(): string
+  /** 沒有節點在編輯中時完成 */
+  whenIdle(): Promise<void>
+  /** 目前開啟的檔案被其他裝置修改：顯示合併後的版本（已存入本機快照） */
+  applyRemote(file: MindFile): void
+  /** 檔案被其他裝置刪除（已從本機快照移除）：是目前開啟的檔案時改開最近的檔案 */
+  closeRemoved(id: string): Promise<void>
 }
 
 export function newFile(now: number = Date.now()): MindFile {
@@ -128,6 +136,29 @@ export function createFileSession(
     },
     async loadImage(id) {
       return (await storage.getAsset(id))?.blob
+    },
+    openFileId: () => present().id,
+    whenIdle() {
+      if (store.getState().editingId === null) return Promise.resolve()
+      return new Promise((resolve) => {
+        const unsubscribe = store.subscribe(() => {
+          if (store.getState().editingId !== null) return
+          unsubscribe()
+          resolve()
+        })
+      })
+    },
+    applyRemote(file) {
+      if (file.id !== present().id) return
+      cancelPending()
+      saved = file
+      store.applyRemote(file)
+    },
+    async closeRemoved(id) {
+      if (id !== present().id) return
+      cancelPending()
+      saved = null
+      await openLatest()
     },
   }
 }

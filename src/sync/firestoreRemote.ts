@@ -6,6 +6,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   where,
   writeBatch,
@@ -36,12 +37,19 @@ export function createFirestoreRemote(db: Firestore, uid: string): RemoteStore {
                 ? { type: 'deleted', id: change.doc.id }
                 : { type: 'saved', file: change.doc.data() as MindFile },
           )
-          if (changes.length > 0) onChange(changes)
+          onChange(changes)
         },
         onError,
       )
     },
-    saveFile: (file) => setDoc(doc(files, file.id), file),
+    updateFile: (id, update) =>
+      runTransaction(db, async (transaction) => {
+        const ref = doc(files, id)
+        const snapshot = await transaction.get(ref)
+        const next = update(snapshot.exists() ? (snapshot.data() as MindFile) : undefined)
+        if (next) transaction.set(ref, next)
+        return next
+      }),
     async deleteFile(id) {
       const batch = writeBatch(db)
       batch.delete(doc(files, id))

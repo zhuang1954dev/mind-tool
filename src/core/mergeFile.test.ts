@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeFile } from './mergeFile'
+import { mergeFile, sameFile } from './mergeFile'
 import type { MindFile } from './model'
 import { addChild, createFile, deleteNode, moveNode, renameFile, setLayout, updateContent } from './operations'
 
@@ -108,5 +108,16 @@ describe('mergeFile', () => {
     expect(label(merged, x)).toBe('晚')
     expect(merged.updatedAt).toBe(300)
     expectConsistent(merged)
+  })
+})
+
+describe('sameFile', () => {
+  it('不論欄位順序與 undefined 欄位', () => {
+    const { base, x } = setup()
+    const reordered = JSON.parse(JSON.stringify({ ...base, nodes: Object.fromEntries(Object.entries(base.nodes).reverse()) }))
+    expect(sameFile(base, reordered)).toBe(true)
+    const withUndefined = { ...base, nodes: { ...base.nodes, [x]: { ...base.nodes[x], style: { color: undefined } } } }
+    expect(sameFile(base, withUndefined)).toBe(true)
+    expect(sameFile(base, updateContent(base, x, text('改'), 200))).toBe(false)
   })
 })

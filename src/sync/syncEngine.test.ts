@@ -1,0 +1,235 @@
+import { IDBFactory } from 'fake-indexeddb'
+import { describe, expect, it } from 'vitest'
+import type { MindFile } from '../core/model'
+import { updateContent } from '../core/operations'
+import { createIndexedDbStorage } from '../storage/indexedDbStorage'
+import type { Asset } from '../storage/storage'
+import { createEditorStore, currentFile } from '../store/editorStore'
+import { createFileSession, newFile } from '../store/fileSession'
+import type { RemoteChange, RemoteStore } from './remote'
+import { createSyncEngine } from './syncEngine'
+
+const DELAY = 10
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const text = (value: string) => [{ type: 'text' as const, text: value }]
+const copy = <T,>(value: T): T => structuredClone(value)
+
+/** 記憶體中的雲端；other* 模擬其他裝置的寫入 */
+function fakeRemote() {
+  const files = new Map<string, MindFile>()
+  const assets = new Map<string, Asset>()
+  const watchers = new Set<(changes: RemoteChange[]) => void>()
+  let online = true
+  const emit = (changes: RemoteChange[]) => watchers.forEach((watch) => watch(copy(changes)))
+  const check = () => {
+    if (!online) throw new Error('offline')
+  }
+  const store: RemoteStore = {
+    watchFiles(onChange) {
+      watchers.add(onChange)
+      onChange([...files.values()].map((file) => ({ type: 'saved', file: copy(file) })))
+      return () => watchers.delete(onChange)
+    },
+    async updateFile(id, update) {
+      check()
+      const next = update(files.has(id) ? copy(files.get(id)!) : undefined)
+      if (next) {
+        files.set(id, copy(next))
+        emit([{ type: 'saved', file: next }])
+      }
+      return next
+    },
+    async deleteFile(id) {
+      check()
+      files.delete(id)
+      for (const [assetId, asset] of assets) if (asset.fileId === id) assets.delete(assetId)
+      emit([{ type: 'deleted', id }])
+    },
+    async saveAsset(asset) {
+      check()
+      assets.set(asset.id, asset)
+    },
+    async getAsset(id) {
+      check()
+      return assets.get(id)
+    },
+  }
+  return {
+    files,
+    assets,
+    store,
+    setOnline: (value: boolean) => {
+      online = value
+    },
+    otherSave(file: MindFile) {
+      files.set(file.id, copy(file))
+      if (online) emit([{ type: 'saved', file }])
+    },
+    otherDelete(id: string) {
+      files.delete(id)
+      if (online) emit([{ type: 'deleted', id }])
+    },
+  }
+}
+
+async function setup(remote = fakeRemote(), prepare?: (storage: ReturnType<typeof createIndexedDbStorage>) => Promise<void>) {
+  const local = createIndexedDbStorage(new IDBFactory(), 'test')
+  await prepare?.(local)
+  const errors: unknown[] = []
+  const engine = createSyncEngine(local, remote.store, (error) => errors.push(error))
+  const store = createEditorStore(newFile())
+  const session = createFileSession(store, engine.storage, { delay: DELAY })
+  await session.start()
+  const stop = engine.connect(session)
+  const settle = async () => {
+    await session.flush()
+    await wait(DELAY * 2)
+    await engine.idle()
+  }
+  await settle()
+  const file = () => currentFile(store.getState())
+  return { remote, local, engine, store, session, stop, settle, file, errors }
+}
+
+const label = (file: MindFile | undefined, id: string) => {
+  const segment = file?.nodes[id]?.content[0]
+  return segment?.type === 'text' ? segment.text : undefined
+}
+
+describe('syncEngine', () => {
+  it('本機存檔後上傳到雲端，不再待上傳', async () => {
+    const { remote, local, store, file, settle } = await setup()
+    store.updateContent(file().rootId, text('改'))
+    await settle()
+    expect(label(remote.files.get(file().id), file().rootId)).toBe('改')
+    expect((await local.listSyncRecords()).every((record) => !record.pending)).toBe(true)
+  })
+
+  it('其他裝置新增的檔案出現在本機', async () => {
+    const { remote, local, settle } = await setup()
+    const other = { ...newFile(100), title: '別台' }
+    remote.otherSave(other)
+    await settle()
+    expect(await local.getFile(other.id)).toEqual(other)
+    expect((await local.listSyncRecords()).find((r) => r.fileId === other.id)?.pending).toBe(false)
+  })
+
+  it('其他裝置修改目前開啟的檔案：畫面更新、復原紀錄清空、保留選取', async () => {
+    const { remote, store, file, settle } = await setup()
+    store.addChild()
+    store.stopEditing()
+    await settle()
+    const child = store.getState().selectedId!
+    remote.otherSave(updateContent(file(), file().rootId, text('別台改'), Date.now() + 1000))
+    await settle()
+    expect(label(file(), file().rootId)).toBe('別台改')
+    expect(store.getState().history.past).toEqual([])
+    expect(store.getState().selectedId).toBe(child)
+  })
+
+  it('編輯中收到其他裝置的修改，等編輯結束才套用', async () => {
+    const { remote, store, file, settle, engine } = await setup()
+    const rootId = file().rootId
+    store.addChild()
+    store.stopEditing()
+    await settle()
+    const child = store.getState().selectedId!
+    store.startEditing(child)
+    remote.otherSave(updateContent(file(), rootId, text('別台改'), Date.now() + 1000))
+    await wait(DELAY * 3)
+    expect(store.getState().editingId).toBe(child)
+    store.updateContent(child, text('本機改'))
+    store.stopEditing()
+    await settle()
+    await engine.idle()
+    expect([label(file(), rootId), label(file(), child)]).toEqual(['別台改', '本機改'])
+  })
+
+  it('離線時兩邊改不同節點，恢復連線後合併並上傳，不會蓋掉其他裝置的修改', async () => {
+    const { remote, store, file, settle, engine } = await setup()
+    store.addChild()
+    store.stopEditing()
+    await settle()
+    const child = store.getState().selectedId!
+    remote.setOnline(false)
+    store.updateContent(child, text('本機改'))
+    await settle()
+    remote.otherSave(updateContent(remote.files.get(file().id)!, file().rootId, text('別台改'), Date.now() + 1000))
+    remote.setOnline(true)
+    engine.push()
+    await settle()
+    const cloud = remote.files.get(file().id)
+    expect([label(cloud, file().rootId), label(cloud, child)]).toEqual(['別台改', '本機改'])
+    expect([label(file(), file().rootId), label(file(), child)]).toEqual(['別台改', '本機改'])
+  })
+
+  it('其他裝置刪除目前開啟的檔案：本機也刪除並改開其他檔案', async () => {
+    const { remote, local, session, file, settle } = await setup()
+    const first = file().id
+    await session.create()
+    await session.open(first)
+    await settle()
+    remote.otherDelete(first)
+    await settle()
+    expect(await local.getFile(first)).toBeUndefined()
+    expect(file().id).not.toBe(first)
+  })
+
+  it('本機刪除檔案，雲端也刪除', async () => {
+    const { remote, local, session, file, settle } = await setup()
+    const first = file().id
+    await session.create()
+    await settle()
+    await session.remove(first)
+    await settle()
+    expect(remote.files.has(first)).toBe(false)
+    expect(await local.listSyncRecords()).toHaveLength(1)
+  })
+
+  it('其他裝置刪除檔案時本機有離線修改：刪除優先', async () => {
+    const { remote, local, session, store, file, settle, engine } = await setup()
+    const first = file().id
+    await session.create()
+    await session.open(first)
+    await settle()
+    remote.setOnline(false)
+    store.updateContent(file().rootId, text('離線改'))
+    await settle()
+    remote.otherDelete(first)
+    remote.setOnline(true)
+    engine.push()
+    await settle()
+    expect(remote.files.has(first)).toBe(false)
+    expect(await local.getFile(first)).toBeUndefined()
+  })
+
+  it('連線時：同步過但雲端已沒有的檔案刪除，沒同步過的檔案上傳', async () => {
+    const synced = { ...newFile(100), title: '雲端已刪' }
+    const fresh = { ...newFile(200), title: '只在本機' }
+    const { remote, local } = await setup(fakeRemote(), async (storage) => {
+      await storage.saveFile(synced)
+      await storage.markSynced(synced)
+      await storage.saveFile(fresh)
+    })
+    expect(await local.getFile(synced.id)).toBeUndefined()
+    expect(remote.files.get(fresh.id)?.title).toBe('只在本機')
+  })
+
+  it('圖片：本機新增的上傳，本機沒有的向雲端取得', async () => {
+    const { remote, session, settle } = await setup()
+    const id = await session.saveImage(new Blob(['本機圖']))
+    await settle()
+    expect(await remote.assets.get(id)?.blob.text()).toBe('本機圖')
+    remote.assets.set('cloud', { id: 'cloud', fileId: 'f', blob: new Blob(['雲端圖']), updatedAt: 1 })
+    expect(await (await session.loadImage('cloud'))?.text()).toBe('雲端圖')
+  })
+
+  it('新增節點後沒有重複上傳（雲端回傳的版本與本機相同）', async () => {
+    const { remote, local, store, file, settle } = await setup()
+    store.addChild()
+    store.stopEditing()
+    await settle()
+    expect(Object.keys(remote.files.get(file().id)!.nodes)).toHaveLength(2)
+    expect((await local.listSyncRecords()).every((record) => !record.pending)).toBe(true)
+  })
+})
