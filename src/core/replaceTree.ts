@@ -1,0 +1,86 @@
+import type { ClipNode } from './clipboardTree'
+import { contentEquals, normalizeContent } from './content'
+import { createId } from './id'
+import type { MindFile, MindNode } from './model'
+
+interface Placed {
+  tree: ClipNode
+  depth: number
+  /** 從根節點起的位置，例如 0/1/2 */
+  path: string
+}
+
+function flatten(root: ClipNode): Placed[] {
+  const result: Placed[] = []
+  const walk = (tree: ClipNode, depth: number, path: string) => {
+    result.push({ tree, depth, path })
+    tree.children.forEach((child, i) => walk(child, depth + 1, `${path}/${i}`))
+  }
+  walk(root, 0, '0')
+  return result
+}
+
+const keyOf = (depth: number, node: Pick<ClipNode, 'content'>) =>
+  `${depth}\u0000${JSON.stringify(normalizeContent(node.content))}`
+
+/**
+ * 以新的節點樹取代整個檔案。根節點沿用原根節點；其他節點先對應同層級、同內容的舊節點，
+ * 再對應同位置的舊節點，沿用其 ID、樣式與收合狀態；對應不到的為新節點。沒有變化時回傳原檔案
+ */
+export function replaceTree(file: MindFile, root: ClipNode, now: number = Date.now()): MindFile {
+  const oldPlaced = new Map<string, { node: MindNode; depth: number }>()
+  const byKey = new Map<string, MindNode[]>()
+  const walkOld = (id: string, depth: number, path: string) => {
+    const node = file.nodes[id]
+    oldPlaced.set(path, { node, depth })
+    const key = keyOf(depth, node)
+    byKey.set(key, [...(byKey.get(key) ?? []), node])
+    node.children.forEach((child, i) => walkOld(child, depth + 1, `${path}/${i}`))
+  }
+  walkOld(file.rootId, 0, '0')
+
+  const placed = flatten(root)
+  const matched = new Map<Placed, MindNode>()
+  const used = new Set<string>([file.rootId])
+  matched.set(placed[0], file.nodes[file.rootId])
+  for (const item of placed.slice(1)) {
+    const candidate = byKey.get(keyOf(item.depth, item.tree))?.find((node) => !used.has(node.id))
+    if (candidate) {
+      matched.set(item, candidate)
+      used.add(candidate.id)
+    }
+  }
+  for (const item of placed.slice(1)) {
+    if (matched.has(item)) continue
+    const same = oldPlaced.get(item.path)?.node
+    if (same && !used.has(same.id)) {
+      matched.set(item, same)
+      used.add(same.id)
+    }
+  }
+
+  const ids = new Map<ClipNode, string>(placed.map((item) => [item.tree, matched.get(item)?.id ?? createId()]))
+  const nodes: Record<string, MindNode> = {}
+  let changed = Object.keys(file.nodes).length !== placed.length
+  const build = (tree: ClipNode, parentId: string | null) => {
+    const id = ids.get(tree)!
+    const old = file.nodes[id]
+    const children = tree.children.map((child) => ids.get(child)!)
+    const content = normalizeContent(tree.content)
+    const collapsed = (old?.collapsed ?? false) && children.length > 0
+    const same =
+      old !== undefined &&
+      old.parentId === parentId &&
+      old.collapsed === collapsed &&
+      old.children.length === children.length &&
+      old.children.every((child, i) => child === children[i]) &&
+      contentEquals(old.content, content)
+    if (!same) changed = true
+    nodes[id] = same
+      ? old
+      : { id, parentId, children, content, collapsed, style: { ...(old?.style ?? {}) }, updatedAt: now }
+    tree.children.forEach((child) => build(child, id))
+  }
+  build(root, null)
+  return changed ? { ...file, nodes, updatedAt: now } : file
+}

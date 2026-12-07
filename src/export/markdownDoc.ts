@@ -1,0 +1,184 @@
+import type { ClipNode } from '../core/clipboardTree'
+import { normalizeContent } from '../core/content'
+import type { ImageSegment, MindFile, Segment } from '../core/model'
+import { formulaToText, parseFormulaText } from '../core/plainTextFormula'
+
+/** 標題最多 6 級：根節點為 #，第 5 層為 ######，更深改為清單 */
+const MAX_HEADING_DEPTH = 5
+const INDENT = '  '
+
+export interface DocImage {
+  /** 文件中的相對路徑，例如 images/1.png */
+  path: string
+  assetId: string
+  width: number
+  height: number
+}
+
+export interface MarkdownDoc {
+  text: string
+  images: DocImage[]
+}
+
+/** 段落行開頭若會被當成標題或清單，加上跳脫 */
+function escapeLine(line: string): string {
+  if (/^(#|[-*+>](\s|$)|```|~~~)/.test(line)) return `\\${line}`
+  return line.replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2')
+}
+
+function unescapeLine(line: string): string {
+  if (/^\\(#|[-*+>](\s|$)|```|~~~)/.test(line)) return line.slice(1)
+  return line.replace(/^(\d+)\\([.)])(?=\s|$)/, '$1$2')
+}
+
+/** 心智圖轉為完整 Markdown：標題層級、段落、$...$ 公式、圖片以相對路徑引用 */
+export function toMarkdownDoc(file: MindFile, extensionOf: (assetId: string) => string = () => 'png'): MarkdownDoc {
+  const images: DocImage[] = []
+  const pathOf = (image: ImageSegment) => {
+    let found = images.find((item) => item.assetId === image.assetId)
+    if (!found) {
+      found = {
+        path: `images/${images.length + 1}.${extensionOf(image.assetId)}`,
+        assetId: image.assetId,
+        width: image.width,
+        height: image.height,
+      }
+      images.push(found)
+    }
+    return found.path
+  }
+  const linesOf = (content: Segment[]): string[] => {
+    const lines = ['']
+    for (const segment of formulaToText(content, true)) {
+      if (segment.type === 'image') {
+        lines[lines.length - 1] += `![圖片 ${segment.width}x${segment.height}](${pathOf(segment)})`
+      } else if (segment.type === 'text') {
+        const [first, ...rest] = segment.text.split('\n')
+        lines[lines.length - 1] += first
+        lines.push(...rest)
+      }
+    }
+    return lines.map((line) => line.trim())
+  }
+
+  const blocks: { item: boolean; text: string }[] = []
+  const walk = (id: string, depth: number) => {
+    const node = file.nodes[id]
+    const [first, ...rest] = linesOf(node.content)
+    const body = rest.filter((line) => line !== '').map(escapeLine)
+    if (depth <= MAX_HEADING_DEPTH) {
+      const heading = `${'#'.repeat(depth + 1)} ${first}`.trimEnd()
+      blocks.push({ item: false, text: [heading, ...body].join('\n') })
+    } else {
+      const indent = INDENT.repeat(depth - MAX_HEADING_DEPTH - 1)
+      const item = `${indent}- ${first}`.trimEnd()
+      blocks.push({ item: true, text: [item, ...body.map((line) => `${indent}${INDENT}${line}`)].join('\n') })
+    }
+    node.children.forEach((child) => walk(child, depth + 1))
+  }
+  walk(file.rootId, 0)
+
+  let text = ''
+  blocks.forEach((block, i) => {
+    if (i > 0) text += block.item && blocks[i - 1].item ? '\n' : '\n\n'
+    text += block.text
+  })
+  return { text: text + '\n', images }
+}
+
+const IMAGE_PATTERN = /!\[([^\]]*)\]\(([^)\s]+)\)/g
+
+function lineContent(line: string, images: Map<string, DocImage>): Segment[] {
+  const segments: Segment[] = []
+  let last = 0
+  for (const match of line.matchAll(IMAGE_PATTERN)) {
+    const image = images.get(match[2])
+    if (!image) continue
+    segments.push(...parseFormulaText(line.slice(last, match.index)))
+    const size = /(\d+)x(\d+)/.exec(match[1])
+    segments.push({
+      type: 'image',
+      assetId: image.assetId,
+      width: size ? Number(size[1]) : image.width,
+      height: size ? Number(size[2]) : image.height,
+    })
+    last = match.index + match[0].length
+  }
+  segments.push(...parseFormulaText(line.slice(last)))
+  return segments
+}
+
+interface Draft {
+  lines: string[]
+  children: Draft[]
+}
+
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/
+const LIST_ITEM = /^([ \t]*)[-*+](?:[ \t]+(.*?))?[ \t]*$/
+const FENCE = /^[ \t]*(```|~~~)/
+
+/**
+ * 完整 Markdown 轉回節點樹：第一個標題（或第一行）為根節點，其後的標題依層級成為子節點，
+ * 清單依縮排接在最近的標題下，其他文字行（含程式碼區塊內的每一行）併入目前節點成為下一行；沒有內容時回傳 null
+ */
+export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | null {
+  const byPath = new Map(images.map((image) => [image.path, image]))
+  let root: Draft | null = null
+  let baseLevel = 1
+  let stack: { draft: Draft; depth: number }[] = []
+  let current: Draft | null = null
+  let headingDepth = 0
+  let listIndents: number[] = []
+  let fence: string | null = null
+
+  const attach = (depth: number, line: string): number => {
+    const draft: Draft = { lines: [line], children: [] }
+    while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop()
+    const parent = stack[stack.length - 1]
+    parent.draft.children.push(draft)
+    const actual = parent.depth + 1
+    stack.push({ draft, depth: actual })
+    current = draft
+    return actual
+  }
+
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (raw.trim() === '') continue
+    const marker = FENCE.exec(raw)?.[1] ?? null
+    const code = fence !== null || marker !== null
+    if (fence === null) fence = marker
+    else if (marker === fence) fence = null
+    const heading = code ? null : HEADING.exec(raw)
+    const item = heading || code ? null : LIST_ITEM.exec(raw)
+    if (!root) {
+      root = { lines: [heading ? (heading[2] ?? '') : raw.trim()], children: [] }
+      baseLevel = heading ? heading[1].length : 1
+      stack = [{ draft: root, depth: 0 }]
+      current = root
+      continue
+    }
+    if (heading) {
+      headingDepth = attach(Math.max(1, heading[1].length - baseLevel), heading[2] ?? '')
+      listIndents = []
+    } else if (item) {
+      const indent = item[1].replace(/\t/g, INDENT).length
+      while (listIndents.length > 0 && listIndents[listIndents.length - 1] >= indent) listIndents.pop()
+      const level = listIndents.length
+      listIndents.push(indent)
+      attach(headingDepth + 1 + level, item[2] ?? '')
+    } else {
+      current!.lines.push(code ? raw.trim() : unescapeLine(raw.trim()))
+    }
+  }
+  if (!root) return null
+
+  const build = (draft: Draft): ClipNode => {
+    const content: Segment[] = []
+    draft.lines.forEach((line, i) => {
+      if (i > 0) content.push({ type: 'text', text: '\n' })
+      content.push(...lineContent(line, byPath))
+    })
+    return { content: normalizeContent(content), style: {}, collapsed: false, children: draft.children.map(build) }
+  }
+  return build(root)
+}

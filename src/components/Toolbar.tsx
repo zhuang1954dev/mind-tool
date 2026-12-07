@@ -9,6 +9,7 @@ import { commitEditing } from './editorBridge'
 import { FilePanel } from './FilePanel'
 import { FormulaPanel } from './FormulaPanel'
 import { ImagePanel } from './ImagePanel'
+import { MarkdownPanel } from './MarkdownPanel'
 import { MoreSheet } from './MoreSheet'
 import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
 import { readClipboard, writeClipboard } from './clipboardContent'
@@ -17,7 +18,7 @@ import './Toolbar.css'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
-type Panel = 'style' | 'file' | 'formula' | 'image' | 'more'
+type Panel = 'style' | 'file' | 'formula' | 'image' | 'markdown' | 'more'
 
 interface ButtonSpec {
   label: string
@@ -42,6 +43,7 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
   const otherLayout: Layout = file.layout === 'mindmap' ? 'logic' : 'mindmap'
   const [panel, setPanel] = useState<Panel | null>(null)
   const close = useCallback(() => setPanel(null), [])
+  const openMarkdown = useCallback(() => setPanel('markdown'), [])
 
   const toggleCollapse = () => {
     const { selectedId } = store.getState()
@@ -204,7 +206,10 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
       {panel === 'image' && (
         <ImagePanel store={store} session={session} onClose={close} onCoverChange={onCoverChange} />
       )}
-      {panel === 'file' && <FilePanel store={store} session={session} onClose={close} />}
+      {panel === 'file' && (
+        <FilePanel store={store} session={session} onClose={close} onOpenMarkdown={openMarkdown} />
+      )}
+      {panel === 'markdown' && <MarkdownPanel store={store} session={session} onClose={close} />}
       {panel === 'more' && <MoreSheet items={moreItems} onClose={close} />}
     </div>
   )

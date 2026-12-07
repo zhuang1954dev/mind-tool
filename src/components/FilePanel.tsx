@@ -7,7 +7,6 @@ import { downloadBlob } from '../export/download'
 import { createId } from '../core/id'
 import { exportFileName } from '../export/fileName'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
-import { toMarkdown } from '../export/markdown'
 import { useEditorState } from '../store/useEditor'
 import './FilePanel.css'
 
@@ -24,9 +23,10 @@ interface Props {
   store: EditorStore
   session: FileSession
   onClose: () => void
+  onOpenMarkdown: () => void
 }
 
-export function FilePanel({ store, session, onClose }: Props) {
+export function FilePanel({ store, session, onClose, onOpenMarkdown }: Props) {
   const file = currentFile(useEditorState(store))
   const [files, setFiles] = useState<FileSummary[]>([])
   const [exporting, setExporting] = useState(false)
@@ -78,11 +78,6 @@ export function FilePanel({ store, session, onClose }: Props) {
     } finally {
       setExporting(false)
     }
-  }
-
-  const exportMarkdown = () => {
-    const current = currentFile(store.getState())
-    downloadBlob(exportFileName(current.title, 'md'), new Blob([toMarkdown(current)], { type: 'text/markdown' }))
   }
 
   const importJson = async (picked: File | undefined) => {
@@ -137,8 +132,8 @@ export function FilePanel({ store, session, onClose }: Props) {
           <button type="button" onClick={() => importInput.current?.click()}>
             匯入 JSON
           </button>
-          <button type="button" onClick={exportMarkdown}>
-            匯出 Markdown
+          <button type="button" onClick={onOpenMarkdown}>
+            Markdown
           </button>
           <input
             ref={importInput}
