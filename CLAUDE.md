@@ -2,7 +2,7 @@
 
 個人使用的網頁版心智圖工具（參考 XMind，精簡功能），桌面與手機瀏覽器都能使用全部功能。
 
-任務清單見 [TASKS.md](TASKS.md)
+任務以 GitHub Issues 管理，規則見 [.claude/rules/issue-workflow.md](.claude/rules/issue-workflow.md)
 
 ## 技術選型
 
@@ -32,6 +32,16 @@
 - 格式：`<type>(<scope>): <subject>`，scope 可省略
 - type 限用：init、feat、fix、refactor、perf、docs、test、build、ci、chore、revert
 - subject 不超過 72 個字元
+
+## Issue 設定
+
+- scope label：
+  - `scope:core`：資料模型與版面計算（`src/core/`）
+  - `scope:components`：React 介面元件（`src/components/`）
+  - `scope:store`：應用狀態與復原重做（`src/store/`）
+  - `scope:storage`：本機資料存取（`src/storage/`）
+  - `scope:export`：匯入匯出（`src/export/`）
+  - `scope:sync`：跨裝置同步（`src/sync/`）
 
 ## req 設定
 
