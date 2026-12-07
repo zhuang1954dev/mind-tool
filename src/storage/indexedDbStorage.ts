@@ -1,10 +1,13 @@
+import { sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
-import type { Asset, FileSummary, MindStorage } from './storage'
+import type { Asset, FileSummary, MindStorage, SyncRecord, SyncStorage } from './storage'
 
-const DB_NAME = 'mind-tool-v2'
+const DB_NAME = 'mind-tool-v3'
 const DB_VERSION = 1
 const FILES = 'files'
 const ASSETS = 'assets'
+const SYNC = 'sync'
+const PENDING_ASSETS = 'pendingAssets'
 const BY_FILE = 'fileId'
 
 function result<T>(request: IDBRequest<T>): Promise<T> {
@@ -28,14 +31,29 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
     const db = request.result
     db.createObjectStore(FILES, { keyPath: 'id' })
     db.createObjectStore(ASSETS, { keyPath: 'id' }).createIndex(BY_FILE, BY_FILE)
+    db.createObjectStore(SYNC, { keyPath: 'fileId' })
+    db.createObjectStore(PENDING_ASSETS)
   }
   return result(request)
+}
+
+/** 刪除檔案與它的圖片（含待上傳紀錄） */
+function removeFile(t: IDBTransaction, id: string) {
+  t.objectStore(FILES).delete(id)
+  const assets = t.objectStore(ASSETS)
+  const pending = t.objectStore(PENDING_ASSETS)
+  assets.index(BY_FILE).getAllKeys(id).onsuccess = (e) => {
+    for (const key of (e.target as IDBRequest<IDBValidKey[]>).result) {
+      assets.delete(key)
+      pending.delete(key)
+    }
+  }
 }
 
 export function createIndexedDbStorage(
   factory: IDBFactory = indexedDB,
   name: string = DB_NAME,
-): MindStorage {
+): MindStorage & SyncStorage {
   let database: Promise<IDBDatabase> | null = null
   const db = () => (database ??= openDatabase(factory, name))
 
@@ -59,16 +77,47 @@ export function createIndexedDbStorage(
         .sort((a, b) => b.updatedAt - a.updatedAt)
     },
     getFile: (id) => read<MindFile | undefined>(FILES, (s) => s.get(id)),
-    saveFile: (file) => write([FILES], (t) => t.objectStore(FILES).put(file)),
-    deleteFile: (id) =>
-      write([FILES, ASSETS], (t) => {
-        t.objectStore(FILES).delete(id)
-        const assets = t.objectStore(ASSETS)
-        assets.index(BY_FILE).getAllKeys(id).onsuccess = (e) => {
-          for (const key of (e.target as IDBRequest<IDBValidKey[]>).result) assets.delete(key)
+    saveFile: (file) =>
+      write([FILES, SYNC], (t) => {
+        t.objectStore(FILES).put(file)
+        const sync = t.objectStore(SYNC)
+        sync.get(file.id).onsuccess = (e) => {
+          const record = (e.target as IDBRequest<SyncRecord | undefined>).result
+          sync.put({ fileId: file.id, base: record?.base, pending: true, deleted: false })
         }
       }),
-    saveAsset: (asset) => write([ASSETS], (t) => t.objectStore(ASSETS).put(asset)),
+    deleteFile: (id) =>
+      write([FILES, ASSETS, SYNC, PENDING_ASSETS], (t) => {
+        removeFile(t, id)
+        const sync = t.objectStore(SYNC)
+        sync.get(id).onsuccess = (e) => {
+          const record = (e.target as IDBRequest<SyncRecord | undefined>).result
+          if (record?.base) sync.put({ ...record, pending: true, deleted: true })
+          else sync.delete(id)
+        }
+      }),
+    saveAsset: (asset) =>
+      write([ASSETS, PENDING_ASSETS], (t) => {
+        t.objectStore(ASSETS).put(asset)
+        t.objectStore(PENDING_ASSETS).put(true, asset.id)
+      }),
     getAsset: (id) => read<Asset | undefined>(ASSETS, (s) => s.get(id)),
+    listSyncRecords: () => read<SyncRecord[]>(SYNC, (s) => s.getAll()),
+    markSynced: (base) =>
+      write([FILES, SYNC], (t) => {
+        t.objectStore(FILES).get(base.id).onsuccess = (e) => {
+          const file = (e.target as IDBRequest<MindFile | undefined>).result
+          const pending = file !== undefined && !sameFile(file, base)
+          t.objectStore(SYNC).put({ fileId: base.id, base, pending, deleted: false })
+        }
+      }),
+    forget: (id) =>
+      write([FILES, ASSETS, SYNC, PENDING_ASSETS], (t) => {
+        removeFile(t, id)
+        t.objectStore(SYNC).delete(id)
+      }),
+    saveSyncedAsset: (asset) => write([ASSETS], (t) => t.objectStore(ASSETS).put(asset)),
+    listPendingAssets: async () => (await read<IDBValidKey[]>(PENDING_ASSETS, (s) => s.getAllKeys())) as string[],
+    markAssetUploaded: (id) => write([PENDING_ASSETS], (t) => t.objectStore(PENDING_ASSETS).delete(id)),
   }
 }

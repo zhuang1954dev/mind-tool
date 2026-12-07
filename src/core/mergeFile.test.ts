@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest'
+import { mergeFile, sameFile } from './mergeFile'
+import type { MindFile } from './model'
+import { addChild, createFile, deleteNode, moveNode, renameFile, setLayout, updateContent } from './operations'
+
+const text = (value: string) => [{ type: 'text' as const, text: value }]
+const label = (file: MindFile, id: string) => {
+  const segment = file.nodes[id]?.content[0]
+  return segment?.type === 'text' ? segment.text : undefined
+}
+
+/** 每個非根節點都在父節點的 children 中，children 都指回父節點 */
+function expectConsistent(file: MindFile) {
+  for (const node of Object.values(file.nodes)) {
+    for (const child of node.children) expect(file.nodes[child]?.parentId).toBe(node.id)
+    if (node.id === file.rootId) expect(node.parentId).toBeNull()
+    else expect(file.nodes[node.parentId!].children).toContain(node.id)
+  }
+}
+
+/** 根 → X → Y，以及根 → Z */
+function setup() {
+  let file = createFile('根', 100)
+  const x = addChild(file, file.rootId, 100)
+  const y = addChild(x.file, x.nodeId!, 100)
+  const z = addChild(y.file, file.rootId, 100)
+  file = updateContent(z.file, x.nodeId!, text('X'), 100)
+  file = updateContent(file, y.nodeId!, text('Y'), 100)
+  file = updateContent(file, z.nodeId!, text('Z'), 100)
+  return { base: file, x: x.nodeId!, y: y.nodeId!, z: z.nodeId! }
+}
+
+describe('mergeFile', () => {
+  it('兩邊改不同節點都保留', () => {
+    const { base, x, z } = setup()
+    const local = updateContent(base, x, text('X本機'), 200)
+    const remote = updateContent(base, z, text('Z雲端'), 300)
+    const merged = mergeFile(base, local, remote)
+    expect([label(merged, x), label(merged, z)]).toEqual(['X本機', 'Z雲端'])
+    expectConsistent(merged)
+  })
+
+  it('同一節點都改過取修改時間較晚者；只有一邊改過取那邊', () => {
+    const { base, x } = setup()
+    const early = updateContent(base, x, text('早'), 200)
+    const late = updateContent(base, x, text('晚'), 300)
+    expect(label(mergeFile(base, early, late), x)).toBe('晚')
+    expect(label(mergeFile(base, late, early), x)).toBe('晚')
+    expect(label(mergeFile(base, base, early), x)).toBe('早')
+  })
+
+  it('兩邊各自新增子節點都保留，順序依較晚的一邊再補上另一邊', () => {
+    const { base } = setup()
+    const a = addChild(base, base.rootId, 200)
+    const local = updateContent(a.file, a.nodeId!, text('本機新'), 200)
+    const b = addChild(base, base.rootId, 300)
+    const remote = updateContent(b.file, b.nodeId!, text('雲端新'), 300)
+    const merged = mergeFile(base, local, remote)
+    expect(merged.nodes[merged.rootId].children.map((id) => label(merged, id))).toEqual(['X', 'Z', '雲端新', '本機新'])
+    expectConsistent(merged)
+  })
+
+  it('一邊刪除、另一邊沒改：刪除', () => {
+    const { base, x, y } = setup()
+    const merged = mergeFile(base, base, deleteNode(base, x, 200))
+    expect(merged.nodes[x]).toBeUndefined()
+    expect(merged.nodes[y]).toBeUndefined()
+    expectConsistent(merged)
+  })
+
+  it('一邊刪除、另一邊修改：保留修改的節點與它的祖先、子孫', () => {
+    const { base, x, y } = setup()
+    const deleted = deleteNode(base, x, 300)
+    const editedChild = mergeFile(base, updateContent(base, y, text('Y改'), 200), deleted)
+    expect([label(editedChild, x), label(editedChild, y)]).toEqual(['X', 'Y改'])
+    expectConsistent(editedChild)
+    const editedParent = mergeFile(base, deleted, updateContent(base, x, text('X改'), 200))
+    expect([label(editedParent, x), label(editedParent, y)]).toEqual(['X改', 'Y'])
+    expectConsistent(editedParent)
+  })
+
+  it('移動節點與另一邊的修改合併', () => {
+    const { base, y, z } = setup()
+    const local = moveNode(base, y, z, 0, 200)
+    const remote = updateContent(base, y, text('Y改'), 300)
+    const merged = mergeFile(base, local, remote)
+    expect(label(merged, y)).toBe('Y改')
+    expectConsistent(merged)
+  })
+
+  it('互相移到對方底下形成迴圈時，改掛在根節點下', () => {
+    const { base, x, z } = setup()
+    const merged = mergeFile(base, moveNode(base, x, z, 0, 200), moveNode(base, z, x, 0, 300))
+    expect(Object.keys(merged.nodes)).toHaveLength(4)
+    expectConsistent(merged)
+  })
+
+  it('檔名與版面：只有一邊改過取那邊，都改過取較晚者', () => {
+    const { base } = setup()
+    const merged = mergeFile(base, renameFile(base, '本機名', 200), setLayout(base, 'logic', 300))
+    expect([merged.title, merged.layout]).toEqual(['本機名', 'logic'])
+    expect(mergeFile(base, renameFile(base, '早', 200), renameFile(base, '晚', 300)).title).toBe('晚')
+  })
+
+  it('沒有上次同步版本：兩邊節點都保留，同一節點取較晚者', () => {
+    const { base, x } = setup()
+    const merged = mergeFile(undefined, updateContent(base, x, text('晚'), 300), updateContent(base, x, text('早'), 200))
+    expect(label(merged, x)).toBe('晚')
+    expect(merged.updatedAt).toBe(300)
+    expectConsistent(merged)
+  })
+})
+
+describe('sameFile', () => {
+  it('不論欄位順序與 undefined 欄位', () => {
+    const { base, x } = setup()
+    const reordered = JSON.parse(JSON.stringify({ ...base, nodes: Object.fromEntries(Object.entries(base.nodes).reverse()) }))
+    expect(sameFile(base, reordered)).toBe(true)
+    const withUndefined = { ...base, nodes: { ...base.nodes, [x]: { ...base.nodes[x], style: { color: undefined } } } }
+    expect(sameFile(base, withUndefined)).toBe(true)
+    expect(sameFile(base, updateContent(base, x, text('改'), 200))).toBe(false)
+  })
+})

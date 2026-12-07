@@ -23,3 +23,27 @@ export interface MindStorage {
   saveAsset(asset: Asset): Promise<void>
   getAsset(id: string): Promise<Asset | undefined>
 }
+
+export interface SyncRecord {
+  fileId: string
+  /** 上次同步時的版本；還沒同步過時沒有 */
+  base?: MindFile
+  /** 有還沒上傳的修改 */
+  pending: boolean
+  /** 本機已刪除，還沒通知雲端 */
+  deleted: boolean
+}
+
+/** 同步模組使用：saveFile 與 saveAsset 會記為待上傳，deleteFile 會留下待送出的刪除 */
+export interface SyncStorage {
+  listSyncRecords(): Promise<SyncRecord[]>
+  /** 記錄上次同步的版本；本機檔案與它相同時不再待上傳 */
+  markSynced(file: MindFile): Promise<void>
+  /** 移除檔案、它的圖片與同步紀錄（雲端已刪除，或本機的刪除已送出） */
+  forget(fileId: string): Promise<void>
+  /** 存入從雲端下載的圖片，不記為待上傳 */
+  saveSyncedAsset(asset: Asset): Promise<void>
+  /** 還沒上傳的圖片 ID */
+  listPendingAssets(): Promise<string[]>
+  markAssetUploaded(id: string): Promise<void>
+}

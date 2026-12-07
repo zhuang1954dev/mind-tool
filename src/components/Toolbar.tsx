@@ -33,9 +33,10 @@ interface Props {
   store: EditorStore
   session: FileSession
   onCoverChange: (height: number) => void
+  onSignOut: () => void
 }
 
-export function Toolbar({ store, session, onCoverChange }: Props) {
+export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
   const state = useEditorState(store)
   const available = getAvailableActions(state)
   const toggleLabel = available.collapsed ? '展開' : '收合'
@@ -207,7 +208,7 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
         <ImagePanel store={store} session={session} onClose={close} onCoverChange={onCoverChange} />
       )}
       {panel === 'file' && (
-        <FilePanel store={store} session={session} onClose={close} onOpenMarkdown={openMarkdown} />
+        <FilePanel store={store} session={session} onClose={close} onOpenMarkdown={openMarkdown} onSignOut={onSignOut} />
       )}
       {panel === 'markdown' && <MarkdownPanel store={store} session={session} onClose={close} />}
       {panel === 'more' && <MoreSheet items={moreItems} onClose={close} />}

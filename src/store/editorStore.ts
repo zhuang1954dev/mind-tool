@@ -35,6 +35,8 @@ export interface EditorStore {
   redo(): void
   /** 開啟另一個檔案：重設復原紀錄與選取 */
   loadFile(file: MindFile): void
+  /** 套用其他裝置的修改：重設復原紀錄，保留仍存在的選取 */
+  applyRemote(file: MindFile): void
   /** 修改目前檔案標題，不納入復原紀錄 */
   setTitle(title: string): void
 }
@@ -174,6 +176,10 @@ export function createEditorStore(file: MindFile): EditorStore {
     },
     loadFile(next) {
       setState({ history: history.createHistory(next), selectedId: next.rootId, editingId: null })
+    },
+    applyRemote(next) {
+      const selectedId = state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId
+      setState({ history: history.createHistory(next), selectedId, editingId: null })
     },
     setTitle(title) {
       const present = ops.renameFile(state.history.present, title)

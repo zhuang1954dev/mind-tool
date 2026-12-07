@@ -24,9 +24,10 @@ interface Props {
   session: FileSession
   onClose: () => void
   onOpenMarkdown: () => void
+  onSignOut: () => void
 }
 
-export function FilePanel({ store, session, onClose, onOpenMarkdown }: Props) {
+export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }: Props) {
   const file = currentFile(useEditorState(store))
   const [files, setFiles] = useState<FileSummary[]>([])
   const [exporting, setExporting] = useState(false)
@@ -134,6 +135,9 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown }: Props) {
           </button>
           <button type="button" onClick={onOpenMarkdown}>
             Markdown
+          </button>
+          <button type="button" onClick={onSignOut}>
+            登出
           </button>
           <input
             ref={importInput}

@@ -1,25 +1,36 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { User } from 'firebase/auth'
 import { MindMapCanvas } from './components/MindMapCanvas'
 import { useNodeClipboard } from './components/nodeClipboard'
+import { SignInScreen } from './components/SignInScreen'
 import { Toolbar } from './components/Toolbar'
 import { createEditorStore, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage } from './storage/indexedDbStorage'
+import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
+import { createFirestoreRemote } from './sync/firestoreRemote'
+import { createSyncEngine } from './sync/syncEngine'
 import { FONT_FAMILY } from './components/nodeAppearance'
 import { useVisualViewport } from './components/useVisualViewport'
 import './App.css'
 
 type Status = 'loading' | 'ready' | 'error'
 
-function App() {
+/** 登入後的工作區：本機快照依帳號分開，並與雲端同步 */
+function Workspace({ uid }: { uid: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
-  const [session] = useState(() => createFileSession(store, createIndexedDbStorage()))
+  const [tooLarge, setTooLarge] = useState<string[]>([])
+  const [engine] = useState(() =>
+    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v3-${uid}`), createFirestoreRemote(firestore, uid), {
+      onTooLarge: setTooLarge,
+    }),
+  )
+  const [session] = useState(() => createFileSession(store, engine.storage))
   const [status, setStatus] = useState<Status>('loading')
   const [cover, setCover] = useState(0)
   const { id: fileId, layout } = currentFile(useEditorState(store))
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
-  useVisualViewport()
   useNodeClipboard(store, imageIo)
 
   useEffect(() => {
@@ -28,6 +39,11 @@ function App() {
       () => setStatus('error'),
     )
   }, [session])
+
+  useEffect(() => {
+    if (status !== 'ready') return
+    return engine.connect(session)
+  }, [engine, session, status])
 
   useEffect(() => {
     const flush = () => void session.flush()
@@ -42,25 +58,49 @@ function App() {
     }
   }, [session])
 
+  const signOut = async () => {
+    await session.flush()
+    await signOutUser()
+  }
+
+  return status === 'ready' ? (
+    <>
+      <Toolbar store={store} session={session} onCoverChange={setCover} onSignOut={() => void signOut()} />
+      {tooLarge.length > 0 && (
+        <p className="sync-warning">
+          {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
+        </p>
+      )}
+      <main className="app-canvas">
+        <MindMapCanvas
+          key={`${fileId}:${layout}`}
+          store={store}
+          loadImage={session.loadImage}
+          saveImage={session.saveImage}
+          bottomInset={cover}
+        />
+      </main>
+    </>
+  ) : (
+    <p className="app-message">
+      {status === 'loading' ? '載入中…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
+    </p>
+  )
+}
+
+function App() {
+  const [user, setUser] = useState<User | null | undefined>(undefined)
+  useVisualViewport()
+  useEffect(() => watchUser(setUser), [])
+
   return (
     <div className="app" style={{ fontFamily: FONT_FAMILY }}>
-      {status === 'ready' ? (
-        <>
-          <Toolbar store={store} session={session} onCoverChange={setCover} />
-          <main className="app-canvas">
-            <MindMapCanvas
-              key={`${fileId}:${layout}`}
-              store={store}
-              loadImage={session.loadImage}
-              saveImage={session.saveImage}
-              bottomInset={cover}
-            />
-          </main>
-        </>
+      {user === undefined ? (
+        <p className="app-message">載入中…</p>
+      ) : user === null ? (
+        <SignInScreen onSignIn={signIn} />
       ) : (
-        <p className="app-message">
-          {status === 'loading' ? '載入中…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
-        </p>
+        <Workspace key={user.uid} uid={user.uid} />
       )}
     </div>
   )
