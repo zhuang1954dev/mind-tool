@@ -7,8 +7,9 @@
 ```
 進行中的需求：#<編號> <需求標題>
 進度：<已關閉 sub-issue 數> / <sub-issue 總數>
+目前批次：<milestone 名稱>（<已關閉數> / <總數>）
 等待核對：#<編號> <task 標題>         ← 有 needs-confirmation 的 sub-issue 才顯示此行
-下一個：#<編號> <task 標題>           ← 第一個開啟中、沒有 needs-confirmation、且依賴都已關閉的 sub-issue
+下一個：#<編號> <task 標題>           ← 依 SKILL.md 第七步選出的 task；批次 task 都已 commit 時改為「開批次 PR」
 規格：docs/specs/<檔名>.md
 
 交接備註：                          ← 需求 issue 有交接留言才顯示

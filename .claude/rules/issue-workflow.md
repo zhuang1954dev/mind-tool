@@ -58,10 +58,11 @@ task issue 內文：
 
 ## 4. 開發流程
 
-- 一個 task／bug issue 對應一個 branch、一個 PR；環境指定 branch 時使用指定的 branch。
-- PR 內文第一行寫 `Closes #<編號>`，合併後 issue 自動關閉。
+- 需求：一個批次（milestone）對應一個 branch、一個 PR；PR 內文每個 task 一行 `Closes #<編號>`，合併後 issue 自動關閉。
+- bug：一個 bug issue 對應一個 branch、一個 PR，PR 內文寫 `Closes #<編號>`。批次 branch 尚未合併時發現由該批引入的問題，直接在批次 branch 修正，不另建 bug issue。
+- 雲端環境只能 push 到指定 branch：一個 session 只處理一個批次或一個 bug。
 - commit subject 結尾加 `(#<編號>)`，整個 subject 仍不超過 72 個字元。
-- 需求需要分批合併部署時，以 milestone 歸類該批 issue。
+- 需求一律以 milestone 分批，命名 `<需求標題>：<批次目標>`；切分規則見 `/req` 的 `issue-plan.md`。
 - GitHub 操作一律使用 REST（`gh api`），不使用 `gh api` 以外的 `gh` 子指令與 GraphQL，確保所有環境都能執行。
 - 不直接 push 到 `main`、不 force push；push 被拒絕時，先 fetch 再 merge 遠端的 commit，不 rebase。
 - 開 PR 前須經使用者確認。

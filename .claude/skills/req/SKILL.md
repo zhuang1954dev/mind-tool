@@ -127,7 +127,7 @@ paths:
 - 讀取 `issue-plan.md`，依拆解規則將需求拆解成 task。
 - 根目錄沒有 `README.md` 時，加一個 task：`依 readme.md 建立 README.md`（`documentation`，需確認）。
 - 先**顯示 issue 清單給使用者確認**。🛑 確認後才建立。
-- 建立順序：需求 issue → 各 task issue → 掛成需求 issue 的 sub-issue → 需要分批時建立 milestone 並歸類。
+- 建立順序：需求 issue → 每個批次一個 milestone → 各 task issue（歸入所屬 milestone）→ 掛成需求 issue 的 sub-issue。
 - 依賴以 `#<編號>` 寫入 task issue 的「依賴」段落（建立後才知道編號，依序建立並回填）。
 
 建立後回報：
@@ -141,19 +141,26 @@ paths:
 
 ## 第七步：逐項執行
 
-使用者說「開始」或「繼續」後，**一次只做一個 task**：依序取第一個開啟中、沒有 `needs-confirmation`、且「依賴」的 issue 都已關閉的 sub-issue。
+一個批次一個 branch、一個 PR（見 `issue-workflow.md` §4）。依 milestone 順序執行，前一批的 PR 合併後才開始下一批。
+
+使用者說「開始」或「繼續」後，**一次只做一個 task**：在目前批次中，依序取第一個開啟中、尚未 commit（批次 branch 上沒有 subject 含 `(#<編號>)` 的 commit）、且「依賴」的 issue 都已完成（已關閉，或為同批次中已 commit 的 task）的 task。
 
 每個 task 的流程：
 
 1. 說明這個 task 的執行計畫。🛑 等使用者確認。
 2. 執行。若 task 改變使用者看得到的功能、操作方式或限制，讀取 `readme.md`，更新 `README.md` 對應段落，與程式放在同一個 commit；交出產出時一併說明 README 改了哪裡。
-3. commit（subject 結尾加 `(#<編號>)`）並 push，開 PR（內文第一行 `Closes #<編號>`）。
-4. 依 task 類型處理：
-   - **一般 task**：回報 PR 連結。🛑 等使用者合併。
-   - **需確認 task**：在 issue 加上 `needs-confirmation`，交出 PR 連結與需要核對的重點。🛑 等使用者合併並核對。
-     - 使用者要求修改 → 在同一個 branch 修改並 push；已合併時重新開啟 issue 修正。🛑 繼續等待。
-     - 使用者確認 → 移除 `needs-confirmation`，在 issue 驗收條件打勾。
+3. commit（subject 結尾加 `(#<編號>)`）並 push 到批次 branch，不開 PR。
+4. 需確認 task：在 issue 加上 `needs-confirmation`，說明合併部署後需要核對的重點。
 5. 回報結果，提示「輸入『繼續』執行 #<下一個編號>」。🛑 停下等待。
+
+批次的 task 全部 commit 後：
+
+1. 開批次 PR：內文每個 task 一行 `Closes #<編號>`，並列出需要核對的 task 與重點。🛑 等使用者合併並在部署環境核對。
+2. 依核對結果處理：
+   - 合併前要求修改 → 在批次 branch 修改並 push。🛑 繼續等待。
+   - 合併後核對發現問題 → 重新開啟該 issue，併入下一批修正。
+   - 使用者確認 → 移除該批所有 `needs-confirmation`，在各 issue 驗收條件打勾，關閉 milestone。
+3. 回報「<批次名稱> 已完成」，提示「輸入『繼續』執行下一批」。🛑 停下等待。
 
 其他規則：
 
