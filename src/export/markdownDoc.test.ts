@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest'
+import { extractTree } from '../core/clipboardTree'
+import type { MindFile, Segment } from '../core/model'
+import { addChild, createFile, updateContent } from '../core/operations'
+import { parseMarkdownDoc, toMarkdownDoc } from './markdownDoc'
+
+const text = (value: string): Segment => ({ type: 'text', text: value })
+
+/** 依路徑建立檔案：[[content, children]] */
+type Spec = [Segment[], Spec[]]
+
+function build(spec: Spec): MindFile {
+  let file = createFile('x', 100)
+  file = updateContent(file, file.rootId, spec[0], 100)
+  const add = (parentId: string, children: Spec[]) => {
+    for (const [content, grand] of children) {
+      const result = addChild(file, parentId, 100)
+      file = updateContent(result.file, result.nodeId!, content, 100)
+      add(result.nodeId!, grand)
+    }
+  }
+  add(file.rootId, spec[1])
+  return file
+}
+
+/** 第 depth 層的單線分支 */
+function chain(depth: number): Spec {
+  let spec: Spec = [[text(`L${depth}`)], []]
+  for (let d = depth - 1; d >= 0; d--) spec = [[text(`L${d}`)], [spec]]
+  return spec
+}
+
+const image = (assetId: string, width = 40, height = 20): Segment => ({ type: 'image', assetId, width, height })
+
+describe('toMarkdownDoc', () => {
+  it('標題層級、段落、公式、錢號、圖片路徑', () => {
+    const file = build([
+      [text('物理')],
+      [
+        [
+          [text('力學')],
+          [
+            [
+              [
+                text('牛頓第二定律 '),
+                { type: 'formula', latex: 'F = ma' },
+                text('\n質量固定時 $5\n- 不是清單\n# 不是標題\n1. 不是編號'),
+                image('a'),
+              ],
+              [],
+            ],
+          ],
+        ],
+        [[text('電磁學'), image('a'), image('b', 80, 40)], []],
+      ],
+    ])
+    const doc = toMarkdownDoc(file, (id) => (id === 'b' ? 'jpg' : 'png'))
+    expect(doc.text).toBe(
+      [
+        '# 物理',
+        '',
+        '## 力學',
+        '',
+        '### 牛頓第二定律 $F = ma$',
+        '質量固定時 \\$5',
+        '\\- 不是清單',
+        '\\# 不是標題',
+        '1\\. 不是編號![圖片 40x20](images/1.png)',
+        '',
+        '## 電磁學![圖片 40x20](images/1.png)![圖片 80x40](images/2.jpg)',
+        '',
+      ].join('\n'),
+    )
+    expect(doc.images).toEqual([
+      { path: 'images/1.png', assetId: 'a', width: 40, height: 20 },
+      { path: 'images/2.jpg', assetId: 'b', width: 80, height: 40 },
+    ])
+  })
+
+  it('第 6 層以下改為縮排清單，清單之間不空行', () => {
+    const file = build(chain(7))
+    expect(toMarkdownDoc(file).text).toBe(
+      '# L0\n\n## L1\n\n### L2\n\n#### L3\n\n##### L4\n\n###### L5\n\n- L6\n  - L7\n',
+    )
+  })
+})
+
+describe('parseMarkdownDoc', () => {
+  const roundTrip = (file: MindFile) => {
+    const doc = toMarkdownDoc(file)
+    const tree = parseMarkdownDoc(doc.text, doc.images)
+    const strip = (node: ReturnType<typeof extractTree>): unknown =>
+      node && { content: node.content, children: node.children.map(strip) }
+    expect(strip(tree)).toEqual(strip(extractTree(file, file.rootId)))
+  }
+
+  it('匯出再解析，節點樹與內容一致', () => {
+    roundTrip(
+      build([
+        [text('物理 '), { type: 'formula', latex: 'x^2' }],
+        [
+          [[text('甲\n第二行 $5\n- 清單字\n# 井號\n3. 數字\n```不是程式碼'), image('a')], [[[text('乙')], []]]],
+          [[image('a'), text('丙')], []],
+        ],
+      ]),
+    )
+    roundTrip(build(chain(8)))
+  })
+
+  it('外部 Markdown：跳級標題、清單縮排、第一行不是標題', () => {
+    const tree = parseMarkdownDoc(
+      ['前言', '說明', '', '### 跳級', '* 項目', '    * 子項', '  接續', '- 項目二', '## 同層'].join('\n'),
+      [],
+    )
+    const show = (node: NonNullable<typeof tree>): unknown => [
+      node.content.map((s) => (s.type === 'text' ? s.text : s.type)).join(''),
+      node.children.map(show),
+    ]
+    expect(show(tree!)).toEqual([
+      '前言\n說明',
+      [
+        ['跳級', [['項目', [['子項\n接續', []]]], ['項目二', []]]],
+        ['同層', []],
+      ],
+    ])
+  })
+
+  it('圖片：已知路徑還原（替代文字可改大小），未知路徑保留為文字', () => {
+    const tree = parseMarkdownDoc('# 根 ![圖片 100x50](images/1.png) ![x](other.png)', [
+      { path: 'images/1.png', assetId: 'a', width: 40, height: 20 },
+    ])
+    expect(tree!.content).toEqual([text('根 '), image('a', 100, 50), text(' ![x](other.png)')])
+  })
+
+  it('程式碼區塊內的每一行都是文字，不當成標題或清單', () => {
+    const tree = parseMarkdownDoc(['# 根', '```', '# 註解', '- 項目', '~~~', '```', '## 子'].join('\n'), [])
+    expect(tree!.content).toEqual([text('根\n```\n# 註解\n- 項目\n~~~\n```')])
+    expect(tree!.children.map((child) => child.content)).toEqual([[text('子')]])
+  })
+
+  it('沒有內容時回傳 null', () => {
+    expect(parseMarkdownDoc('\n  \n', [])).toBeNull()
+  })
+})

@@ -121,7 +121,7 @@ export function outlineTrees(content: Segment[]): ClipNode[] {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
-function isSegment(value: unknown): value is Segment {
+export function isSegment(value: unknown): value is Segment {
   if (!isObject(value)) return false
   switch (value.type) {
     case 'text':

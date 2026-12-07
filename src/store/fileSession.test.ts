@@ -136,4 +136,19 @@ describe('fileSession', () => {
     await session.remove(file().id)
     expect(await session.loadImage(id)).toBeUndefined()
   })
+
+  it('importFile 儲存圖片與檔案後開啟，並先存目前檔案', async () => {
+    const { storage, store, session, file } = setup()
+    await session.start()
+    store.addChild()
+    const before = file()
+    const imported = { ...newFile(300), title: '匯入' }
+    const blob = new Blob(['A'], { type: 'image/png' })
+    await session.importFile(imported, [{ id: 'img', blob }])
+    expect(await storage.getFile(before.id)).toEqual(before)
+    expect(file()).toEqual(imported)
+    expect(await storage.getFile(imported.id)).toEqual(imported)
+    expect((await storage.getAsset('img'))?.fileId).toBe(imported.id)
+    expect(await session.loadImage('img')).toBeDefined()
+  })
 })

@@ -40,6 +40,14 @@
   display: none;
 }
 
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
 .file-list {
   flex: 1;
   margin: 0;
@@ -113,6 +121,10 @@
 
   .panel-close {
     display: inline-block;
+  }
+
+  .file-actions {
+    padding: 10px 12px;
   }
 
   .toolbar-panel button,

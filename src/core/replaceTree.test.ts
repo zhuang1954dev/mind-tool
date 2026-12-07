@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import type { ClipNode } from './clipboardTree'
+import { extractTree } from './clipboardTree'
+import { addChild, createFile, setCollapsed, setStyle, updateContent } from './operations'
+import { replaceTree } from './replaceTree'
+
+const node = (label: string, children: ClipNode[] = []): ClipNode => ({
+  content: [{ type: 'text', text: label }],
+  style: {},
+  collapsed: false,
+  children,
+})
+
+/** 根(甲(甲一), 乙)，甲為紅色且收合 */
+function sample() {
+  let file = createFile('根', 100)
+  const a = addChild(file, file.rootId, 100)
+  file = updateContent(a.file, a.nodeId!, [{ type: 'text', text: '甲' }], 100)
+  const a1 = addChild(file, a.nodeId!, 100)
+  file = updateContent(a1.file, a1.nodeId!, [{ type: 'text', text: '甲一' }], 100)
+  const b = addChild(file, file.rootId, 100)
+  file = updateContent(b.file, b.nodeId!, [{ type: 'text', text: '乙' }], 100)
+  file = setStyle(file, a.nodeId!, { background: '#f00' }, 100)
+  file = setCollapsed(file, a.nodeId!, true, 100)
+  return { file, a: a.nodeId!, a1: a1.nodeId!, b: b.nodeId! }
+}
+
+const shape = (file: ReturnType<typeof sample>['file']) => {
+  const show = (tree: ClipNode): unknown => [
+    tree.content.map((s) => (s.type === 'text' ? s.text : '')).join(''),
+    tree.children.map(show),
+  ]
+  return show(extractTree(file, file.rootId)!)
+}
+
+describe('replaceTree', () => {
+  it('內容與結構相同時回傳原檔案', () => {
+    const { file } = sample()
+    expect(replaceTree(file, extractTree(file, file.rootId)!, 200)).toBe(file)
+  })
+
+  it('同層級同內容的節點沿用 ID、樣式、收合；移動後也能對應', () => {
+    const { file, a, a1, b } = sample()
+    const next = replaceTree(file, node('根', [node('乙'), node('甲', [node('甲一')]), node('丙')]), 200)
+    expect(shape(next)).toEqual(['根', [['乙', []], ['甲', [['甲一', []]]], ['丙', []]]])
+    const root = next.nodes[next.rootId]
+    expect(root.id).toBe(file.rootId)
+    expect(root.children.slice(0, 2)).toEqual([b, a])
+    expect(next.nodes[a].style).toEqual({ background: '#f00' })
+    expect(next.nodes[a].collapsed).toBe(true)
+    expect(next.nodes[a].children).toEqual([a1])
+    expect(next.nodes[a1].updatedAt).toBe(100)
+    const added = next.nodes[root.children[2]]
+    expect(added.style).toEqual({})
+    expect(added.updatedAt).toBe(200)
+  })
+
+  it('內容修改時依位置沿用；刪除的節點移除；沒有子節點時取消收合', () => {
+    const { file, a, a1, b } = sample()
+    const next = replaceTree(file, node('根改', [node('甲改')]), 200)
+    expect(shape(next)).toEqual(['根改', [['甲改', []]]])
+    expect(next.nodes[a].style).toEqual({ background: '#f00' })
+    expect(next.nodes[a].collapsed).toBe(false)
+    expect(next.nodes[a1]).toBeUndefined()
+    expect(next.nodes[b]).toBeUndefined()
+    expect(Object.keys(next.nodes)).toHaveLength(2)
+  })
+})

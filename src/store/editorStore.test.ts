@@ -218,6 +218,25 @@ describe('editorStore', () => {
     expect(file(store).nodes[a].style.color).toBeUndefined()
   })
 
+  it('replaceTree 取代整個節點樹，可以一步復原；沒有變化時不新增復原紀錄', () => {
+    const store = createEditorStore(createFile('根'))
+    const before = file(store)
+    const tree = (t: string, children: ClipNode[] = []): ClipNode => ({
+      content: [{ type: 'text', text: t }],
+      style: {},
+      collapsed: false,
+      children,
+    })
+    store.replaceTree(tree('新根', [tree('甲'), tree('乙')]))
+    expect(file(store).nodes[before.rootId].children).toHaveLength(2)
+    expect(store.getState().selectedId).toBe(before.rootId)
+    store.undo()
+    expect(file(store)).toBe(before)
+    store.replaceTree(tree('根'))
+    expect(file(store)).toBe(before)
+    expect(store.getState().history.past).toHaveLength(0)
+  })
+
   it('pasteChildren 貼上分支為子節點並選取第一個；可以一步復原', () => {
     const store = createEditorStore(createFile('根'))
     const rootId = file(store).rootId
