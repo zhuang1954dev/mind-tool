@@ -5,7 +5,7 @@
 
 ## 需求描述
 
-建立個人用網頁版心智圖工具第一版（參考 XMind，精簡功能），桌面與手機瀏覽器都能使用全部功能，資料存在本機 IndexedDB，部署到 GitHub Pages。
+建立個人用網頁版心智圖工具第一版（參考 XMind，精簡功能），桌面與手機瀏覽器都能使用全部功能，資料存在本機 IndexedDB，部署到 GitHub Pages。手機以 iPhone（iOS Safari）為主要支援平台，Android 不保證。
 
 ## 範圍
 
