@@ -65,8 +65,8 @@ task issue 內文：
 - 需求一律以 milestone 分批，命名 `<需求標題>：<批次目標>`；切分規則見 `/req` 的 `issue-plan.md`。
 - GitHub 操作一律使用 REST（`gh api`），不使用 `gh api` 以外的 `gh` 子指令與 GraphQL，確保所有環境都能執行。
 - 不直接 push 到 `main`、不 force push；push 被拒絕時，先 fetch 再 merge 遠端的 commit，不 rebase。
-- 開 PR 前須經使用者確認。
-- 以上限制由 `.claude/hooks/guard-github.mjs` 檢查。
+- 以上兩條限制由 `.claude/hooks/guard-github.mjs` 檢查。
+- 沒有使用者明確要求時，不開 PR。
 - Project 看板由使用者在 GitHub 網頁管理，Claude 不操作；issue 由 Auto-add 自動加入。
 - 掛 sub-issue：`gh api -X POST repos/{owner}/{repo}/issues/<需求編號>/sub_issues -F sub_issue_id=<task 的 id>`（`{owner}/{repo}` 由 `gh` 自動從 git remote 帶入；`id` 不是編號，從 issue 的 `.id` 取得）。
 

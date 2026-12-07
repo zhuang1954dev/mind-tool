@@ -92,7 +92,7 @@ function baseName(t) {
   return t.split(/[\\/]/).pop().replace(/\.exe$/i, '');
 }
 
-function checkGh(args, cwd) {
+function checkGh(args) {
   const sub = args[0];
   if (sub !== 'api') {
     return { decision: 'deny', reason: `禁止使用 gh ${sub ?? ''}：GitHub 操作一律使用 REST（gh api）。${RULES}` };
@@ -102,10 +102,6 @@ function checkGh(args, cwd) {
   if (!path || path === 'graphql' || /(^|\/)graphql$/.test(path)) {
     return { decision: 'deny', reason: `禁止使用 GraphQL：GitHub 操作一律使用 REST（gh api）。${RULES}` };
   }
-  const method = getMethod(rest);
-  if (method === 'POST' && /^\/?repos\/[^/]+\/[^/]+\/pulls\/?(\?.*)?$/.test(path)) {
-    return { decision: 'ask', reason: '即將開 PR，請確認是你要求的。' };
-  }
   return null;
 }
 
@@ -114,17 +110,6 @@ const VALUE_OPTS = new Set(['-X', '--method', '-f', '--raw-field', '-F', '--fiel
 function isOptionValue(args, token) {
   const idx = args.indexOf(token);
   return idx > 0 && VALUE_OPTS.has(args[idx - 1]);
-}
-
-function getMethod(args) {
-  for (let i = 0; i < args.length; i++) {
-    const t = args[i];
-    if (t === '-X' || t === '--method') return (args[i + 1] ?? '').toUpperCase();
-    if (t.startsWith('--method=')) return t.slice(9).toUpperCase();
-    if (/^-X./.test(t)) return t.slice(2).toUpperCase();
-  }
-  const hasBody = args.some((t) => ['-f', '--raw-field', '-F', '--field', '--input'].includes(t) || /^--(raw-)?field=/.test(t) || /^-[fF]./.test(t));
-  return hasBody ? 'POST' : 'GET';
 }
 
 function currentBranch(cwd) {
@@ -171,18 +156,16 @@ function checkGit(args, cwd) {
 }
 
 function evaluate(command, cwd) {
-  let ask = null;
   for (const segment of splitSegments(command)) {
     const tokens = stripPrefix(tokenize(segment));
     if (tokens.length === 0) continue;
     const name = baseName(tokens[0]);
     let result = null;
-    if (name === 'gh') result = checkGh(tokens.slice(1), cwd);
+    if (name === 'gh') result = checkGh(tokens.slice(1));
     else if (name === 'git') result = checkGit(tokens.slice(1), cwd);
-    if (result?.decision === 'deny') return result;
-    if (result?.decision === 'ask') ask = result;
+    if (result) return result;
   }
-  return ask;
+  return null;
 }
 
 const input = JSON.parse((await readStdin()) || '{}');
