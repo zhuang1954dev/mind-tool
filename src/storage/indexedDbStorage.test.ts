@@ -95,3 +95,62 @@ describe('IndexedDB storage', () => {
     expect(await reopened.getFile(file.id)).toEqual(file)
   })
 })
+
+describe('同步紀錄', () => {
+  it('存檔記為待上傳，記錄同步版本後不再待上傳；同步後又修改則再次待上傳', async () => {
+    const { storage } = setup()
+    const file = sampleFile('主題', 100)
+    await storage.saveFile(file)
+    expect(await storage.listSyncRecords()).toEqual([{ fileId: file.id, base: undefined, pending: true, deleted: false }])
+    await storage.markSynced(file)
+    expect(await storage.listSyncRecords()).toEqual([{ fileId: file.id, base: file, pending: false, deleted: false }])
+    const edited = { ...file, title: '改', updatedAt: 200 }
+    await storage.saveFile(edited)
+    expect(await storage.listSyncRecords()).toEqual([{ fileId: file.id, base: file, pending: true, deleted: false }])
+  })
+
+  it('記錄的同步版本與本機不同時仍待上傳', async () => {
+    const { storage } = setup()
+    const file = sampleFile('主題', 100)
+    await storage.saveFile({ ...file, title: '上傳中又修改', updatedAt: 200 })
+    await storage.markSynced(file)
+    expect((await storage.listSyncRecords())[0].pending).toBe(true)
+  })
+
+  it('刪除同步過的檔案留下待送出的刪除；沒同步過的直接移除紀錄', async () => {
+    const { storage } = setup()
+    const synced = sampleFile('同步過', 100)
+    const local = sampleFile('只在本機', 100)
+    await storage.saveFile(synced)
+    await storage.markSynced(synced)
+    await storage.saveFile(local)
+    await storage.deleteFile(synced.id)
+    await storage.deleteFile(local.id)
+    expect(await storage.listSyncRecords()).toEqual([{ fileId: synced.id, base: synced, pending: true, deleted: true }])
+    expect(await storage.getFile(synced.id)).toBeUndefined()
+  })
+
+  it('forget 移除檔案、圖片與同步紀錄', async () => {
+    const { storage } = setup()
+    const file = sampleFile('主題', 100)
+    await storage.saveFile(file)
+    await storage.saveAsset({ id: 'img1', fileId: file.id, blob: new Blob(['x']), updatedAt: 1 })
+    await storage.forget(file.id)
+    expect(await storage.getFile(file.id)).toBeUndefined()
+    expect(await storage.getAsset('img1')).toBeUndefined()
+    expect(await storage.listSyncRecords()).toEqual([])
+    expect(await storage.listPendingAssets()).toEqual([])
+  })
+
+  it('圖片：存入記為待上傳，標記上傳後移除；從雲端下載的不記為待上傳', async () => {
+    const { storage } = setup()
+    const blob = new Blob(['x'])
+    await storage.saveAsset({ id: 'a', fileId: 'f', blob, updatedAt: 1 })
+    await storage.saveAsset({ id: 'b', fileId: 'f', blob, updatedAt: 1 })
+    await storage.saveSyncedAsset({ id: 'c', fileId: 'f', blob, updatedAt: 1 })
+    expect(await storage.listPendingAssets()).toEqual(['a', 'b'])
+    await storage.markAssetUploaded('a')
+    expect(await storage.listPendingAssets()).toEqual(['b'])
+    expect(await storage.getAsset('c')).toBeDefined()
+  })
+})
