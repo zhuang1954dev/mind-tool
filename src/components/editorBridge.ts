@@ -1,6 +1,9 @@
-/** 編輯中的節點編輯器，供工具列與畫布結束編輯 */
+import type { IndentDirection } from '../core/lineIndent'
+
+/** 編輯中的節點編輯器，供工具列與畫布結束編輯或調整縮排 */
 export interface ActiveEditor {
   commit(): void
+  indent(direction: IndentDirection): void
 }
 
 let active: ActiveEditor | null = null
@@ -14,4 +17,8 @@ export function registerEditor(editor: ActiveEditor): () => void {
 
 export function commitEditing() {
   active?.commit()
+}
+
+export function indentEditing(direction: IndentDirection) {
+  active?.indent(direction)
 }
