@@ -1,11 +1,11 @@
 ---
-name: bug
+name: bugfix
 description: Bug 修正流程：描述 → 重現（失敗測試）→ 找出原因 → 修正方案 → 修正與驗證 → 紀錄結案。進度記在 GitHub bug issue 的步驟勾選框，完成後在 issue 留下結案紀錄。不帶參數時接續開啟中的 bug issue。
 argument-hint: [bug 描述]（不帶參數＝接續進度）
 disable-model-invocation: true
 ---
 
-# bug：描述 → 重現 → 原因 → 方案 → 修正驗證 → 紀錄
+# bugfix：描述 → 重現 → 原因 → 方案 → 修正驗證 → 紀錄
 
 收到 bug 時**不要直接動手修**。依下列步驟進行；標示 🛑 的地方必須停下，等使用者回覆後才繼續。
 
@@ -100,4 +100,4 @@ disable-model-invocation: true
 流程進行中，使用者輸入「交接」時：
 
 - 依 `issue-workflow.md` §5 在 bug issue 留言（或編輯既有的交接留言）；「進行中」寫目前步驟，另可加「線索：<已確認或推論中的原因、相關檔案:行號；未驗證的要標明>」。
-- 寫入後回報：「交接備註已寫入 #<編號>。下次輸入 `/bug` 即可接續。」
+- 寫入後回報：「交接備註已寫入 #<編號>。下次輸入 `/bugfix` 即可接續。」
