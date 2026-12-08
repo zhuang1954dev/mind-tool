@@ -255,10 +255,10 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     if (!e.shiftKey) skipPadding(e.key)
     if (e.key === 'Enter') {
       e.preventDefault()
-      if (e.shiftKey) {
-        document.execCommand('insertLineBreak')
-        actions.update()
-      } else actions.commit()
+      document.execCommand('insertLineBreak')
+      actions.update()
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
     } else if (e.key === 'Escape') {
       e.preventDefault()
       actions.cancel()
