@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react'
 import type { NodeBox } from '../core/layout'
+import type { IndentDirection } from '../core/lineIndent'
 import { plainText } from '../core/content'
 import type { MindNode, Segment } from '../core/model'
 import { editableOffset, formulaToText, textToFormula } from '../core/plainTextFormula'
@@ -10,6 +11,7 @@ import type { ContentPos } from './contentDom'
 import { ZERO_WIDTH_SPACE, contentFromDom, contentToHtml, rangeAtUnits } from './contentDom'
 import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { registerEditor } from './editorBridge'
+import { indentEditor } from './editorIndent'
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import { imageFromClipboard, storeImage } from './imageFile'
 import type { LoadImage } from './imageUrl'
@@ -175,6 +177,11 @@ function createActions(
       done = true
       store.stopEditing()
     },
+    indent(direction: IndentDirection) {
+      if (done) return
+      placeCaretAt(indentEditor(root(), currentRange(), direction))
+      update()
+    },
     saveSelection() {
       const selection = window.getSelection()
       if (!selection || selection.rangeCount === 0) return
@@ -259,6 +266,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
       actions.update()
     } else if (e.key === 'Tab') {
       e.preventDefault()
+      actions.indent(e.shiftKey ? 'outdent' : 'indent')
     } else if (e.key === 'Escape') {
       e.preventDefault()
       actions.cancel()
