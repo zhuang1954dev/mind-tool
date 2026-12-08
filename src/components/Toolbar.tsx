@@ -5,7 +5,7 @@ import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import { commitEditing } from './editorBridge'
+import { commitEditing, indentEditing } from './editorBridge'
 import { FilePanel } from './FilePanel'
 import { FormulaPanel } from './FormulaPanel'
 import { ImagePanel } from './ImagePanel'
@@ -27,6 +27,8 @@ interface ButtonSpec {
   run: () => void
   pressed?: boolean
   className?: string
+  /** 編輯中按下時不結束編輯 */
+  keepEditing?: boolean
 }
 
 interface Props {
@@ -64,7 +66,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       aria-pressed={button.pressed}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
-        commitEditing()
+        if (!button.keepEditing) commitEditing()
         button.run()
       }}
     >
@@ -96,6 +98,29 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
         { label: '重做', title: '重做（Ctrl/⌘+Shift+Z）', enabled: available.redo, run: store.redo },
       ],
     },
+    ...(state.editingId === null
+      ? []
+      : [
+          {
+            className: 'toolbar-indent',
+            buttons: [
+              {
+                label: '增加縮排',
+                title: '增加行首縮排（Tab）',
+                enabled: true,
+                keepEditing: true,
+                run: () => indentEditing('indent'),
+              },
+              {
+                label: '減少縮排',
+                title: '減少行首縮排（Shift+Tab）',
+                enabled: true,
+                keepEditing: true,
+                run: () => indentEditing('outdent'),
+              },
+            ],
+          },
+        ]),
     {
       className: 'toolbar-desktop toolbar-right',
       buttons: [
