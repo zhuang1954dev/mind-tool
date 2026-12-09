@@ -14,6 +14,17 @@ describe('sanitizeStyle', () => {
     expect(sanitizeStyle({ background: '#fff', color: '#12345g' })).toEqual({})
   })
 
+  it('接受 rgba()，捨棄超出範圍或格式不符的 rgba()', () => {
+    expect(sanitizeStyle({ background: 'rgba(255, 0, 128, 0.5)', color: 'rgba(0,0,0,1)' })).toEqual({
+      background: 'rgba(255, 0, 128, 0.5)',
+      color: 'rgba(0,0,0,1)',
+    })
+    expect(sanitizeStyle({ background: 'rgba(256, 0, 0, 0.5)' })).toEqual({})
+    expect(sanitizeStyle({ background: 'rgba(0, 0, 0, 1.5)' })).toEqual({})
+    expect(sanitizeStyle({ background: 'rgba(0, 0, 0)' })).toEqual({})
+    expect(sanitizeStyle({ background: 'rgba(0, 0, 0, 0.5) url(x)' })).toEqual({})
+  })
+
   it('捨棄不合法的字級與形狀', () => {
     expect(sanitizeStyle({ fontSize: '20px', shape: 'star' })).toEqual({})
     expect(sanitizeStyle({ fontSize: Infinity })).toEqual({})
