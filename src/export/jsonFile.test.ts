@@ -141,6 +141,15 @@ describe('JSON 匯入', () => {
     ])
   })
 
+  it('匯入時捨棄不合法的樣式值', async () => {
+    const data = await buildExport(sampleFile(), async () => undefined, 500)
+    const first = data.file.canvases[0]
+    first.nodes[first.rootId].style = { background: 'url(https://example.com/t)', color: '#e53e3e' }
+    const result = prepareImport(data, () => crypto.randomUUID(), 900)
+    const canvas = result.file.canvases[0]
+    expect(canvas.nodes[canvas.rootId].style).toEqual({ color: '#e53e3e' })
+  })
+
   it('data URL 還原為 Blob', async () => {
     const blob = new Blob([new Uint8Array([0, 1, 255])], { type: 'image/png' })
     const back = dataUrlToBlob(await blobToDataUrl(blob))

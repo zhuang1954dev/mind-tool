@@ -51,6 +51,13 @@ describe('clipboardTree', () => {
     expect(extractTree(next, ids[0])).toEqual(tree)
   })
 
+  it('insertTrees 捨棄不合法的樣式值', () => {
+    const { file } = sample()
+    const tree = { ...leaf([text('x')]), style: { background: 'url(https://example.com/t)', color: '#e53e3e' } }
+    const { canvas: next, ids } = insertTrees(file, file.rootId, [tree], T1)
+    expect(next.nodes[ids[0]].style).toEqual({ color: '#e53e3e' })
+  })
+
   it('insertTrees 沒有分支或父節點不存在時回傳原檔案', () => {
     const { file } = sample()
     expect(insertTrees(file, file.rootId, [], T1).canvas).toBe(file)
