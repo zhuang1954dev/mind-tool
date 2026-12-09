@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { computeLayout } from './layout'
-import type { MindFile } from './model'
+import type { Canvas } from './model'
 import { findNeighbor } from './navigation'
-import { addChild, createFile, setCollapsed } from './operations'
+import { addChild, createCanvas, setCollapsed } from './operations'
 
 const measure = () => ({ width: 100, height: 20 })
 
 // 心智圖：r1、r2 在右邊，l1 在左邊；r1 有子節點 r1a、r1b，l1 有子節點 l1a
 function setup() {
-  let file: MindFile = createFile('主題', 0)
+  let file: Canvas = createCanvas('畫布 1', '主題', 0)
   const add = (parent: string) => {
     const r = addChild(file, parent, 0)
-    file = r.file
+    file = r.canvas
     return r.nodeId!
   }
   const root = file.rootId

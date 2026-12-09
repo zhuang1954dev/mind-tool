@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { computeLayout } from './layout'
 import type { Measure } from './layout'
-import type { MindFile } from './model'
-import { addChild, createFile, setCollapsed } from './operations'
+import type { Canvas } from './model'
+import { addChild, createCanvas, setCollapsed } from './operations'
 
 const W = 100
 const H = 20
 const fixed: Measure = () => ({ width: W, height: H })
 const opts = { hGap: 40, vGap: 10 }
 
-function withChildren(file: MindFile, parentId: string, count: number) {
+function withChildren(file: Canvas, parentId: string, count: number) {
   const ids: string[] = []
   for (let i = 0; i < count; i++) {
     const r = addChild(file, parentId, 0)
-    file = r.file
+    file = r.canvas
     ids.push(r.nodeId!)
   }
   return { file, ids }
@@ -25,14 +25,14 @@ function centerY(box: { y: number; height: number }) {
 
 describe('computeLayout', () => {
   it('根節點中心在原點', () => {
-    const file = createFile('主題', 0)
+    const file = createCanvas('畫布 1', '主題', 0)
     const boxes = computeLayout(file, fixed, opts)
     expect(boxes[file.rootId]).toEqual({ x: -50, y: -10, width: W, height: H, side: 'root' })
     expect(Object.keys(boxes)).toHaveLength(1)
   })
 
   it('邏輯圖：子節點全部在右邊並垂直置中', () => {
-    const base = { ...createFile('主題', 0), layout: 'logic' as const }
+    const base = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' as const }
     const { file, ids } = withChildren(base, base.rootId, 3)
     const boxes = computeLayout(file, fixed, opts)
     expect(ids.map((id) => boxes[id].side)).toEqual(['right', 'right', 'right'])
@@ -41,7 +41,7 @@ describe('computeLayout', () => {
   })
 
   it('心智圖：前一半在右邊，其餘在左邊', () => {
-    const base = createFile('主題', 0)
+    const base = createCanvas('畫布 1', '主題', 0)
     const { file, ids } = withChildren(base, base.rootId, 3)
     const boxes = computeLayout(file, fixed, opts)
     expect(ids.map((id) => boxes[id].side)).toEqual(['right', 'right', 'left'])
@@ -52,17 +52,17 @@ describe('computeLayout', () => {
   })
 
   it('左邊的子孫繼續往左展開', () => {
-    const base = createFile('主題', 0)
+    const base = createCanvas('畫布 1', '主題', 0)
     let { file, ids } = withChildren(base, base.rootId, 2)
     const r = addChild(file, ids[1], 0)
-    file = r.file
+    file = r.canvas
     const boxes = computeLayout(file, fixed, opts)
     expect(boxes[r.nodeId!].side).toBe('left')
     expect(boxes[r.nodeId!].x).toBe(boxes[ids[1]].x - opts.hGap - W)
   })
 
   it('子樹高度會撐開同層節點的間距', () => {
-    const base = { ...createFile('主題', 0), layout: 'logic' as const }
+    const base = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' as const }
     let { file, ids } = withChildren(base, base.rootId, 2)
     file = withChildren(file, ids[0], 3).file
     const boxes = computeLayout(file, fixed, opts)
@@ -72,7 +72,7 @@ describe('computeLayout', () => {
   })
 
   it('子節點群對齊父節點中心', () => {
-    const base = { ...createFile('主題', 0), layout: 'logic' as const }
+    const base = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' as const }
     let { file, ids } = withChildren(base, base.rootId, 2)
     const grand = withChildren(file, ids[1], 2)
     file = grand.file
@@ -84,7 +84,7 @@ describe('computeLayout', () => {
   })
 
   it('收合節點的子孫不出現也不佔空間', () => {
-    const base = { ...createFile('主題', 0), layout: 'logic' as const }
+    const base = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' as const }
     let { file, ids } = withChildren(base, base.rootId, 2)
     const grand = withChildren(file, ids[0], 3)
     file = setCollapsed(grand.file, ids[0], true, 0)
@@ -94,7 +94,7 @@ describe('computeLayout', () => {
   })
 
   it('使用 measure 回傳的各節點尺寸', () => {
-    const base = { ...createFile('主題', 0), layout: 'logic' as const }
+    const base = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' as const }
     const { file, ids } = withChildren(base, base.rootId, 1)
     const measure: Measure = (node) =>
       node.id === file.rootId ? { width: 200, height: 40 } : { width: 60, height: 30 }
@@ -104,7 +104,7 @@ describe('computeLayout', () => {
   })
 
   it('預設間距 hGap 40、vGap 12', () => {
-    const base = { ...createFile('主題', 0), layout: 'logic' as const }
+    const base = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' as const }
     const { file, ids } = withChildren(base, base.rootId, 2)
     const boxes = computeLayout(file, fixed)
     expect(boxes[ids[0]].x).toBe(90)

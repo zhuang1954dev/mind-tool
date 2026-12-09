@@ -1,6 +1,6 @@
 import { normalizeContent, plainText } from './content'
 import { createId } from './id'
-import type { MindFile, MindNode, NodeStyle, Segment } from './model'
+import type { Canvas, MindNode, NodeStyle, Segment } from './model'
 
 /** 複製出來的分支（不含 ID） */
 export interface ClipNode {
@@ -15,27 +15,27 @@ export type ClipPayload =
   | { kind: 'nodes'; fileId: string; trees: ClipNode[] }
   | { kind: 'content'; fileId: string; content: Segment[] }
 
-export function extractTree(file: MindFile, nodeId: string): ClipNode | null {
-  const node = file.nodes[nodeId]
+export function extractTree(canvas: Canvas, nodeId: string): ClipNode | null {
+  const node = canvas.nodes[nodeId]
   if (!node) return null
   return {
     content: node.content,
     style: node.style,
     collapsed: node.collapsed,
-    children: node.children.map((id) => extractTree(file, id)!),
+    children: node.children.map((id) => extractTree(canvas, id)!),
   }
 }
 
 /** 把分支加到 parentId 最後面（展開 parent），回傳新檔案與新增的頂層節點 ID */
 export function insertTrees(
-  file: MindFile,
+  canvas: Canvas,
   parentId: string,
   trees: ClipNode[],
   now: number = Date.now(),
-): { file: MindFile; ids: string[] } {
-  const parent = file.nodes[parentId]
-  if (!parent || trees.length === 0) return { file, ids: [] }
-  const nodes = { ...file.nodes }
+): { canvas: Canvas; ids: string[] } {
+  const parent = canvas.nodes[parentId]
+  if (!parent || trees.length === 0) return { canvas, ids: [] }
+  const nodes = { ...canvas.nodes }
   const build = (tree: ClipNode, parent: string): string => {
     const id = createId()
     const node: MindNode = {
@@ -53,7 +53,7 @@ export function insertTrees(
   }
   const ids = trees.map((tree) => build(tree, parentId))
   nodes[parentId] = { ...parent, collapsed: false, children: [...parent.children, ...ids], updatedAt: now }
-  return { file: { ...file, nodes, updatedAt: now }, ids }
+  return { canvas: { ...canvas, nodes, updatedAt: now }, ids }
 }
 
 /** 縮排大綱文字：一個節點一行，子節點多一個 tab；節點內換行改為空白 */

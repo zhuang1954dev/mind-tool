@@ -1,15 +1,15 @@
 import type { NodeBox } from './layout'
-import type { MindFile } from './model'
+import type { Canvas } from './model'
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
 
 export function findNeighbor(
-  file: MindFile,
+  canvas: Canvas,
   boxes: Record<string, NodeBox>,
   id: string,
   direction: Direction,
 ): string | null {
-  const node = file.nodes[id]
+  const node = canvas.nodes[id]
   const box = boxes[id]
   if (!node || !box) return null
 
@@ -24,7 +24,7 @@ export function findNeighbor(
   }
 
   if (node.parentId === null) return null
-  const siblings = file.nodes[node.parentId].children.filter(
+  const siblings = canvas.nodes[node.parentId].children.filter(
     (sibling) => boxes[sibling]?.side === box.side,
   )
   const index = siblings.indexOf(id) + (direction === 'up' ? -1 : 1)
