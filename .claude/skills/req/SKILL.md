@@ -1,11 +1,11 @@
 ---
 name: req
-description: 需求管理流程：將需求分類寫入規範（CLAUDE.md / rules）、建立規格檔、拆解成 GitHub Issues（需求 issue＋task sub-issue）並逐項執行，完成後歸檔。不帶參數時接續開啟中的需求 issue。
+description: 需求管理流程：將需求分類寫入規範（CLAUDE.md / rules）、建立規格檔、拆解成 GitHub Issues（需求 issue＋task sub-issue）並逐項執行，完成後關閉需求 issue。不帶參數時接續開啟中的需求 issue。
 argument-hint: [需求描述]（不帶參數＝接續進度）
 disable-model-invocation: true
 ---
 
-# req：需求 → 規範 → 規格 → Issues → 逐項執行 → 歸檔
+# req：需求 → 規範 → 規格 → Issues → 逐項執行
 
 收到需求時**不要直接動手實作**。依下列步驟進行；標示 🛑 的地方必須停下，等使用者回覆後才繼續。
 
@@ -18,7 +18,6 @@ disable-model-invocation: true
 | `spec.md` | 規格檔格式（第五步） |
 | `issue-plan.md` | issue 拆解規則與確認清單格式（第六步） |
 | `progress-summary.md` | 接續時的進度摘要（第一步） |
-| `archive.md` | 歸檔格式（第八步） |
 | `module-settings.md` | req 設定的詢問與模組規範搬移檢查（第四步） |
 | `readme.md` | README.md 結構（第六、七步） |
 
@@ -172,13 +171,8 @@ paths:
 
 - 執行中發現 task 需要拆分、調整或新增，先提議變更內容。🛑 確認後才修改 issue。
 - 若需求 issue 有交接留言，開始執行第一個動作後刪除該留言。
-- 該需求所有 sub-issue 都關閉且沒有 `needs-confirmation` 後，回報「<需求標題> 全部 task 已完成」，進入第八步。
-
-## 第八步：歸檔
-
-- 提議歸檔：「<需求標題> 已全部完成，是否歸檔？」🛑 確認後才執行。
-- 讀取 `archive.md`，在規格檔尾端加上任務紀錄，並依 `issue-workflow.md` §6 關閉需求 issue。
-- 使用者決定中止需求時，同樣依 `archive.md` 的「中止」格式歸檔。
+- 該需求所有 sub-issue 都關閉且沒有 `needs-confirmation` 後，依 `issue-workflow.md` §6 以 completed 關閉需求 issue（有交接留言時一併刪除），回報「<需求標題> 已全部完成」。
+- 使用者決定中止需求時，依 `issue-workflow.md` §6「中止」處理，並移除所有 `needs-confirmation`。
 
 ## 交接指令
 
