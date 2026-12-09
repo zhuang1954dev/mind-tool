@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { parseInline } from './inlineMarks'
 import { textToFormula } from './plainTextFormula'
-import { escapeLinkLabel, findLinkAt, formatLink, normalizeUrl, unescapeLinkLabel } from './linkSyntax'
+import {
+  canvasLinkUrl,
+  escapeLinkLabel,
+  findLinkAt,
+  formatLink,
+  normalizeUrl,
+  parseCanvasLink,
+  remapCanvasLinks,
+  unescapeLinkLabel,
+} from './linkSyntax'
 
 describe('findLinkAt', () => {
   const text = '看 [React](https://react.dev) 文件'
@@ -94,3 +103,35 @@ describe('formatLink', () => {
     expect(unescapeLinkLabel(escapeLinkLabel(label))).toBe(label)
   })
 })
+
+describe('畫布連結', () => {
+  it('產生並解析畫布連結與節點連結', () => {
+    expect(canvasLinkUrl({ canvasId: 'c1' })).toBe('canvas:c1')
+    expect(canvasLinkUrl({ canvasId: 'c1', nodeId: 'n1' })).toBe('canvas:c1#n1')
+    expect(parseCanvasLink('canvas:c1')).toEqual({ canvasId: 'c1' })
+    expect(parseCanvasLink('canvas:c1#n1')).toEqual({ canvasId: 'c1', nodeId: 'n1' })
+  })
+
+  it('不是畫布連結時回傳 null', () => {
+    expect(parseCanvasLink('https://a.com')).toBeNull()
+    expect(parseCanvasLink('canvas:')).toBeNull()
+    expect(parseCanvasLink('canvas:a#b#c')).toBeNull()
+  })
+
+  it('畫布連結顯示為可點擊連結，在連結內可找到', () => {
+    const text = formatLink('架構', canvasLinkUrl({ canvasId: 'c1', nodeId: 'n1' }))
+    expect(parseInline(text)).toEqual([{ text: '架構', start: 1, marks: [], link: 'canvas:c1#n1' }])
+    expect(findLinkAt(text, 2, 2)?.url).toBe('canvas:c1#n1')
+  })
+
+  it('使用者輸入的網址不接受 canvas: 開頭', () => {
+    expect(normalizeUrl('canvas:c1')).toBeNull()
+  })
+
+  it('remapCanvasLinks 換掉連結中的畫布與節點 ID，其他文字不變', () => {
+    const text = '見 [A](canvas:c1) 與 [B](canvas:c1#n1)、[C](https://a.com) canvas:c1'
+    const result = remapCanvasLinks(text, new Map([['c1', 'C1']]), new Map([['n1', 'N1']]))
+    expect(result).toBe('見 [A](canvas:C1) 與 [B](canvas:C1#N1)、[C](https://a.com) canvas:c1')
+  })
+})
+
