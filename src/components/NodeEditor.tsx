@@ -192,10 +192,6 @@ function createActions(
       done = true
       store.updateContent(nodeId, textToFormula(read()))
     },
-    cancel() {
-      done = true
-      store.stopEditing()
-    },
     indent(direction: IndentDirection) {
       if (done) return
       placeCaretAt(indentEditor(root(), currentRange(), direction))
@@ -341,7 +337,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
       actions.openLink()
     } else if (e.key === 'Escape') {
       e.preventDefault()
-      actions.cancel()
+      actions.commit()
     }
   }
 
