@@ -3,9 +3,10 @@ import type { Layout } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas, currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing, indentEditing, openLinkEditing } from './editorBridge'
+import { CanvasPanel } from './CanvasPanel'
 import { FilePanel } from './FilePanel'
 import { FormulaPanel } from './FormulaPanel'
 import { ImagePanel } from './ImagePanel'
@@ -18,7 +19,7 @@ import './Toolbar.css'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
-type Panel = 'style' | 'file' | 'formula' | 'image' | 'markdown' | 'more'
+type Panel = 'style' | 'file' | 'formula' | 'image' | 'markdown' | 'more' | 'canvas'
 
 interface ButtonSpec {
   label: string
@@ -43,7 +44,8 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
   const available = getAvailableActions(state)
   const toggleLabel = available.collapsed ? '展開' : '收合'
   const file = currentFile(state)
-  const otherLayout: Layout = file.layout === 'mindmap' ? 'logic' : 'mindmap'
+  const canvas = currentCanvas(state)
+  const otherLayout: Layout = canvas.layout === 'mindmap' ? 'logic' : 'mindmap'
   const [panel, setPanel] = useState<Panel | null>(null)
   const close = useCallback(() => setPanel(null), [])
   const openMarkdown = useCallback(() => setPanel('markdown'), [])
@@ -165,7 +167,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       className: 'toolbar-desktop',
       buttons: [
         {
-          label: `版面：${LAYOUT_NAMES[file.layout]}`,
+          label: `版面：${LAYOUT_NAMES[canvas.layout]}`,
           title: `切換為${LAYOUT_NAMES[otherLayout]}`,
           enabled: true,
           run: switchLayout,
@@ -243,12 +245,13 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
     { label: '圖片', detail: '加入或調整選取節點的圖片', run: () => setPanel('image') },
     {
       label: '版面',
-      detail: `${LAYOUT_NAMES[file.layout]}（點一下切換為${LAYOUT_NAMES[otherLayout]}）`,
+      detail: `${LAYOUT_NAMES[canvas.layout]}（點一下切換為${LAYOUT_NAMES[otherLayout]}）`,
       run: () => {
         switchLayout()
         close()
       },
     },
+    { label: '畫布', detail: canvas.title, run: () => setPanel('canvas') },
     { label: '檔案', detail: file.title, run: () => setPanel('file') },
   ]
 
@@ -269,6 +272,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       )}
       {panel === 'markdown' && <MarkdownPanel store={store} session={session} onClose={close} />}
       {panel === 'more' && <MoreSheet items={moreItems} onClose={close} />}
+      {panel === 'canvas' && <CanvasPanel store={store} onClose={close} />}
     </div>
   )
 }

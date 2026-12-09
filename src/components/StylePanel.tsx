@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { NodeShape, NodeStyle } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import { useCoverHeight } from './useCoverHeight'
@@ -27,7 +27,7 @@ interface Props {
 export function StylePanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const state = useEditorState(store)
-  const node = state.selectedId ? currentFile(state).nodes[state.selectedId] : undefined
+  const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const style: NodeStyle = node?.style ?? {}
   const shape = style.shape ?? 'rounded'
 

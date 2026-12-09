@@ -7,7 +7,7 @@ import type { NodeBox } from '../core/layout'
 import type { Point, ViewSize, Viewport } from '../core/viewport'
 import { ensureVisible, pinch, zoomAt } from '../core/viewport'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import type { ContentPos } from './contentDom'
@@ -58,9 +58,9 @@ interface Props {
 
 export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: Props) {
   const state = useEditorState(store)
-  const file = currentFile(state)
+  const canvas = currentCanvas(state)
   const measure = useNodeMeasure()
-  const boxes = useMemo(() => computeLayout(file, measure), [file, measure])
+  const boxes = useMemo(() => computeLayout(canvas, measure), [canvas, measure])
   const containerRef = useRef<HTMLDivElement>(null)
   const pointersRef = useRef(new Map<number, Point>())
   const gestureRef = useRef<Gesture | null>(null)
@@ -249,7 +249,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
         x: (point.x - viewport.x) / viewport.scale,
         y: (point.y - viewport.y) / viewport.scale,
       }
-      setDrop({ nodeId: gesture.nodeId, target: findDropTarget(file, boxes, gesture.nodeId, world) })
+      setDrop({ nodeId: gesture.nodeId, target: findDropTarget(canvas, boxes, gesture.nodeId, world) })
     }
   }
 
@@ -340,12 +340,12 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
       >
         <svg className="mind-edges">
           {Object.entries(boxes).map(([id, box]) => {
-            const parentId = file.nodes[id].parentId
+            const parentId = canvas.nodes[id].parentId
             return parentId ? <path key={id} d={edgePath(boxes[parentId], box)} /> : null
           })}
         </svg>
         {Object.entries(boxes).map(([id, box]) => {
-          const node = file.nodes[id]
+          const node = canvas.nodes[id]
           const fontSize = fontSizeOf(node)
           const padding = paddingOf(node)
           const collapsible = box.side !== 'root' && node.children.length > 0
@@ -415,7 +415,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
         {editingId && boxes[editingId] && (
           <NodeEditor
             key={editingId}
-            node={file.nodes[editingId]}
+            node={canvas.nodes[editingId]}
             box={boxes[editingId]}
             store={store}
             loadImage={loadImage}

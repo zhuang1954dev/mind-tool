@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ImageSegment, MindNode } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { useEditorState } from '../store/useEditor'
 import { imageFromClipboard, storeImage } from './imageFile'
@@ -22,7 +22,7 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const state = useEditorState(store)
-  const node = state.selectedId ? currentFile(state).nodes[state.selectedId] : undefined
+  const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const nodeId = state.editingId === null ? node?.id : undefined
   const [status, setStatus] = useState<string | null>(null)
   useCoverHeight(ref, onCoverChange)
@@ -41,7 +41,7 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
       setStatus('處理中…')
       try {
         const image = await storeImage(session.saveImage, blob)
-        const target = currentFile(store.getState()).nodes[nodeId]
+        const target = currentCanvas(store.getState()).nodes[nodeId]
         if (target) store.updateContent(nodeId, [...target.content, image])
         setStatus(null)
       } catch {
