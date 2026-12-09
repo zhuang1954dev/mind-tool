@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { ClipNode } from '../core/clipboardTree'
 import { extractTree, outlineText, outlineTrees } from '../core/clipboardTree'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ClipData, ImageIo } from './clipboardContent'
 import { localizeTrees, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { imageFromClipboard, storeImage } from './imageFile'
@@ -12,7 +12,7 @@ import { isTextInput } from './useShortcuts'
 export function selectedClipData(store: EditorStore): ClipData | null {
   const state = store.getState()
   const file = currentFile(state)
-  const tree = state.selectedId ? extractTree(file, state.selectedId) : null
+  const tree = state.selectedId ? extractTree(currentCanvas(state), state.selectedId) : null
   if (!tree) return null
   const text = outlineText([tree])
   return { text, html: payloadHtml({ kind: 'nodes', fileId: file.id, trees: [tree] }, text) }

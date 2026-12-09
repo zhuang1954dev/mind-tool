@@ -172,7 +172,9 @@ export function createSyncEngine(
         synced = (await local.listSyncRecords()).filter((r) => r.base && !r.deleted).map((r) => r.fileId)
       })
       let first = true
-      const stop = remote.watchFiles((changes) => {
+      const stop = remote.watchFiles((received) => {
+        // 舊版格式（沒有畫布）的雲端檔案不讀取
+        const changes = received.filter((change) => change.type === 'deleted' || Array.isArray(change.file.canvases))
         const initial = first
         first = false
         run(async () => {

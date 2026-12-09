@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ClipNode, ClipPayload } from './clipboardTree'
 import { decodePayload, encodePayload, extractTree, insertTrees, outlineText, outlineTrees } from './clipboardTree'
 import type { Segment } from './model'
-import { addChild, createFile, setStyle, updateContent } from './operations'
+import { addChild, createCanvas, setStyle, updateContent } from './operations'
 
 const T0 = 1000
 const T1 = 2000
@@ -17,9 +17,9 @@ const leaf = (content: Segment[], children: ClipNode[] = []): ClipNode => ({
 })
 
 function sample() {
-  const file = createFile('根', T0)
-  const { file: f1, nodeId: a } = addChild(file, file.rootId, T0)
-  const { file: f2, nodeId: b } = addChild(f1, a!, T0)
+  const file = createCanvas('畫布 1', '根', T0)
+  const { canvas: f1, nodeId: a } = addChild(file, file.rootId, T0)
+  const { canvas: f2, nodeId: b } = addChild(f1, a!, T0)
   const f3 = updateContent(updateContent(f2, a!, [text('A '), formula], T0), b!, [image], T0)
   return { file: setStyle(f3, a!, { color: '#e53e3e' }, T0), a: a!, b: b! }
 }
@@ -39,7 +39,7 @@ describe('clipboardTree', () => {
   it('insertTrees 以新 ID 加到最後並展開父節點', () => {
     const { file, a } = sample()
     const tree = extractTree(file, a)!
-    const { file: next, ids } = insertTrees(file, file.rootId, [tree, leaf([text('C')])], T1)
+    const { canvas: next, ids } = insertTrees(file, file.rootId, [tree, leaf([text('C')])], T1)
     const root = next.nodes[next.rootId]
     expect(root.children).toEqual([a, ...ids])
     expect(ids).toHaveLength(2)
@@ -53,8 +53,8 @@ describe('clipboardTree', () => {
 
   it('insertTrees 沒有分支或父節點不存在時回傳原檔案', () => {
     const { file } = sample()
-    expect(insertTrees(file, file.rootId, [], T1).file).toBe(file)
-    expect(insertTrees(file, 'missing', [leaf([text('x')])], T1).file).toBe(file)
+    expect(insertTrees(file, file.rootId, [], T1).canvas).toBe(file)
+    expect(insertTrees(file, 'missing', [leaf([text('x')])], T1).canvas).toBe(file)
   })
 
   it('outlineText 以 tab 縮排，公式寫成 $...$', () => {

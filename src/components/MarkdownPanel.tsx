@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas, currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { downloadBlob } from '../export/download'
 import { exportFileName } from '../export/fileName'
@@ -33,12 +33,13 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
   useEffect(() => {
     let active = true
     const file = currentFile(store.getState())
+    const canvas = currentCanvas(store.getState())
     void Promise.all(
       imageAssetIds(file).map(async (id) => [id, (await session.loadImage(id))?.type ?? ''] as const),
     ).then((types) => {
       if (!active) return
       const typeOf = new Map(types)
-      const doc = toMarkdownDoc(file, (id) => EXTENSIONS[typeOf.get(id) ?? ''] ?? 'png')
+      const doc = toMarkdownDoc(canvas, (id) => EXTENSIONS[typeOf.get(id) ?? ''] ?? 'png')
       setText(doc.text)
       setImages(doc.images)
     })

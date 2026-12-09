@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode } from './clipboardTree'
 import { extractTree } from './clipboardTree'
-import { addChild, createFile, setCollapsed, setStyle, updateContent } from './operations'
+import { addChild, createCanvas, setCollapsed, setStyle, updateContent } from './operations'
 import { replaceTree } from './replaceTree'
 
 const node = (label: string, children: ClipNode[] = []): ClipNode => ({
@@ -13,13 +13,13 @@ const node = (label: string, children: ClipNode[] = []): ClipNode => ({
 
 /** 根(甲(甲一), 乙)，甲為紅色且收合 */
 function sample() {
-  let file = createFile('根', 100)
+  let file = createCanvas('畫布 1', '根', 100)
   const a = addChild(file, file.rootId, 100)
-  file = updateContent(a.file, a.nodeId!, [{ type: 'text', text: '甲' }], 100)
+  file = updateContent(a.canvas, a.nodeId!, [{ type: 'text', text: '甲' }], 100)
   const a1 = addChild(file, a.nodeId!, 100)
-  file = updateContent(a1.file, a1.nodeId!, [{ type: 'text', text: '甲一' }], 100)
+  file = updateContent(a1.canvas, a1.nodeId!, [{ type: 'text', text: '甲一' }], 100)
   const b = addChild(file, file.rootId, 100)
-  file = updateContent(b.file, b.nodeId!, [{ type: 'text', text: '乙' }], 100)
+  file = updateContent(b.canvas, b.nodeId!, [{ type: 'text', text: '乙' }], 100)
   file = setStyle(file, a.nodeId!, { background: '#f00' }, 100)
   file = setCollapsed(file, a.nodeId!, true, 100)
   return { file, a: a.nodeId!, a1: a1.nodeId!, b: b.nodeId! }

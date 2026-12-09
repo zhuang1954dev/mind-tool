@@ -1,9 +1,9 @@
 import { contentEquals, normalizeContent, textContent } from './content'
 import { createId } from './id'
-import type { Layout, MindFile, MindNode, NodeStyle, Segment } from './model'
+import type { Canvas, Layout, MindFile, MindNode, NodeStyle, Segment } from './model'
 
 export interface AddResult {
-  file: MindFile
+  canvas: Canvas
   nodeId: string | null
 }
 
@@ -20,151 +20,200 @@ function newNode(parentId: string | null, content: Segment[], now: number): Mind
 }
 
 function withNodes(
-  file: MindFile,
+  canvas: Canvas,
   nodes: Record<string, MindNode>,
   now: number,
-): MindFile {
-  return { ...file, nodes, updatedAt: now }
+): Canvas {
+  return { ...canvas, nodes, updatedAt: now }
 }
 
-function isDescendantOrSelf(file: MindFile, nodeId: string, ancestorId: string): boolean {
+function isDescendantOrSelf(canvas: Canvas, nodeId: string, ancestorId: string): boolean {
   let current: string | null = nodeId
   while (current !== null) {
     if (current === ancestorId) return true
-    current = file.nodes[current]?.parentId ?? null
+    current = canvas.nodes[current]?.parentId ?? null
   }
   return false
 }
 
 function insertChild(
-  file: MindFile,
+  canvas: Canvas,
   parentId: string,
   index: number,
   now: number,
 ): AddResult {
-  const parent = file.nodes[parentId]
+  const parent = canvas.nodes[parentId]
   const child = newNode(parentId, [], now)
   const children = [...parent.children]
   children.splice(index, 0, child.id)
   const nodes = {
-    ...file.nodes,
+    ...canvas.nodes,
     [parentId]: { ...parent, children, updatedAt: now },
     [child.id]: child,
   }
-  return { file: withNodes(file, nodes, now), nodeId: child.id }
+  return { canvas: withNodes(canvas, nodes, now), nodeId: child.id }
 }
 
+export const DEFAULT_CANVAS_TITLE = '畫布'
+
+/** 新畫布：只有根節點，根節點文字為 rootText */
+export function createCanvas(title: string, rootText: string, now: number = Date.now()): Canvas {
+  const root = newNode(null, textContent(rootText), now)
+  return { id: createId(), title, rootId: root.id, nodes: { [root.id]: root }, layout: 'mindmap', updatedAt: now }
+}
+
+/** 新檔案：一個畫布，檔名與根節點文字為 title */
 export function createFile(title: string, now: number = Date.now()): MindFile {
-  const root = newNode(null, textContent(title), now)
   return {
     id: createId(),
     title,
-    rootId: root.id,
-    nodes: { [root.id]: root },
-    layout: 'mindmap',
+    canvases: [createCanvas(`${DEFAULT_CANVAS_TITLE} 1`, title, now)],
     createdAt: now,
     updatedAt: now,
   }
 }
 
-export function addChild(
+export function findCanvas(file: MindFile, canvasId: string): Canvas | undefined {
+  return file.canvases.find((canvas) => canvas.id === canvasId)
+}
+
+/** 以修改後的畫布取代同 ID 的畫布；畫布沒變時回傳原檔案 */
+export function replaceCanvas(file: MindFile, canvas: Canvas): MindFile {
+  const index = file.canvases.findIndex((c) => c.id === canvas.id)
+  if (index === -1 || file.canvases[index] === canvas) return file
+  const canvases = [...file.canvases]
+  canvases[index] = canvas
+  return { ...file, canvases, updatedAt: Math.max(file.updatedAt, canvas.updatedAt) }
+}
+
+/** 下一個預設畫布名稱：「畫布 N」，N 為未使用的最小正整數 */
+function nextCanvasTitle(file: MindFile): string {
+  const used = new Set(file.canvases.map((canvas) => canvas.title))
+  let n = 1
+  while (used.has(`${DEFAULT_CANVAS_TITLE} ${n}`)) n++
+  return `${DEFAULT_CANVAS_TITLE} ${n}`
+}
+
+/** 在最後新增畫布 */
+export function addCanvas(
   file: MindFile,
+  rootText: string,
+  now: number = Date.now(),
+): { file: MindFile; canvasId: string } {
+  const canvas = createCanvas(nextCanvasTitle(file), rootText, now)
+  return { file: { ...file, canvases: [...file.canvases, canvas], updatedAt: now }, canvasId: canvas.id }
+}
+
+export function renameCanvas(file: MindFile, canvasId: string, title: string, now: number = Date.now()): MindFile {
+  const canvas = findCanvas(file, canvasId)
+  if (!canvas || canvas.title === title) return file
+  return replaceCanvas(file, { ...canvas, title, updatedAt: now })
+}
+
+/** 刪除畫布；最後一個畫布不能刪除 */
+export function deleteCanvas(file: MindFile, canvasId: string, now: number = Date.now()): MindFile {
+  if (file.canvases.length <= 1 || !findCanvas(file, canvasId)) return file
+  return { ...file, canvases: file.canvases.filter((canvas) => canvas.id !== canvasId), updatedAt: now }
+}
+
+export function addChild(
+  canvas: Canvas,
   parentId: string,
   now: number = Date.now(),
 ): AddResult {
-  const parent = file.nodes[parentId]
-  if (!parent) return { file, nodeId: null }
-  return insertChild(file, parentId, parent.children.length, now)
+  const parent = canvas.nodes[parentId]
+  if (!parent) return { canvas, nodeId: null }
+  return insertChild(canvas, parentId, parent.children.length, now)
 }
 
 export function addSibling(
-  file: MindFile,
+  canvas: Canvas,
   nodeId: string,
   now: number = Date.now(),
 ): AddResult {
-  const node = file.nodes[nodeId]
-  if (!node || node.parentId === null) return { file, nodeId: null }
-  const index = file.nodes[node.parentId].children.indexOf(nodeId) + 1
-  return insertChild(file, node.parentId, index, now)
+  const node = canvas.nodes[nodeId]
+  if (!node || node.parentId === null) return { canvas, nodeId: null }
+  const index = canvas.nodes[node.parentId].children.indexOf(nodeId) + 1
+  return insertChild(canvas, node.parentId, index, now)
 }
 
 export function deleteNode(
-  file: MindFile,
+  canvas: Canvas,
   nodeId: string,
   now: number = Date.now(),
-): MindFile {
-  const node = file.nodes[nodeId]
-  if (!node || node.parentId === null) return file
-  const nodes = { ...file.nodes }
+): Canvas {
+  const node = canvas.nodes[nodeId]
+  if (!node || node.parentId === null) return canvas
+  const nodes = { ...canvas.nodes }
   const stack = [nodeId]
   while (stack.length > 0) {
     const id = stack.pop()!
     stack.push(...nodes[id].children)
     delete nodes[id]
   }
-  const parent = file.nodes[node.parentId]
+  const parent = canvas.nodes[node.parentId]
   nodes[parent.id] = {
     ...parent,
     children: parent.children.filter((id) => id !== nodeId),
     updatedAt: now,
   }
-  return withNodes(file, nodes, now)
+  return withNodes(canvas, nodes, now)
 }
 
 export function updateContent(
-  file: MindFile,
+  canvas: Canvas,
   nodeId: string,
   content: Segment[],
   now: number = Date.now(),
-): MindFile {
-  const node = file.nodes[nodeId]
+): Canvas {
+  const node = canvas.nodes[nodeId]
   const next = normalizeContent(content)
-  if (!node || contentEquals(node.content, next)) return file
-  return withNodes(file, { ...file.nodes, [nodeId]: { ...node, content: next, updatedAt: now } }, now)
+  if (!node || contentEquals(node.content, next)) return canvas
+  return withNodes(canvas, { ...canvas.nodes, [nodeId]: { ...node, content: next, updatedAt: now } }, now)
 }
 
 export function moveNode(
-  file: MindFile,
+  canvas: Canvas,
   nodeId: string,
   newParentId: string,
   index: number,
   now: number = Date.now(),
-): MindFile {
-  const node = file.nodes[nodeId]
-  const newParent = file.nodes[newParentId]
-  if (!node || !newParent || node.parentId === null) return file
-  if (isDescendantOrSelf(file, newParentId, nodeId)) return file
+): Canvas {
+  const node = canvas.nodes[nodeId]
+  const newParent = canvas.nodes[newParentId]
+  if (!node || !newParent || node.parentId === null) return canvas
+  if (isDescendantOrSelf(canvas, newParentId, nodeId)) return canvas
 
-  const oldParent = file.nodes[node.parentId]
+  const oldParent = canvas.nodes[node.parentId]
   const remaining = oldParent.children.filter((id) => id !== nodeId)
   const target = node.parentId === newParentId ? remaining : [...newParent.children]
   const clamped = Math.max(0, Math.min(index, target.length))
   if (node.parentId === newParentId && oldParent.children.indexOf(nodeId) === clamped) {
-    return file
+    return canvas
   }
   const children = [...target]
   children.splice(clamped, 0, nodeId)
 
-  const nodes = { ...file.nodes }
+  const nodes = { ...canvas.nodes }
   if (node.parentId !== newParentId) {
     nodes[oldParent.id] = { ...oldParent, children: remaining, updatedAt: now }
   }
   nodes[newParentId] = { ...newParent, children, updatedAt: now }
   nodes[nodeId] = { ...node, parentId: newParentId, updatedAt: now }
-  return withNodes(file, nodes, now)
+  return withNodes(canvas, nodes, now)
 }
 
 export function setCollapsed(
-  file: MindFile,
+  canvas: Canvas,
   nodeId: string,
   collapsed: boolean,
   now: number = Date.now(),
-): MindFile {
-  const node = file.nodes[nodeId]
-  if (!node || node.collapsed === collapsed) return file
+): Canvas {
+  const node = canvas.nodes[nodeId]
+  if (!node || node.collapsed === collapsed) return canvas
   return withNodes(
-    file,
-    { ...file.nodes, [nodeId]: { ...node, collapsed, updatedAt: now } },
+    canvas,
+    { ...canvas.nodes, [nodeId]: { ...node, collapsed, updatedAt: now } },
     now,
   )
 }
@@ -174,19 +223,19 @@ function collapseTarget(node: MindNode, collapsed: boolean): boolean {
   return collapsed ? node.parentId !== null && node.children.length > 0 : false
 }
 
-export function canSetAllCollapsed(file: MindFile, collapsed: boolean): boolean {
-  return Object.values(file.nodes).some((node) => node.collapsed !== collapseTarget(node, collapsed))
+export function canSetAllCollapsed(canvas: Canvas, collapsed: boolean): boolean {
+  return Object.values(canvas.nodes).some((node) => node.collapsed !== collapseTarget(node, collapsed))
 }
 
 /** 全部收合（保留根節點與第一層）或全部展開 */
-export function setAllCollapsed(file: MindFile, collapsed: boolean, now: number = Date.now()): MindFile {
-  if (!canSetAllCollapsed(file, collapsed)) return file
+export function setAllCollapsed(canvas: Canvas, collapsed: boolean, now: number = Date.now()): Canvas {
+  if (!canSetAllCollapsed(canvas, collapsed)) return canvas
   const nodes: Record<string, MindNode> = {}
-  for (const node of Object.values(file.nodes)) {
+  for (const node of Object.values(canvas.nodes)) {
     const target = collapseTarget(node, collapsed)
     nodes[node.id] = node.collapsed === target ? node : { ...node, collapsed: target, updatedAt: now }
   }
-  return withNodes(file, nodes, now)
+  return withNodes(canvas, nodes, now)
 }
 
 export function renameFile(file: MindFile, title: string, now: number = Date.now()): MindFile {
@@ -194,20 +243,20 @@ export function renameFile(file: MindFile, title: string, now: number = Date.now
   return { ...file, title, updatedAt: now }
 }
 
-export function setLayout(file: MindFile, layout: Layout, now: number = Date.now()): MindFile {
-  if (file.layout === layout) return file
-  return { ...file, layout, updatedAt: now }
+export function setLayout(canvas: Canvas, layout: Layout, now: number = Date.now()): Canvas {
+  if (canvas.layout === layout) return canvas
+  return { ...canvas, layout, updatedAt: now }
 }
 
 /** 套用樣式；值為 undefined 的欄位還原為預設 */
 export function setStyle(
-  file: MindFile,
+  canvas: Canvas,
   nodeId: string,
   patch: Partial<NodeStyle>,
   now: number = Date.now(),
-): MindFile {
-  const node = file.nodes[nodeId]
-  if (!node) return file
+): Canvas {
+  const node = canvas.nodes[nodeId]
+  if (!node) return canvas
   const style: Record<string, unknown> = { ...node.style }
   let changed = false
   for (const [key, value] of Object.entries(patch)) {
@@ -216,10 +265,10 @@ export function setStyle(
     if (value === undefined) delete style[key]
     else style[key] = value
   }
-  if (!changed) return file
+  if (!changed) return canvas
   return withNodes(
-    file,
-    { ...file.nodes, [nodeId]: { ...node, style: style as NodeStyle, updatedAt: now } },
+    canvas,
+    { ...canvas.nodes, [nodeId]: { ...node, style: style as NodeStyle, updatedAt: now } },
     now,
   )
 }

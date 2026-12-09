@@ -1,5 +1,5 @@
 import type { NodeBox } from './layout'
-import type { MindFile } from './model'
+import type { Canvas } from './model'
 import type { Point } from './viewport'
 
 export type DropPosition = 'before' | 'after' | 'child'
@@ -13,11 +13,11 @@ export interface DropTarget {
 
 const EDGE_RATIO = 0.25
 
-function isInSubtree(file: MindFile, id: string, rootId: string): boolean {
+function isInSubtree(canvas: Canvas, id: string, rootId: string): boolean {
   let current: string | null = id
   while (current !== null) {
     if (current === rootId) return true
-    current = file.nodes[current]?.parentId ?? null
+    current = canvas.nodes[current]?.parentId ?? null
   }
   return false
 }
@@ -32,7 +32,7 @@ function contains(box: NodeBox, point: Point): boolean {
 }
 
 export function findDropTarget(
-  file: MindFile,
+  canvas: Canvas,
   boxes: Record<string, NodeBox>,
   draggedId: string,
   point: Point,
@@ -40,9 +40,9 @@ export function findDropTarget(
   const hit = Object.entries(boxes).find(([, box]) => contains(box, point))
   if (!hit) return null
   const [targetId, box] = hit
-  if (isInSubtree(file, targetId, draggedId)) return null
+  if (isInSubtree(canvas, targetId, draggedId)) return null
 
-  const target = file.nodes[targetId]
+  const target = canvas.nodes[targetId]
   const ratio = (point.y - box.y) / box.height
   const position: DropPosition =
     target.parentId === null || (ratio >= EDGE_RATIO && ratio <= 1 - EDGE_RATIO)
@@ -56,7 +56,7 @@ export function findDropTarget(
     return { targetId, position, parentId: targetId, index }
   }
   const parentId = target.parentId!
-  const siblings = file.nodes[parentId].children.filter((id) => id !== draggedId)
+  const siblings = canvas.nodes[parentId].children.filter((id) => id !== draggedId)
   const index = siblings.indexOf(targetId) + (position === 'after' ? 1 : 0)
   return { targetId, position, parentId, index }
 }

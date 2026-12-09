@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { renderFormula } from './formula'
 import { useCoverHeight } from './useCoverHeight'
@@ -15,7 +15,7 @@ interface Props {
 export function FormulaPanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const state = useEditorState(store)
-  const node = state.selectedId ? currentFile(state).nodes[state.selectedId] : undefined
+  const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const [draft, setDraft] = useState('')
   useCoverHeight(ref, onCoverChange)
 

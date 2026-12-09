@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { addChild, createFile, updateContent } from '../core/operations'
+import { addCanvas, addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
 import { exportFileName } from './fileName'
 import { blobToDataUrl, buildExport, dataUrlToBlob, imageAssetIds, parseExport, prepareImport } from './jsonFile'
 
 function sampleFile() {
-  const file = createFile('主題', 100)
-  const { file: withChild, nodeId } = addChild(file, file.rootId, 100)
+  const file = addCanvas(createFile('主題', 100), '第二張', 100).file
+  const canvas = file.canvases[0]
+  const { canvas: withChild, nodeId } = addChild(canvas, canvas.rootId, 100)
   const withImages = updateContent(
     withChild,
     nodeId!,
@@ -17,7 +18,7 @@ function sampleFile() {
     ],
     100,
   )
-  return updateContent(withImages, file.rootId, [{ type: 'image', assetId: 'a', width: 40, height: 20 }], 100)
+  return replaceCanvas(file, updateContent(withImages, canvas.rootId, [{ type: 'image', assetId: 'a', width: 40, height: 20 }], 100))
 }
 
 describe('JSON 匯出', () => {
@@ -36,7 +37,7 @@ describe('JSON 匯出', () => {
     const result = await buildExport(file, async (id) => blobs[id], 500)
     expect(result).toEqual({
       format: 'mind-tool',
-      version: 1,
+      version: 2,
       exportedAt: 500,
       file,
       assets: { a: 'data:image/png;base64,QQ==' },
@@ -66,6 +67,7 @@ describe('JSON 匯入', () => {
 
   it('格式不符時回傳 null', async () => {
     const data = await exported()
+    const first = (copy: typeof data) => copy.file.canvases[0]
     const broken = (change: (copy: ReturnType<typeof structuredClone<typeof data>>) => void) => {
       const copy = structuredClone(data)
       change(copy)
@@ -73,43 +75,56 @@ describe('JSON 匯入', () => {
     }
     expect(parseExport('不是 JSON')).toBeNull()
     expect(parseExport('{}')).toBeNull()
-    expect(parseExport(broken((c) => Object.assign(c, { version: 2 })))).toBeNull()
+    expect(parseExport(broken((c) => Object.assign(c, { version: 1 })))).toBeNull()
     expect(parseExport(broken((c) => Object.assign(c, { format: 'other' })))).toBeNull()
-    expect(parseExport(broken((c) => (c.file.rootId = 'missing')))).toBeNull()
-    expect(parseExport(broken((c) => c.file.nodes[c.file.rootId].children.push('missing')))).toBeNull()
-    expect(parseExport(broken((c) => Object.assign(c.file.nodes[c.file.rootId], { content: [{ type: 'x' }] })))).toBeNull()
+    expect(parseExport(broken((c) => (c.file.canvases = [])))).toBeNull()
+    expect(parseExport(broken((c) => (c.file.canvases[1].id = c.file.canvases[0].id)))).toBeNull()
+    expect(parseExport(broken((c) => (c.file.canvases[0].rootId = 'missing')))).toBeNull()
+    expect(parseExport(broken((c) => first(c).nodes[first(c).rootId].children.push('missing')))).toBeNull()
+    expect(parseExport(broken((c) => Object.assign(first(c).nodes[first(c).rootId], { content: [{ type: 'x' }] })))).toBeNull()
     expect(parseExport(broken((c) => Object.assign(c.assets, { a: 'http://example.com/a.png' })))).toBeNull()
     // 沒有連到根節點的節點
     expect(
       parseExport(
         broken((c) => {
-          const root = c.file.nodes[c.file.rootId]
-          c.file.nodes.orphan = { ...root, id: 'orphan', parentId: root.id, children: [] }
+          const root = first(c).nodes[first(c).rootId]
+          first(c).nodes.orphan = { ...root, id: 'orphan', parentId: root.id, children: [] }
         }),
       ),
     ).toBeNull()
   })
 
-  it('匯入為新檔案：檔案與圖片換新 ID，節點內容不變', async () => {
+  it('匯入為新檔案：檔案、畫布、節點與圖片換新 ID，內容與結構不變', async () => {
     const data = await exported()
     let n = 0
     const result = prepareImport(data, () => `new${++n}`, 900)
-    const ids = Object.fromEntries(result.assets.map((asset, i) => [Object.keys(data.assets)[i], asset.id]))
+    const assetIds = Object.fromEntries(result.assets.map((asset, i) => [Object.keys(data.assets)[i], asset.id]))
     expect(result.assets.map((asset) => asset.dataUrl)).toEqual(Object.values(data.assets))
     expect(result.file.id).not.toBe(data.file.id)
     expect(result.file.updatedAt).toBe(900)
-    const remap = (assetId: string) => ids[assetId]
-    for (const [id, node] of Object.entries(data.file.nodes)) {
-      expect(result.file.nodes[id]).toEqual({
-        ...node,
-        content: node.content.map((segment) =>
-          segment.type === 'image' ? { ...segment, assetId: remap(segment.assetId) } : segment,
-        ),
-      })
-    }
-    const { id: _id, updatedAt: _u, nodes: _n, ...rest } = result.file
-    const { id: _id2, updatedAt: _u2, nodes: _n2, ...original } = data.file
-    expect(rest).toEqual(original)
+    expect(result.file.title).toBe(data.file.title)
+    expect(result.file.canvases).toHaveLength(data.file.canvases.length)
+    result.file.canvases.forEach((canvas, i) => {
+      const original = data.file.canvases[i]
+      expect(canvas.id).not.toBe(original.id)
+      expect(canvas.title).toBe(original.title)
+      expect(canvas.nodes[original.rootId]).toBeUndefined()
+      // 依樹狀結構逐一比對：ID 換新，內容中的圖片 ID 換成新的
+      const compare = (newId: string, oldId: string) => {
+        const node = canvas.nodes[newId]
+        const old = original.nodes[oldId]
+        expect(node.id).toBe(newId)
+        expect(node.content).toEqual(
+          old.content.map((segment) => (segment.type === 'image' ? { ...segment, assetId: assetIds[segment.assetId] } : segment)),
+        )
+        expect(node.children).toHaveLength(old.children.length)
+        node.children.forEach((child, j) => {
+          expect(canvas.nodes[child].parentId).toBe(newId)
+          compare(child, old.children[j])
+        })
+      }
+      compare(canvas.rootId, original.rootId)
+    })
   })
 
   it('data URL 還原為 Blob', async () => {

@@ -1,6 +1,6 @@
 import type { EditorState } from './editorStore'
 import { canSetAllCollapsed } from '../core/operations'
-import { currentFile } from './editorStore'
+import { currentCanvas } from './editorStore'
 import { canRedo, canUndo } from './history'
 
 export interface AvailableActions {
@@ -16,7 +16,7 @@ export interface AvailableActions {
 }
 
 export function getAvailableActions(state: EditorState): AvailableActions {
-  const file = currentFile(state)
+  const file = currentCanvas(state)
   const node = state.selectedId ? file.nodes[state.selectedId] : undefined
   const nonRoot = node !== undefined && node.parentId !== null
   return {

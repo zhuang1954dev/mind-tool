@@ -1,25 +1,26 @@
 import { describe, expect, it, vi } from 'vitest'
-import { addChild, createFile } from '../core/operations'
+import { addChild, createFile, replaceCanvas } from '../core/operations'
 import type { ClipNode } from '../core/clipboardTree'
-import { createEditorStore, currentFile } from './editorStore'
+import { createEditorStore, currentCanvas, currentFile } from './editorStore'
 
 function setup() {
-  let file = createFile('主題')
+  const base = createFile('主題')
+  let file = base.canvases[0]
   const root = file.rootId
   let r = addChild(file, root)
-  file = r.file
+  file = r.canvas
   const a = r.nodeId!
   r = addChild(file, root)
-  file = r.file
+  file = r.canvas
   const b = r.nodeId!
   r = addChild(file, a)
-  file = r.file
+  file = r.canvas
   const a1 = r.nodeId!
-  const store = createEditorStore(file)
+  const store = createEditorStore(replaceCanvas(base, file))
   return { store, root, a, b, a1 }
 }
 
-const file = (store: ReturnType<typeof setup>['store']) => currentFile(store.getState())
+const file = (store: ReturnType<typeof setup>['store']) => currentCanvas(store.getState())
 
 describe('editorStore', () => {
   it('初始選取根節點', () => {
@@ -178,11 +179,12 @@ describe('editorStore', () => {
     store.addChild()
     const other = createFile('另一個')
     store.loadFile(other)
-    expect(file(store)).toBe(other)
-    expect(store.getState().selectedId).toBe(other.rootId)
+    expect(currentFile(store.getState())).toBe(other)
+    expect(store.getState().canvasId).toBe(other.canvases[0].id)
+    expect(store.getState().selectedId).toBe(other.canvases[0].rootId)
     expect(store.getState().editingId).toBeNull()
     store.undo()
-    expect(file(store)).toBe(other)
+    expect(currentFile(store.getState())).toBe(other)
   })
 
   it('setTitle 修改標題但不新增復原紀錄，復原後標題保持', () => {
@@ -190,9 +192,9 @@ describe('editorStore', () => {
     store.select(a)
     store.addChild()
     store.setTitle('新標題')
-    expect(file(store).title).toBe('新標題')
+    expect(currentFile(store.getState()).title).toBe('新標題')
     store.undo()
-    expect(file(store).title).toBe('新標題')
+    expect(currentFile(store.getState()).title).toBe('新標題')
     expect(store.getState().history.past).toHaveLength(0)
   })
 
@@ -285,4 +287,95 @@ describe('editorStore', () => {
     store.setAllCollapsed(true)
     expect(store.getState().selectedId).toBe(b)
   })
+
+  describe('畫布', () => {
+    const state = (store: ReturnType<typeof setup>['store']) => store.getState()
+    const canvases = (store: ReturnType<typeof setup>['store']) => currentFile(state(store)).canvases
+
+    it('addCanvas 新增並切換到新畫布，選取其根節點；可以復原', () => {
+      const { store } = setup()
+      const first = state(store).canvasId
+      store.addCanvas()
+      expect(canvases(store)).toHaveLength(2)
+      expect(state(store).canvasId).toBe(canvases(store)[1].id)
+      expect(state(store).selectedId).toBe(canvases(store)[1].rootId)
+      store.undo()
+      expect(canvases(store)).toHaveLength(1)
+      expect(state(store).canvasId).toBe(first)
+    })
+
+    it('switchCanvas 切換畫布不產生復原紀錄；不存在的畫布不動作', () => {
+      const { store } = setup()
+      const first = state(store).canvasId
+      store.addCanvas()
+      const past = state(store).history.past.length
+      store.switchCanvas(first)
+      expect(state(store).canvasId).toBe(first)
+      expect(state(store).selectedId).toBe(file(store).rootId)
+      expect(state(store).history.past).toHaveLength(past)
+      store.switchCanvas('missing')
+      expect(state(store).canvasId).toBe(first)
+    })
+
+    it('各畫布的節點操作互不影響', () => {
+      const { store } = setup()
+      const firstNodes = file(store).nodes
+      store.addCanvas()
+      store.addChild()
+      expect(Object.keys(file(store).nodes)).toHaveLength(2)
+      expect(canvases(store)[0].nodes).toBe(firstNodes)
+    })
+
+    it('renameCanvas 改名可以復原', () => {
+      const { store } = setup()
+      const id = state(store).canvasId
+      store.renameCanvas(id, '架構')
+      expect(canvases(store)[0].title).toBe('架構')
+      store.undo()
+      expect(canvases(store)[0].title).toBe('畫布 1')
+    })
+
+    it('deleteCanvas 刪除目前畫布時切換到相鄰畫布；最後一個不能刪；復原可救回', () => {
+      const { store } = setup()
+      const first = state(store).canvasId
+      store.addCanvas()
+      const second = state(store).canvasId
+      store.deleteCanvas(second)
+      expect(canvases(store).map((c) => c.id)).toEqual([first])
+      expect(state(store).canvasId).toBe(first)
+      store.deleteCanvas(first)
+      expect(canvases(store)).toHaveLength(1)
+      store.undo()
+      expect(canvases(store).map((c) => c.id)).toEqual([first, second])
+      expect(state(store).canvasId).toBe(second)
+    })
+
+    it('復原其他畫布的修改時自動切換到該畫布', () => {
+      const { store, a } = setup()
+      const first = state(store).canvasId
+      store.select(a)
+      store.addChild()
+      store.addCanvas()
+      const second = state(store).canvasId
+      store.undo()
+      expect(state(store).canvasId).toBe(first)
+      store.redo()
+      expect(state(store).canvasId).toBe(second)
+      store.switchCanvas(first)
+      store.undo()
+      expect(state(store).canvasId).toBe(first)
+      expect(canvases(store)).toHaveLength(1)
+    })
+
+    it('applyRemote 保留仍存在的畫布，不存在時顯示第一個', () => {
+      const { store } = setup()
+      store.addCanvas()
+      const remote = currentFile(state(store))
+      store.applyRemote(remote)
+      expect(state(store).canvasId).toBe(remote.canvases[1].id)
+      store.applyRemote({ ...remote, canvases: [remote.canvases[0]] })
+      expect(state(store).canvasId).toBe(remote.canvases[0].id)
+    })
+  })
 })
+

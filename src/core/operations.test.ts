@@ -1,24 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addCanvas,
   addChild,
   addSibling,
   canSetAllCollapsed,
+  createCanvas,
   createFile,
+  deleteCanvas,
   deleteNode,
+  findCanvas,
   moveNode,
+  renameCanvas,
   renameFile,
+  replaceCanvas,
   setLayout,
   setStyle,
   setAllCollapsed,
   setCollapsed,
   updateContent,
 } from './operations'
-import type { MindFile } from './model'
+import type { Canvas } from './model'
 
 const T0 = 1000
 const T1 = 2000
 
-function childrenOf(file: MindFile, id: string): string[] {
+function childrenOf(file: Canvas, id: string): string[] {
   return file.nodes[id].children
 }
 
@@ -27,27 +33,26 @@ function childrenOf(file: MindFile, id: string): string[] {
 // │  └─ a1
 // └─ b
 function sample() {
-  let file = createFile('主題', T0)
+  let file = createCanvas('畫布 1', '主題', T0)
   const root = file.rootId
   let r = addChild(file, root, T0)
-  file = r.file
+  file = r.canvas
   const a = r.nodeId!
   r = addChild(file, root, T0)
-  file = r.file
+  file = r.canvas
   const b = r.nodeId!
   r = addChild(file, a, T0)
-  file = r.file
+  file = r.canvas
   const a1 = r.nodeId!
   return { file, root, a, b, a1 }
 }
 
-describe('createFile', () => {
-  it('建立含根節點的檔案', () => {
-    const file = createFile('主題', T0)
+describe('createCanvas', () => {
+  it('建立只有根節點的畫布', () => {
+    const file = createCanvas('畫布 1', '主題', T0)
     const root = file.nodes[file.rootId]
-    expect(file.title).toBe('主題')
+    expect(file.title).toBe('畫布 1')
     expect(file.layout).toBe('mindmap')
-    expect(file.createdAt).toBe(T0)
     expect(file.updatedAt).toBe(T0)
     expect(root.content).toEqual([{ type: 'text', text: '主題' }])
     expect(root.parentId).toBeNull()
@@ -57,9 +62,9 @@ describe('createFile', () => {
     expect(Object.keys(file.nodes)).toHaveLength(1)
   })
 
-  it('每個檔案與節點有不同的 ID', () => {
-    const f1 = createFile('x', T0)
-    const f2 = createFile('x', T0)
+  it('每個畫布與節點有不同的 ID', () => {
+    const f1 = createCanvas('畫布 1', 'x', T0)
+    const f2 = createCanvas('畫布 1', 'x', T0)
     expect(f1.id).not.toBe(f2.id)
     expect(f1.rootId).not.toBe(f2.rootId)
     expect(f1.id).not.toBe(f1.rootId)
@@ -69,7 +74,7 @@ describe('createFile', () => {
 describe('addChild', () => {
   it('在最後新增子節點並更新時間戳記', () => {
     const { file, root, a, b } = sample()
-    const { file: next, nodeId } = addChild(file, root, T1)
+    const { canvas: next, nodeId } = addChild(file, root, T1)
     expect(childrenOf(next, root)).toEqual([a, b, nodeId])
     expect(next.nodes[nodeId!].parentId).toBe(root)
     expect(next.nodes[nodeId!].content).toEqual([])
@@ -87,14 +92,14 @@ describe('addChild', () => {
 
   it('父節點不存在時回傳原檔案', () => {
     const { file } = sample()
-    expect(addChild(file, 'missing', T1)).toEqual({ file, nodeId: null })
+    expect(addChild(file, 'missing', T1)).toEqual({ canvas: file, nodeId: null })
   })
 })
 
 describe('addSibling', () => {
   it('新增在指定節點的下一個位置', () => {
     const { file, root, a, b } = sample()
-    const { file: next, nodeId } = addSibling(file, a, T1)
+    const { canvas: next, nodeId } = addSibling(file, a, T1)
     expect(childrenOf(next, root)).toEqual([a, nodeId, b])
     expect(next.nodes[nodeId!].parentId).toBe(root)
   })
@@ -102,13 +107,13 @@ describe('addSibling', () => {
   it('根節點不能新增同層節點', () => {
     const { file, root } = sample()
     const result = addSibling(file, root, T1)
-    expect(result.file).toBe(file)
+    expect(result.canvas).toBe(file)
     expect(result.nodeId).toBeNull()
   })
 
   it('節點不存在時回傳原檔案', () => {
     const { file } = sample()
-    expect(addSibling(file, 'missing', T1).file).toBe(file)
+    expect(addSibling(file, 'missing', T1).canvas).toBe(file)
   })
 })
 
@@ -239,7 +244,7 @@ describe('setAllCollapsed', () => {
   function deep() {
     const s = sample()
     const r = addChild(s.file, s.a1, T0)
-    return { ...s, file: r.file, a1x: r.nodeId! }
+    return { ...s, file: r.canvas, a1x: r.nodeId! }
   }
 
   it('全部收合：非根節點且有子節點者收合，根節點與葉節點不變', () => {
@@ -286,18 +291,74 @@ describe('setAllCollapsed', () => {
   })
 })
 
+describe('createFile', () => {
+  it('建立含一個畫布的檔案，畫布根節點文字為檔名', () => {
+    const file = createFile('主題', T0)
+    expect(file.title).toBe('主題')
+    expect(file.createdAt).toBe(T0)
+    expect(file.updatedAt).toBe(T0)
+    expect(file.canvases).toHaveLength(1)
+    const [canvas] = file.canvases
+    expect(canvas.title).toBe('畫布 1')
+    expect(canvas.nodes[canvas.rootId].content).toEqual([{ type: 'text', text: '主題' }])
+  })
+})
+
 describe('renameFile', () => {
-  it('修改標題並更新時間戳記，節點不變', () => {
-    const { file } = sample()
+  it('修改標題並更新時間戳記，畫布不變', () => {
+    const file = createFile('主題', T0)
     const next = renameFile(file, '新標題', T1)
     expect(next.title).toBe('新標題')
     expect(next.updatedAt).toBe(T1)
-    expect(next.nodes).toBe(file.nodes)
+    expect(next.canvases).toBe(file.canvases)
   })
 
   it('標題相同時回傳原檔案', () => {
-    const { file } = sample()
+    const file = createFile('主題', T0)
     expect(renameFile(file, '主題', T1)).toBe(file)
+  })
+})
+
+describe('畫布操作', () => {
+  it('addCanvas 加在最後，名稱為未使用的最小編號', () => {
+    const file = createFile('主題', T0)
+    const { file: next, canvasId } = addCanvas(file, '中心主題', T1)
+    expect(next.canvases.map((c) => c.title)).toEqual(['畫布 1', '畫布 2'])
+    expect(next.canvases[1].id).toBe(canvasId)
+    expect(next.updatedAt).toBe(T1)
+    const renamed = renameCanvas(next, file.canvases[0].id, '架構', T1)
+    expect(addCanvas(renamed, 'x', T1).file.canvases[2].title).toBe('畫布 1')
+  })
+
+  it('renameCanvas 只改該畫布；名稱相同或畫布不存在時回傳原檔案', () => {
+    const { file } = addCanvas(createFile('主題', T0), 'x', T0)
+    const [first, second] = file.canvases
+    const next = renameCanvas(file, second.id, '架構', T1)
+    expect(next.canvases[1].title).toBe('架構')
+    expect(next.canvases[1].updatedAt).toBe(T1)
+    expect(next.canvases[0]).toBe(first)
+    expect(next.updatedAt).toBe(T1)
+    expect(renameCanvas(file, second.id, second.title, T1)).toBe(file)
+    expect(renameCanvas(file, 'missing', 'x', T1)).toBe(file)
+  })
+
+  it('deleteCanvas 刪除畫布；最後一個或不存在時回傳原檔案', () => {
+    const { file } = addCanvas(createFile('主題', T0), 'x', T0)
+    const next = deleteCanvas(file, file.canvases[0].id, T1)
+    expect(next.canvases.map((c) => c.id)).toEqual([file.canvases[1].id])
+    expect(next.updatedAt).toBe(T1)
+    expect(deleteCanvas(next, next.canvases[0].id, T1)).toBe(next)
+    expect(deleteCanvas(file, 'missing', T1)).toBe(file)
+  })
+
+  it('replaceCanvas 以同 ID 的畫布取代，檔案時間取較晚者', () => {
+    const file = createFile('主題', T0)
+    const canvas = setLayout(file.canvases[0], 'logic', T1)
+    const next = replaceCanvas(file, canvas)
+    expect(next.canvases[0]).toBe(canvas)
+    expect(next.updatedAt).toBe(T1)
+    expect(replaceCanvas(file, file.canvases[0])).toBe(file)
+    expect(findCanvas(next, canvas.id)).toBe(canvas)
   })
 })
 

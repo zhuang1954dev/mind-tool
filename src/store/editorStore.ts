@@ -1,13 +1,18 @@
 import type { ClipNode } from '../core/clipboardTree'
 import { insertTrees } from '../core/clipboardTree'
 import { replaceTree } from '../core/replaceTree'
-import type { Layout, MindFile, NodeStyle, Segment } from '../core/model'
+import type { Canvas, Layout, MindFile, NodeStyle, Segment } from '../core/model'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
 
+/** 新畫布與新檔案的根節點文字 */
+export const NEW_ROOT_TEXT = '中心主題'
+
 export interface EditorState {
   history: History<MindFile>
+  /** 目前顯示的畫布；切換畫布不算修改，不納入復原紀錄 */
+  canvasId: string
   selectedId: string | null
   editingId: string | null
 }
@@ -23,7 +28,7 @@ export interface EditorStore {
   deleteSelected(): void
   /** 貼上分支為 parentId 的子節點並選取第一個 */
   pasteChildren(parentId: string, trees: ClipNode[]): void
-  /** 以新的節點樹取代整個檔案（一步復原） */
+  /** 以新的節點樹取代目前畫布（一步復原） */
   replaceTree(root: ClipNode): void
   updateContent(id: string, content: Segment[]): void
   moveNode(id: string, parentId: string, index: number): void
@@ -33,11 +38,18 @@ export interface EditorStore {
   setLayout(layout: Layout): void
   /** 套用樣式到選取節點 */
   setStyle(patch: Partial<NodeStyle>): void
+  /** 切換到另一個畫布並選取其根節點 */
+  switchCanvas(canvasId: string): void
+  /** 在最後新增畫布並切換過去 */
+  addCanvas(): void
+  renameCanvas(canvasId: string, title: string): void
+  /** 刪除畫布（最後一個不能刪）；刪除目前畫布時切換到相鄰的畫布 */
+  deleteCanvas(canvasId: string): void
   undo(): void
   redo(): void
-  /** 開啟另一個檔案：重設復原紀錄與選取 */
+  /** 開啟另一個檔案：重設復原紀錄，顯示第一個畫布 */
   loadFile(file: MindFile): void
-  /** 套用其他裝置的修改：重設復原紀錄，保留仍存在的選取 */
+  /** 套用其他裝置的修改：重設復原紀錄，保留仍存在的畫布與選取 */
   applyRemote(file: MindFile): void
   /** 修改目前檔案標題，不納入復原紀錄 */
   setTitle(title: string): void
@@ -47,37 +59,61 @@ export function currentFile(state: EditorState): MindFile {
   return state.history.present
 }
 
-function isVisible(file: MindFile, id: string): boolean {
-  let parentId = file.nodes[id]?.parentId
+export function currentCanvas(state: EditorState): Canvas {
+  const file = currentFile(state)
+  return ops.findCanvas(file, state.canvasId) ?? file.canvases[0]
+}
+
+function isVisible(canvas: Canvas, id: string): boolean {
+  let parentId = canvas.nodes[id]?.parentId
   while (parentId) {
-    const parent = file.nodes[parentId]
+    const parent = canvas.nodes[parentId]
     if (parent.collapsed) return false
     parentId = parent.parentId
   }
-  return id in file.nodes
+  return id in canvas.nodes
 }
 
-function firstLevelAncestor(file: MindFile, id: string): string {
+function firstLevelAncestor(canvas: Canvas, id: string): string {
   let current = id
-  let parentId = file.nodes[current].parentId
-  while (parentId !== null && file.nodes[parentId].parentId !== null) {
+  let parentId = canvas.nodes[current].parentId
+  while (parentId !== null && canvas.nodes[parentId].parentId !== null) {
     current = parentId
-    parentId = file.nodes[current].parentId
+    parentId = canvas.nodes[current].parentId
   }
   return current
 }
 
-function nextSelectionAfterDelete(file: MindFile, id: string): string {
-  const parentId = file.nodes[id].parentId!
-  const siblings = file.nodes[parentId].children
+function nextSelectionAfterDelete(canvas: Canvas, id: string): string {
+  const parentId = canvas.nodes[id].parentId!
+  const siblings = canvas.nodes[parentId].children
   const index = siblings.indexOf(id)
   return siblings[index + 1] ?? siblings[index - 1] ?? parentId
+}
+
+/** 刪除畫布後要顯示的畫布：原位置的下一個，沒有就是上一個 */
+function neighborCanvas(before: MindFile, after: MindFile, canvasId: string): Canvas {
+  const index = Math.max(0, before.canvases.findIndex((canvas) => canvas.id === canvasId))
+  return after.canvases[Math.min(index, after.canvases.length - 1)]
+}
+
+/** 復原／重做後要顯示的畫布：有變動的畫布優先，否則維持目前畫布，目前畫布不在了就顯示相鄰的 */
+function canvasAfterHistoryMove(before: MindFile, after: MindFile, canvasId: string): Canvas {
+  const previous = new Map(before.canvases.map((canvas) => [canvas.id, canvas]))
+  const changed = after.canvases.find((canvas) => previous.get(canvas.id) !== canvas)
+  return changed ?? ops.findCanvas(after, canvasId) ?? neighborCanvas(before, after, canvasId)
+}
+
+/** 選取的節點在畫布中仍可見就保留，否則選根節點 */
+function keepSelection(canvas: Canvas, selectedId: string | null): string {
+  return selectedId && isVisible(canvas, selectedId) ? selectedId : canvas.rootId
 }
 
 export function createEditorStore(file: MindFile): EditorStore {
   let state: EditorState = {
     history: history.createHistory(file),
-    selectedId: file.rootId,
+    canvasId: file.canvases[0].id,
+    selectedId: file.canvases[0].rootId,
     editingId: null,
   }
   const listeners = new Set<() => void>()
@@ -88,8 +124,21 @@ export function createEditorStore(file: MindFile): EditorStore {
     listeners.forEach((listener) => listener())
   }
 
-  const apply = (next: MindFile, selectedId = state.selectedId, editingId: string | null = null) => {
-    setState({ history: history.commit(state.history, next), selectedId, editingId })
+  const apply = (
+    next: MindFile,
+    selectedId = state.selectedId,
+    editingId: string | null = null,
+    canvasId = state.canvasId,
+  ) => {
+    setState({ history: history.commit(state.history, next), canvasId, selectedId, editingId })
+  }
+
+  const canvas = () => currentCanvas(state)
+
+  /** 套用目前畫布的修改；畫布沒變時不新增紀錄 */
+  const applyCanvas = (next: Canvas, selectedId = state.selectedId, editingId: string | null = null) => {
+    if (next === canvas()) return
+    apply(ops.replaceCanvas(currentFile(state), next), selectedId, editingId)
   }
 
   const stopEditing = () => {
@@ -99,10 +148,9 @@ export function createEditorStore(file: MindFile): EditorStore {
 
   const moveInHistory = (h: History<MindFile>) => {
     if (h === state.history) return
-    const file = h.present
-    const selectedId =
-      state.selectedId && isVisible(file, state.selectedId) ? state.selectedId : file.rootId
-    setState({ history: h, selectedId, editingId: null })
+    const target = canvasAfterHistoryMove(state.history.present, h.present, state.canvasId)
+    const selectedId = target.id === state.canvasId ? keepSelection(target, state.selectedId) : target.rootId
+    setState({ history: h, canvasId: target.id, selectedId, editingId: null })
   }
 
   return {
@@ -122,69 +170,83 @@ export function createEditorStore(file: MindFile): EditorStore {
     addChild() {
       const { selectedId } = state
       if (!selectedId) return
-      const file = currentFile(state)
-      const expanded = ops.setCollapsed(file, selectedId, false)
-      const { file: next, nodeId } = ops.addChild(expanded, selectedId)
-      if (nodeId) apply(next, nodeId, nodeId)
+      const expanded = ops.setCollapsed(canvas(), selectedId, false)
+      const { canvas: next, nodeId } = ops.addChild(expanded, selectedId)
+      if (nodeId) applyCanvas(next, nodeId, nodeId)
     },
     addSibling() {
       const { selectedId } = state
       if (!selectedId) return
-      const { file: next, nodeId } = ops.addSibling(currentFile(state), selectedId)
-      if (nodeId) apply(next, nodeId, nodeId)
+      const { canvas: next, nodeId } = ops.addSibling(canvas(), selectedId)
+      if (nodeId) applyCanvas(next, nodeId, nodeId)
     },
     deleteSelected() {
       const { selectedId } = state
-      const file = currentFile(state)
-      if (!selectedId || selectedId === file.rootId) return
-      const nextSelected = nextSelectionAfterDelete(file, selectedId)
-      apply(ops.deleteNode(file, selectedId), nextSelected)
+      const current = canvas()
+      if (!selectedId || selectedId === current.rootId || !current.nodes[selectedId]) return
+      applyCanvas(ops.deleteNode(current, selectedId), nextSelectionAfterDelete(current, selectedId))
     },
     pasteChildren(parentId, trees) {
-      const { file: next, ids } = insertTrees(currentFile(state), parentId, trees)
-      if (ids.length > 0) apply(next, ids[0])
+      const { canvas: next, ids } = insertTrees(canvas(), parentId, trees)
+      if (ids.length > 0) applyCanvas(next, ids[0])
     },
     replaceTree(root) {
-      const file = currentFile(state)
-      const next = replaceTree(file, root)
-      if (next === file) return
-      apply(next, state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId)
+      const next = replaceTree(canvas(), root)
+      applyCanvas(next, state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId)
     },
     updateContent(id, content) {
-      const next = ops.updateContent(currentFile(state), id, content)
-      if (next === currentFile(state)) {
+      const next = ops.updateContent(canvas(), id, content)
+      if (next === canvas()) {
         stopEditing()
         return
       }
-      apply(next)
+      applyCanvas(next)
     },
     moveNode(id, parentId, index) {
-      const expanded = ops.setCollapsed(currentFile(state), parentId, false)
+      const expanded = ops.setCollapsed(canvas(), parentId, false)
       const next = ops.moveNode(expanded, id, parentId, index)
-      if (next !== expanded) apply(next)
+      if (next !== expanded) applyCanvas(next)
     },
     setCollapsed(id, collapsed) {
-      const next = ops.setCollapsed(currentFile(state), id, collapsed)
-      if (next === currentFile(state)) return
-      const selectedId =
-        state.selectedId && isVisible(next, state.selectedId) ? state.selectedId : id
-      apply(next, selectedId)
+      const next = ops.setCollapsed(canvas(), id, collapsed)
+      applyCanvas(next, state.selectedId && isVisible(next, state.selectedId) ? state.selectedId : id)
     },
     setAllCollapsed(collapsed) {
-      const next = ops.setAllCollapsed(currentFile(state), collapsed)
-      if (next === currentFile(state)) return
+      const next = ops.setAllCollapsed(canvas(), collapsed)
       const { selectedId } = state
-      apply(next, selectedId && !isVisible(next, selectedId) ? firstLevelAncestor(next, selectedId) : selectedId)
+      applyCanvas(next, selectedId && !isVisible(next, selectedId) ? firstLevelAncestor(next, selectedId) : selectedId)
     },
     setLayout(layout) {
-      const next = ops.setLayout(currentFile(state), layout)
-      if (next !== currentFile(state)) apply(next)
+      applyCanvas(ops.setLayout(canvas(), layout))
     },
     setStyle(patch) {
       const { selectedId } = state
       if (!selectedId) return
-      const next = ops.setStyle(currentFile(state), selectedId, patch)
+      applyCanvas(ops.setStyle(canvas(), selectedId, patch))
+    },
+    switchCanvas(canvasId) {
+      const target = ops.findCanvas(currentFile(state), canvasId)
+      if (!target || canvasId === state.canvasId) return
+      setState({ ...state, canvasId, selectedId: target.rootId, editingId: null })
+    },
+    addCanvas() {
+      const { file: next, canvasId } = ops.addCanvas(currentFile(state), NEW_ROOT_TEXT)
+      apply(next, ops.findCanvas(next, canvasId)!.rootId, null, canvasId)
+    },
+    renameCanvas(canvasId, title) {
+      const next = ops.renameCanvas(currentFile(state), canvasId, title)
       if (next !== currentFile(state)) apply(next)
+    },
+    deleteCanvas(canvasId) {
+      const file = currentFile(state)
+      const next = ops.deleteCanvas(file, canvasId)
+      if (next === file) return
+      if (canvasId !== state.canvasId) {
+        apply(next)
+        return
+      }
+      const target = neighborCanvas(file, next, canvasId)
+      apply(next, target.rootId, null, target.id)
     },
     undo() {
       moveInHistory(history.undo(state.history))
@@ -193,11 +255,13 @@ export function createEditorStore(file: MindFile): EditorStore {
       moveInHistory(history.redo(state.history))
     },
     loadFile(next) {
-      setState({ history: history.createHistory(next), selectedId: next.rootId, editingId: null })
+      const [first] = next.canvases
+      setState({ history: history.createHistory(next), canvasId: first.id, selectedId: first.rootId, editingId: null })
     },
     applyRemote(next) {
-      const selectedId = state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId
-      setState({ history: history.createHistory(next), selectedId, editingId: null })
+      const target = ops.findCanvas(next, state.canvasId) ?? next.canvases[0]
+      const selectedId = state.selectedId && target.nodes[state.selectedId] ? state.selectedId : target.rootId
+      setState({ history: history.createHistory(next), canvasId: target.id, selectedId, editingId: null })
     },
     setTitle(title) {
       const present = ops.renameFile(state.history.present, title)

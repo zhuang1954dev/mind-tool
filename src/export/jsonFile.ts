@@ -1,8 +1,8 @@
 import { isSegment } from '../core/clipboardTree'
-import type { MindFile, MindNode } from '../core/model'
+import type { Canvas, MindFile, MindNode } from '../core/model'
 
 export const EXPORT_FORMAT = 'mind-tool'
-export const EXPORT_VERSION = 1
+export const EXPORT_VERSION = 2
 
 /** 匯出的 JSON：檔案本身與以 data URL 內嵌的圖片 */
 export interface ExportedFile {
@@ -17,8 +17,10 @@ export interface ExportedFile {
 /** 檔案中用到的圖片 ID（不重複） */
 export function imageAssetIds(file: MindFile): string[] {
   const ids = new Set<string>()
-  for (const node of Object.values(file.nodes)) {
-    for (const segment of node.content) if (segment.type === 'image') ids.add(segment.assetId)
+  for (const canvas of file.canvases) {
+    for (const node of Object.values(canvas.nodes)) {
+      for (const segment of node.content) if (segment.type === 'image') ids.add(segment.assetId)
+    }
   }
   return [...ids]
 }
@@ -78,7 +80,7 @@ function isTree(nodes: Record<string, MindNode>, rootId: string): boolean {
   return walk(root) && seen.size === Object.keys(nodes).length
 }
 
-function isMindFile(value: unknown): value is MindFile {
+function isCanvas(value: unknown): value is Canvas {
   if (!isObject(value) || !isObject(value.nodes)) return false
   const nodes = value.nodes
   return (
@@ -86,10 +88,22 @@ function isMindFile(value: unknown): value is MindFile {
     typeof value.title === 'string' &&
     typeof value.rootId === 'string' &&
     (value.layout === 'mindmap' || value.layout === 'logic') &&
-    typeof value.createdAt === 'number' &&
     typeof value.updatedAt === 'number' &&
     Object.entries(nodes).every(([id, node]) => isNode(id, node)) &&
     isTree(nodes as Record<string, MindNode>, value.rootId)
+  )
+}
+
+function isMindFile(value: unknown): value is MindFile {
+  if (!isObject(value) || !Array.isArray(value.canvases) || value.canvases.length === 0) return false
+  const ids = value.canvases.map((canvas) => (isObject(canvas) ? canvas.id : undefined))
+  return (
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.createdAt === 'number' &&
+    typeof value.updatedAt === 'number' &&
+    value.canvases.every(isCanvas) &&
+    new Set(ids).size === ids.length
   )
 }
 
@@ -112,7 +126,28 @@ export interface ImportedFile {
   assets: { id: string; dataUrl: string }[]
 }
 
-/** 匯入為新檔案：檔案與圖片換新 ID，節點與內容不變 */
+/** 畫布與節點換新 ID，父子關係與內容中的圖片 ID 一併換掉 */
+function renewCanvas(canvas: Canvas, createId: () => string, assetIds: Map<string, string>): Canvas {
+  const nodeIds = new Map(Object.keys(canvas.nodes).map((id) => [id, createId()]))
+  const nodes: Record<string, MindNode> = {}
+  for (const node of Object.values(canvas.nodes)) {
+    const id = nodeIds.get(node.id)!
+    nodes[id] = {
+      ...node,
+      id,
+      parentId: node.parentId === null ? null : nodeIds.get(node.parentId)!,
+      children: node.children.map((child) => nodeIds.get(child)!),
+      content: node.content.map((segment) =>
+        segment.type === 'image' && assetIds.has(segment.assetId)
+          ? { ...segment, assetId: assetIds.get(segment.assetId)! }
+          : segment,
+      ),
+    }
+  }
+  return { ...canvas, id: createId(), rootId: nodeIds.get(canvas.rootId)!, nodes }
+}
+
+/** 匯入為新檔案：檔案、畫布、節點與圖片換新 ID，內容不變 */
 export function prepareImport(data: ExportedFile, createId: () => string, now: number = Date.now()): ImportedFile {
   const assetIds = new Map<string, string>()
   const assets: ImportedFile['assets'] = []
@@ -121,18 +156,8 @@ export function prepareImport(data: ExportedFile, createId: () => string, now: n
     assetIds.set(oldId, id)
     assets.push({ id, dataUrl })
   }
-  const nodes: Record<string, MindNode> = {}
-  for (const [id, node] of Object.entries(data.file.nodes)) {
-    nodes[id] = {
-      ...node,
-      content: node.content.map((segment) =>
-        segment.type === 'image' && assetIds.has(segment.assetId)
-          ? { ...segment, assetId: assetIds.get(segment.assetId)! }
-          : segment,
-      ),
-    }
-  }
-  return { file: { ...data.file, id: createId(), nodes, updatedAt: now }, assets }
+  const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, createId, assetIds))
+  return { file: { ...data.file, id: createId(), canvases, updatedAt: now }, assets }
 }
 
 export function dataUrlToBlob(dataUrl: string): Blob {

@@ -1,4 +1,4 @@
-import type { MindFile, MindNode } from './model'
+import type { Canvas, MindNode } from './model'
 
 export type Side = 'root' | 'left' | 'right'
 
@@ -23,7 +23,7 @@ export type Measure = (node: MindNode) => Size
 const DEFAULT_OPTIONS: LayoutOptions = { hGap: 40, vGap: 12 }
 
 export function computeLayout(
-  file: MindFile,
+  canvas: Canvas,
   measure: Measure,
   options: Partial<LayoutOptions> = {},
 ): Record<string, NodeBox> {
@@ -33,14 +33,14 @@ export function computeLayout(
   const boxes: Record<string, NodeBox> = {}
 
   const visibleChildren = (id: string): string[] => {
-    const node = file.nodes[id]
+    const node = canvas.nodes[id]
     return node.collapsed ? [] : node.children
   }
 
   const sizeOf = (id: string): Size => {
     let size = sizes.get(id)
     if (!size) {
-      size = measure(file.nodes[id])
+      size = measure(canvas.nodes[id])
       sizes.set(id, size)
     }
     return size
@@ -76,12 +76,12 @@ export function computeLayout(
     placeGroup(visibleChildren(id), side, childAnchor, centerY)
   }
 
-  const rootId = file.rootId
+  const rootId = canvas.rootId
   const root = sizeOf(rootId)
   boxes[rootId] = { x: -root.width / 2, y: -root.height / 2, ...root, side: 'root' }
 
   const children = visibleChildren(rootId)
-  const rightCount = file.layout === 'mindmap' ? Math.ceil(children.length / 2) : children.length
+  const rightCount = canvas.layout === 'mindmap' ? Math.ceil(children.length / 2) : children.length
   placeGroup(children.slice(0, rightCount), 'right', root.width / 2 + hGap, 0)
   placeGroup(children.slice(rightCount), 'left', -root.width / 2 - hGap, 0)
 

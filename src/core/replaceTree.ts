@@ -1,7 +1,7 @@
 import type { ClipNode } from './clipboardTree'
 import { contentEquals, normalizeContent } from './content'
 import { createId } from './id'
-import type { MindFile, MindNode } from './model'
+import type { Canvas, MindNode } from './model'
 
 interface Placed {
   tree: ClipNode
@@ -27,22 +27,22 @@ const keyOf = (depth: number, node: Pick<ClipNode, 'content'>) =>
  * 以新的節點樹取代整個檔案。根節點沿用原根節點；其他節點先對應同層級、同內容的舊節點，
  * 再對應同位置的舊節點，沿用其 ID、樣式與收合狀態；對應不到的為新節點。沒有變化時回傳原檔案
  */
-export function replaceTree(file: MindFile, root: ClipNode, now: number = Date.now()): MindFile {
+export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.now()): Canvas {
   const oldPlaced = new Map<string, { node: MindNode; depth: number }>()
   const byKey = new Map<string, MindNode[]>()
   const walkOld = (id: string, depth: number, path: string) => {
-    const node = file.nodes[id]
+    const node = canvas.nodes[id]
     oldPlaced.set(path, { node, depth })
     const key = keyOf(depth, node)
     byKey.set(key, [...(byKey.get(key) ?? []), node])
     node.children.forEach((child, i) => walkOld(child, depth + 1, `${path}/${i}`))
   }
-  walkOld(file.rootId, 0, '0')
+  walkOld(canvas.rootId, 0, '0')
 
   const placed = flatten(root)
   const matched = new Map<Placed, MindNode>()
-  const used = new Set<string>([file.rootId])
-  matched.set(placed[0], file.nodes[file.rootId])
+  const used = new Set<string>([canvas.rootId])
+  matched.set(placed[0], canvas.nodes[canvas.rootId])
   for (const item of placed.slice(1)) {
     const candidate = byKey.get(keyOf(item.depth, item.tree))?.find((node) => !used.has(node.id))
     if (candidate) {
@@ -61,10 +61,10 @@ export function replaceTree(file: MindFile, root: ClipNode, now: number = Date.n
 
   const ids = new Map<ClipNode, string>(placed.map((item) => [item.tree, matched.get(item)?.id ?? createId()]))
   const nodes: Record<string, MindNode> = {}
-  let changed = Object.keys(file.nodes).length !== placed.length
+  let changed = Object.keys(canvas.nodes).length !== placed.length
   const build = (tree: ClipNode, parentId: string | null) => {
     const id = ids.get(tree)!
-    const old = file.nodes[id]
+    const old = canvas.nodes[id]
     const children = tree.children.map((child) => ids.get(child)!)
     const content = normalizeContent(tree.content)
     const collapsed = (old?.collapsed ?? false) && children.length > 0
@@ -82,5 +82,5 @@ export function replaceTree(file: MindFile, root: ClipNode, now: number = Date.n
     tree.children.forEach((child) => build(child, id))
   }
   build(root, null)
-  return changed ? { ...file, nodes, updatedAt: now } : file
+  return changed ? { ...canvas, nodes, updatedAt: now } : canvas
 }

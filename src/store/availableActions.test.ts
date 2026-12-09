@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { addChild, createFile } from '../core/operations'
+import { addChild, createFile, replaceCanvas } from '../core/operations'
 import { getAvailableActions } from './availableActions'
 import { createEditorStore } from './editorStore'
 
 function setup() {
-  let file = createFile('主題')
+  const base = createFile('主題')
+  let file = base.canvases[0]
   const root = file.rootId
   let r = addChild(file, root)
-  file = r.file
+  file = r.canvas
   const a = r.nodeId!
   r = addChild(file, a)
-  file = r.file
+  file = r.canvas
   const a1 = r.nodeId!
-  return { store: createEditorStore(file), root, a, a1 }
+  return { store: createEditorStore(replaceCanvas(base, file)), root, a, a1 }
 }
 
 const actions = (store: ReturnType<typeof setup>['store']) => getAvailableActions(store.getState())

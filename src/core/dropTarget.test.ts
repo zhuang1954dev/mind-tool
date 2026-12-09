@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { findDropTarget } from './dropTarget'
 import { computeLayout } from './layout'
-import type { MindFile } from './model'
-import { addChild, createFile, moveNode } from './operations'
+import type { Canvas } from './model'
+import { addChild, createCanvas, moveNode } from './operations'
 
 const measure = () => ({ width: 100, height: 20 })
 
 // 邏輯圖：root → a, b, c；a → a1
 function setup() {
-  let file: MindFile = { ...createFile('主題', 0), layout: 'logic' }
+  let file: Canvas = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' }
   const add = (parent: string) => {
     const r = addChild(file, parent, 0)
-    file = r.file
+    file = r.canvas
     return r.nodeId!
   }
   const root = file.rootId

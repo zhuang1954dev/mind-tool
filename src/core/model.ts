@@ -40,12 +40,21 @@ export interface MindNode {
   updatedAt: number
 }
 
-export interface MindFile {
+/** 一張獨立的心智圖 */
+export interface Canvas {
   id: string
   title: string
   rootId: string
   nodes: Record<string, MindNode>
   layout: Layout
+  updatedAt: number
+}
+
+/** 一個檔案有一個以上的畫布，陣列順序即分頁順序 */
+export interface MindFile {
+  id: string
+  title: string
+  canvases: Canvas[]
   createdAt: number
   updatedAt: number
 }

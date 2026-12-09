@@ -3,8 +3,9 @@ import type { User } from 'firebase/auth'
 import { MindMapCanvas } from './components/MindMapCanvas'
 import { useNodeClipboard } from './components/nodeClipboard'
 import { SignInScreen } from './components/SignInScreen'
+import { CanvasTabs } from './components/CanvasTabs'
 import { Toolbar } from './components/Toolbar'
-import { createEditorStore, currentFile } from './store/editorStore'
+import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage } from './storage/indexedDbStorage'
@@ -22,14 +23,16 @@ function Workspace({ uid }: { uid: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
   const [engine] = useState(() =>
-    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v3-${uid}`), createFirestoreRemote(firestore, uid), {
+    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`), createFirestoreRemote(firestore, uid), {
       onTooLarge: setTooLarge,
     }),
   )
   const [session] = useState(() => createFileSession(store, engine.storage))
   const [status, setStatus] = useState<Status>('loading')
   const [cover, setCover] = useState(0)
-  const { id: fileId, layout } = currentFile(useEditorState(store))
+  const editorState = useEditorState(store)
+  const fileId = currentFile(editorState).id
+  const { id: canvasId, layout } = currentCanvas(editorState)
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
   useNodeClipboard(store, imageIo)
 
@@ -66,6 +69,7 @@ function Workspace({ uid }: { uid: string }) {
   return status === 'ready' ? (
     <>
       <Toolbar store={store} session={session} onCoverChange={setCover} onSignOut={() => void signOut()} />
+      <CanvasTabs store={store} />
       {tooLarge.length > 0 && (
         <p className="sync-warning">
           {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
@@ -73,7 +77,7 @@ function Workspace({ uid }: { uid: string }) {
       )}
       <main className="app-canvas">
         <MindMapCanvas
-          key={`${fileId}:${layout}`}
+          key={`${fileId}:${canvasId}:${layout}`}
           store={store}
           loadImage={session.loadImage}
           saveImage={session.saveImage}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractTree } from '../core/clipboardTree'
-import type { MindFile, Segment } from '../core/model'
-import { addChild, createFile, updateContent } from '../core/operations'
+import type { Canvas, Segment } from '../core/model'
+import { addChild, createCanvas, updateContent } from '../core/operations'
 import { parseMarkdownDoc, toMarkdownDoc } from './markdownDoc'
 
 const text = (value: string): Segment => ({ type: 'text', text: value })
@@ -9,13 +9,13 @@ const text = (value: string): Segment => ({ type: 'text', text: value })
 /** 依路徑建立檔案：[[content, children]] */
 type Spec = [Segment[], Spec[]]
 
-function build(spec: Spec): MindFile {
-  let file = createFile('x', 100)
+function build(spec: Spec): Canvas {
+  let file = createCanvas('畫布 1', 'x', 100)
   file = updateContent(file, file.rootId, spec[0], 100)
   const add = (parentId: string, children: Spec[]) => {
     for (const [content, grand] of children) {
       const result = addChild(file, parentId, 100)
-      file = updateContent(result.file, result.nodeId!, content, 100)
+      file = updateContent(result.canvas, result.nodeId!, content, 100)
       add(result.nodeId!, grand)
     }
   }
@@ -86,7 +86,7 @@ describe('toMarkdownDoc', () => {
 })
 
 describe('parseMarkdownDoc', () => {
-  const roundTrip = (file: MindFile) => {
+  const roundTrip = (file: Canvas) => {
     const doc = toMarkdownDoc(file)
     const tree = parseMarkdownDoc(doc.text, doc.images)
     const strip = (node: ReturnType<typeof extractTree>): unknown =>

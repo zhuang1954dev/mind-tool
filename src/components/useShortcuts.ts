@@ -4,7 +4,7 @@ import type { Direction } from '../core/navigation'
 import { findNeighbor } from '../core/navigation'
 import { canSetAllCollapsed } from '../core/operations'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas } from '../store/editorStore'
 
 const ARROWS: Record<string, Direction> = {
   ArrowUp: 'up',
@@ -39,12 +39,12 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
       }
       if (mod && e.altKey && e.code === 'Slash') {
         e.preventDefault()
-        store.setAllCollapsed(!canSetAllCollapsed(currentFile(state), false))
+        store.setAllCollapsed(!canSetAllCollapsed(currentCanvas(state), false))
         return
       }
       if (mod && e.key === '/') {
         e.preventDefault()
-        const node = state.selectedId ? currentFile(state).nodes[state.selectedId] : null
+        const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : null
         if (node && node.parentId !== null && node.children.length > 0) {
           store.setCollapsed(node.id, !node.collapsed)
         }
@@ -55,7 +55,7 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
       const direction = ARROWS[e.key]
       if (direction) {
         e.preventDefault()
-        const file = currentFile(state)
+        const file = currentCanvas(state)
         if (state.selectedId === null) {
           store.select(file.rootId)
           return
