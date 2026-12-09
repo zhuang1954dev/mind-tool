@@ -8,6 +8,7 @@ import {
   createFile,
   deleteCanvas,
   deleteNode,
+  expandAncestors,
   findCanvas,
   moveNode,
   renameCanvas,
@@ -400,3 +401,16 @@ describe('setStyle', () => {
     expect(setStyle(file, 'missing', { color: '#e53e3e' }, T1)).toBe(file)
   })
 })
+
+describe('expandAncestors', () => {
+  it('展開所有收合的上層節點；都沒收合時回傳原畫布', () => {
+    const { file, root, a, a1 } = sample()
+    const collapsed = setCollapsed(setCollapsed(file, a, true, T0), root, true, T0)
+    const next = expandAncestors(collapsed, a1, T1)
+    expect(next.nodes[a].collapsed).toBe(false)
+    expect(next.nodes[root].collapsed).toBe(false)
+    expect(expandAncestors(file, a1, T1)).toBe(file)
+    expect(expandAncestors(file, 'missing', T1)).toBe(file)
+  })
+})
+

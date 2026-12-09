@@ -377,5 +377,41 @@ describe('editorStore', () => {
       expect(state(store).canvasId).toBe(remote.canvases[0].id)
     })
   })
+
+  describe('goTo', () => {
+    it('跳到其他畫布的節點：切換畫布、展開上層、選取並要求置中；展開可以復原', () => {
+      const { store, a, a1 } = setup()
+      const first = store.getState().canvasId
+      store.setCollapsed(a, true)
+      store.addCanvas()
+      expect(store.goTo({ canvasId: first, nodeId: a1 })).toBe('ok')
+      expect(store.getState()).toMatchObject({ canvasId: first, selectedId: a1, focusId: a1, editingId: null })
+      expect(file(store).nodes[a].collapsed).toBe(false)
+      store.clearFocus()
+      expect(store.getState().focusId).toBeNull()
+      store.undo()
+      expect(file(store).nodes[a].collapsed).toBe(true)
+    })
+
+    it('只指定畫布時選取根節點；上層沒有收合時不新增復原紀錄', () => {
+      const { store, root } = setup()
+      const first = store.getState().canvasId
+      store.addCanvas()
+      const past = store.getState().history.past.length
+      expect(store.goTo({ canvasId: first })).toBe('ok')
+      expect(store.getState()).toMatchObject({ canvasId: first, selectedId: root, focusId: root })
+      expect(store.getState().history.past).toHaveLength(past)
+    })
+
+    it('目標畫布已刪除時不動作；節點已刪除時切到該畫布並選取根節點', () => {
+      const { store, root } = setup()
+      const first = store.getState().canvasId
+      expect(store.goTo({ canvasId: 'missing' })).toBe('missing-canvas')
+      expect(store.getState().canvasId).toBe(first)
+      store.addCanvas()
+      expect(store.goTo({ canvasId: first, nodeId: 'missing' })).toBe('missing-node')
+      expect(store.getState()).toMatchObject({ canvasId: first, selectedId: root })
+    })
+  })
 })
 

@@ -6,7 +6,7 @@ import { plainText } from '../core/content'
 import type { MindNode, Segment } from '../core/model'
 import { editableOffset, formulaToText, textToFormula } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
-import { currentFile } from '../store/editorStore'
+import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ContentPos } from './contentDom'
 import { ZERO_WIDTH_SPACE, contentFromDom, contentToHtml, rangeAtUnits } from './contentDom'
 import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
@@ -327,7 +327,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
   }, [actions])
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing) return
+    if (e.nativeEvent.isComposing || link) return
     if (!e.shiftKey) skipPadding(e.key)
     if (e.key === 'Enter') {
       e.preventDefault()
@@ -404,6 +404,8 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
         label={link.label}
         url={link.url}
         editing={link.editing}
+        canvases={currentFile(store.getState()).canvases}
+        currentCanvasId={currentCanvas(store.getState()).id}
         onSubmit={(label, url) => actions.closeLink(link, formatLink(label, url))}
         onRemove={() => actions.closeLink(link, link.rawLabel, true)}
         onCancel={() => actions.closeLink(link)}

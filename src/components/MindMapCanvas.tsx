@@ -3,10 +3,11 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent }
 import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
+import { parseCanvasLink } from '../core/linkSyntax'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewSize, Viewport } from '../core/viewport'
 import { ensureVisible, pinch, zoomAt } from '../core/viewport'
-import type { EditorStore } from '../store/editorStore'
+import type { EditorStore, GoToResult } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
@@ -20,6 +21,22 @@ import { NodeContent } from './NodeContent'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
+
+const GO_TO_MESSAGES: Partial<Record<GoToResult, string>> = {
+  'missing-canvas': '連結的畫布已刪除',
+  'missing-node': '連結的節點已刪除',
+}
+
+/** 開啟連結：畫布連結在本工具中跳轉，其他網址開新分頁 */
+function followLink(store: EditorStore, href: string) {
+  const target = parseCanvasLink(href)
+  if (!target) {
+    window.open(href, '_blank', 'noopener,noreferrer')
+    return
+  }
+  const message = GO_TO_MESSAGES[store.goTo(target)]
+  if (message) window.alert(message)
+}
 
 type Gesture =
   | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
@@ -138,6 +155,23 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  // 跳轉連結後把目標節點移到畫面中央
+  const { focusId } = state
+  const focusBox = focusId ? boxes[focusId] : undefined
+  const [centeredFocus, setCenteredFocus] = useState<string | null>(null)
+  if (focusId === null && centeredFocus !== null) setCenteredFocus(null)
+  if (focusId !== null && focusId !== centeredFocus && focusBox && size.width > 0) {
+    setCenteredFocus(focusId)
+    setViewport((v) => ({
+      ...v,
+      x: size.width / 2 - (focusBox.x + focusBox.width / 2) * v.scale,
+      y: size.height / 2 - (focusBox.y + focusBox.height / 2) * v.scale,
+    }))
+  }
+  useEffect(() => {
+    if (centeredFocus !== null) store.clearFocus()
+  }, [centeredFocus, store])
 
   const revealId = editingId ?? (bottomInset > 0 ? selectedId : null)
   const revealBox = revealId ? boxes[revealId] : undefined
@@ -318,7 +352,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0 }: 
         previewTimerRef.current = null
         if (store.getState().editingId !== null) return
         if (assetId) setPreview(assetId)
-        else window.open(href, '_blank', 'noopener,noreferrer')
+        else if (href) followLink(store, href)
       }, PREVIEW_DELAY_MS)
     }
   }
