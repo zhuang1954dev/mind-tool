@@ -169,6 +169,26 @@ export function setCollapsed(
   )
 }
 
+/** 全部收合時的目標：非根節點且有子節點；全部展開時的目標：所有節點 */
+function collapseTarget(node: MindNode, collapsed: boolean): boolean {
+  return collapsed ? node.parentId !== null && node.children.length > 0 : false
+}
+
+export function canSetAllCollapsed(file: MindFile, collapsed: boolean): boolean {
+  return Object.values(file.nodes).some((node) => node.collapsed !== collapseTarget(node, collapsed))
+}
+
+/** 全部收合（保留根節點與第一層）或全部展開 */
+export function setAllCollapsed(file: MindFile, collapsed: boolean, now: number = Date.now()): MindFile {
+  if (!canSetAllCollapsed(file, collapsed)) return file
+  const nodes: Record<string, MindNode> = {}
+  for (const node of Object.values(file.nodes)) {
+    const target = collapseTarget(node, collapsed)
+    nodes[node.id] = node.collapsed === target ? node : { ...node, collapsed: target, updatedAt: now }
+  }
+  return withNodes(file, nodes, now)
+}
+
 export function renameFile(file: MindFile, title: string, now: number = Date.now()): MindFile {
   if (file.title === title) return file
   return { ...file, title, updatedAt: now }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { NodeBox } from '../core/layout'
 import type { Direction } from '../core/navigation'
 import { findNeighbor } from '../core/navigation'
+import { canSetAllCollapsed } from '../core/operations'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
 
@@ -34,6 +35,11 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
         e.preventDefault()
         if (e.shiftKey) store.redo()
         else store.undo()
+        return
+      }
+      if (mod && e.altKey && e.code === 'Slash') {
+        e.preventDefault()
+        store.setAllCollapsed(!canSetAllCollapsed(currentFile(state), false))
         return
       }
       if (mod && e.key === '/') {

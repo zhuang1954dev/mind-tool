@@ -1,4 +1,5 @@
 import type { EditorState } from './editorStore'
+import { canSetAllCollapsed } from '../core/operations'
 import { currentFile } from './editorStore'
 import { canRedo, canUndo } from './history'
 
@@ -8,6 +9,8 @@ export interface AvailableActions {
   delete: boolean
   toggleCollapse: boolean
   collapsed: boolean
+  expandAll: boolean
+  collapseAll: boolean
   undo: boolean
   redo: boolean
 }
@@ -22,6 +25,8 @@ export function getAvailableActions(state: EditorState): AvailableActions {
     delete: nonRoot,
     toggleCollapse: nonRoot && node.children.length > 0,
     collapsed: node?.collapsed ?? false,
+    expandAll: canSetAllCollapsed(file, false),
+    collapseAll: canSetAllCollapsed(file, true),
     undo: canUndo(state.history),
     redo: canRedo(state.history),
   }

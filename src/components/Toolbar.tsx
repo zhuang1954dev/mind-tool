@@ -93,6 +93,13 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
+      className: 'toolbar-desktop',
+      buttons: [
+        { label: '全部展開', title: '全部展開（Ctrl/⌘+Alt+/）', enabled: available.expandAll, run: () => store.setAllCollapsed(false) },
+        { label: '全部收合', title: '全部收合（Ctrl/⌘+Alt+/）', enabled: available.collapseAll, run: () => store.setAllCollapsed(true) },
+      ],
+    },
+    {
       buttons: [
         { label: '復原', title: '復原（Ctrl/⌘+Z）', enabled: available.undo, run: store.undo },
         { label: '重做', title: '重做（Ctrl/⌘+Shift+Z）', enabled: available.redo, run: store.redo },
@@ -206,6 +213,24 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       run: () => copyToClipboard(cutSelected(store)),
     },
     { label: '貼上', detail: '貼上為選取節點的子節點', disabled: !hasSelection, run: pasteFromClipboard },
+    {
+      label: '全部展開',
+      detail: '展開所有節點',
+      disabled: !available.expandAll,
+      run: () => {
+        store.setAllCollapsed(false)
+        close()
+      },
+    },
+    {
+      label: '全部收合',
+      detail: '只顯示中心主題與第一層',
+      disabled: !available.collapseAll,
+      run: () => {
+        store.setAllCollapsed(true)
+        close()
+      },
+    },
     { label: '樣式', detail: '選取節點後設定', run: () => setPanel('style') },
     { label: '公式', detail: '加在選取節點最後', run: () => setPanel('formula') },
     { label: '圖片', detail: '加入或調整選取節點的圖片', run: () => setPanel('image') },

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   addChild,
   addSibling,
+  canSetAllCollapsed,
   createFile,
   deleteNode,
   moveNode,
   renameFile,
   setLayout,
   setStyle,
+  setAllCollapsed,
   setCollapsed,
   updateContent,
 } from './operations'
@@ -229,6 +231,58 @@ describe('setCollapsed', () => {
   it('節點不存在時回傳原檔案', () => {
     const { file } = sample()
     expect(setCollapsed(file, 'missing', true, T1)).toBe(file)
+  })
+})
+
+describe('setAllCollapsed', () => {
+  // root ─ a ─ a1 ─ a1x、root ─ b
+  function deep() {
+    const s = sample()
+    const r = addChild(s.file, s.a1, T0)
+    return { ...s, file: r.file, a1x: r.nodeId! }
+  }
+
+  it('全部收合：非根節點且有子節點者收合，根節點與葉節點不變', () => {
+    const { file, root, a, b, a1, a1x } = deep()
+    const next = setAllCollapsed(file, true, T1)
+    expect(next.nodes[a].collapsed).toBe(true)
+    expect(next.nodes[a1].collapsed).toBe(true)
+    expect(next.nodes[root].collapsed).toBe(false)
+    expect(next.nodes[b].collapsed).toBe(false)
+    expect(next.nodes[a1x].collapsed).toBe(false)
+    expect(next.updatedAt).toBe(T1)
+  })
+
+  it('全部展開：所有節點取消收合', () => {
+    const { file, a, a1 } = deep()
+    const next = setAllCollapsed(setAllCollapsed(file, true, T1), false, T1)
+    expect(next.nodes[a].collapsed).toBe(false)
+    expect(next.nodes[a1].collapsed).toBe(false)
+  })
+
+  it('只更新有變動節點的時間戳記', () => {
+    const { file, a, b, a1 } = deep()
+    const before = setCollapsed(file, a, true, T0)
+    const next = setAllCollapsed(before, true, T1)
+    expect(next.nodes[a]).toBe(before.nodes[a])
+    expect(next.nodes[b]).toBe(before.nodes[b])
+    expect(next.nodes[a1].updatedAt).toBe(T1)
+  })
+
+  it('沒有變動時回傳原檔案', () => {
+    const { file } = deep()
+    expect(setAllCollapsed(file, false, T1)).toBe(file)
+    const collapsed = setAllCollapsed(file, true, T1)
+    expect(setAllCollapsed(collapsed, true, T1)).toBe(collapsed)
+  })
+
+  it('canSetAllCollapsed 判斷是否有節點會改變', () => {
+    const { file } = deep()
+    expect(canSetAllCollapsed(file, false)).toBe(false)
+    expect(canSetAllCollapsed(file, true)).toBe(true)
+    const collapsed = setAllCollapsed(file, true, T1)
+    expect(canSetAllCollapsed(collapsed, true)).toBe(false)
+    expect(canSetAllCollapsed(collapsed, false)).toBe(true)
   })
 })
 
