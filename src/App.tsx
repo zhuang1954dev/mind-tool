@@ -37,7 +37,7 @@ function Workspace({ uid }: { uid: string }) {
   useNodeClipboard(store, imageIo)
 
   useEffect(() => {
-    session.start().then(
+    session.list().then(
       () => setStatus('ready'),
       () => setStatus('error'),
     )

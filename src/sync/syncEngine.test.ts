@@ -96,7 +96,7 @@ async function setup(remote = fakeRemote(), prepare?: (storage: ReturnType<typeo
   })
   const store = createEditorStore(newFile())
   const session = createFileSession(store, engine.storage, { delay: DELAY })
-  await session.start()
+  await session.create()
   const stop = engine.connect(session)
   const settle = async () => {
     await session.flush()
