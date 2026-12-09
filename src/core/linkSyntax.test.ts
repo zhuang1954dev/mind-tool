@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { parseInline } from './inlineMarks'
+import { escapeLinkLabel, findLinkAt, formatLink, normalizeUrl, unescapeLinkLabel } from './linkSyntax'
+
+describe('findLinkAt', () => {
+  const text = '看 [React](https://react.dev) 文件'
+  const start = text.indexOf('[')
+  const end = text.indexOf(')') + 1
+
+  it('游標在連結內時回傳範圍、名稱與網址', () => {
+    expect(findLinkAt(text, start + 2, start + 2)).toEqual({ start, end, label: 'React', url: 'https://react.dev' })
+    expect(findLinkAt(text, end - 3, end - 3)?.start).toBe(start)
+  })
+
+  it('選取整段連結時回傳該連結', () => {
+    expect(findLinkAt(text, start, end)?.url).toBe('https://react.dev')
+  })
+
+  it('游標在連結前後邊界或外面時回傳 null', () => {
+    expect(findLinkAt(text, start, start)).toBeNull()
+    expect(findLinkAt(text, end, end)).toBeNull()
+    expect(findLinkAt(text, 0, 0)).toBeNull()
+  })
+
+  it('選取超出連結時回傳 null', () => {
+    expect(findLinkAt(text, 0, end)).toBeNull()
+  })
+
+  it('多個連結時回傳游標所在的那一個', () => {
+    const two = '[a](https://a.com) 和 [b](https://b.com)'
+    expect(findLinkAt(two, two.indexOf('b'), two.indexOf('b'))?.label).toBe('b')
+  })
+
+  it('名稱含跳脫字元時保留原始文字', () => {
+    const escaped = '[a\\]b](https://x.com)'
+    expect(findLinkAt(escaped, 2, 2)?.label).toBe('a\\]b')
+  })
+
+  it('不合法的網址不算連結', () => {
+    expect(findLinkAt('[a](ftp://x)', 1, 1)).toBeNull()
+  })
+})
+
+describe('normalizeUrl', () => {
+  it('沒有開頭時補 https://', () => {
+    expect(normalizeUrl('react.dev')).toBe('https://react.dev')
+    expect(normalizeUrl('localhost:3000/a')).toBe('https://localhost:3000/a')
+  })
+
+  it('接受 http、https、mailto，開頭轉小寫', () => {
+    expect(normalizeUrl(' http://a.com ')).toBe('http://a.com')
+    expect(normalizeUrl('HTTPS://a.com')).toBe('https://a.com')
+    expect(normalizeUrl('mailto:me@a.com')).toBe('mailto:me@a.com')
+  })
+
+  it('其他開頭或空白回傳 null', () => {
+    expect(normalizeUrl('ftp://a.com')).toBeNull()
+    expect(normalizeUrl('javascript:alert(1)')).toBeNull()
+    expect(normalizeUrl('   ')).toBeNull()
+    expect(normalizeUrl('https://')).toBeNull()
+  })
+
+  it('空白與括號編碼', () => {
+    expect(normalizeUrl('https://a.com/x y(1)')).toBe('https://a.com/x%20y%281%29')
+  })
+})
+
+describe('formatLink', () => {
+  it('產生連結語法，名稱留空時以網址為名稱', () => {
+    expect(formatLink('React', 'https://react.dev')).toBe('[React](https://react.dev)')
+    expect(formatLink('  ', 'https://react.dev')).toBe('[https://react.dev](https://react.dev)')
+  })
+
+  it('含特殊符號的名稱與網址能被解析還原', () => {
+    const label = 'a [b] (c) *d* `e` ~f~ \\g'
+    const url = normalizeUrl('https://x.com/p a(1)')!
+    const leaves = parseInline(formatLink(label, url))
+    expect(leaves.map((leaf) => leaf.text).join('')).toBe(label)
+    expect(leaves.every((leaf) => leaf.link === url)).toBe(true)
+  })
+
+  it('名稱中的換行改為空白', () => {
+    expect(escapeLinkLabel('a\nb')).toBe('a b')
+  })
+
+  it('跳脫與還原互為反向', () => {
+    const label = 'a [b] \\c*'
+    expect(unescapeLinkLabel(escapeLinkLabel(label))).toBe(label)
+  })
+})

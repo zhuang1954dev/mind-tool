@@ -9,7 +9,7 @@ export interface InlineLeaf {
 }
 
 const ESCAPABLE = new Set(['\\', '*', '~', '`', '[', ']', '(', ')'])
-const SAFE_LINK = /^(https?:\/\/|mailto:)\S+$/
+export const SAFE_LINK = /^(https?:\/\/|mailto:)\S+$/
 const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c)
 
 /** 找結尾記號（不跨行）：前一字不是空白；略過跳脫字元與行內程式碼 */
