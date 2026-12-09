@@ -6,7 +6,9 @@ import { downloadBlob } from '../export/download'
 import { exportFileName } from '../export/fileName'
 import type { DocImage } from '../export/markdownDoc'
 import { imageAssetIds } from '../export/jsonFile'
-import { parseMarkdownDoc, toMarkdownDoc } from '../export/markdownDoc'
+import type { CanvasDoc } from '../export/markdownCanvases'
+import { restoreCanvasLinks, toMarkdownExport } from '../export/markdownCanvases'
+import { parseMarkdownDoc } from '../export/markdownDoc'
 import { createZip } from '../export/zip'
 import './MarkdownPanel.css'
 
@@ -24,10 +26,11 @@ const EXTENSIONS: Record<string, string> = {
   'image/svg+xml': 'svg',
 }
 
-/** 檢視、複製、編輯後套用目前檔案的完整 Markdown，或匯出為 zip（md＋images/） */
+/** 檢視、複製、編輯後套用目前畫布的完整 Markdown，或匯出為 zip（每個畫布一個 md＋images/） */
 export function MarkdownPanel({ store, session, onClose }: Props) {
   const [text, setText] = useState<string | null>(null)
   const [images, setImages] = useState<DocImage[]>([])
+  const [docs, setDocs] = useState<CanvasDoc[]>([])
   const [status, setStatus] = useState<string | null>(null)
 
   useEffect(() => {
@@ -39,9 +42,10 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
     ).then((types) => {
       if (!active) return
       const typeOf = new Map(types)
-      const doc = toMarkdownDoc(canvas, (id) => EXTENSIONS[typeOf.get(id) ?? ''] ?? 'png')
-      setText(doc.text)
-      setImages(doc.images)
+      const exported = toMarkdownExport(file, (id) => EXTENSIONS[typeOf.get(id) ?? ''] ?? 'png')
+      setText(exported.docs.find((doc) => doc.canvasId === canvas.id)?.text ?? '')
+      setDocs(exported.docs)
+      setImages(exported.images)
     })
     return () => {
       active = false
@@ -70,7 +74,7 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
 
   const apply = () => {
     if (text === null) return
-    const tree = parseMarkdownDoc(text, images)
+    const tree = parseMarkdownDoc(restoreCanvasLinks(text, currentFile(store.getState())), images)
     if (!tree) {
       setStatus('內容是空的，無法套用')
       return
@@ -84,8 +88,13 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
     setStatus('匯出中…')
     try {
       const title = currentFile(store.getState()).title
+      const canvasId = currentCanvas(store.getState()).id
       const encoder = new TextEncoder()
-      const entries = [{ name: exportFileName(title, 'md'), data: encoder.encode(text) }]
+      // 目前畫布用視窗中（可能已修改）的內容
+      const entries = docs.map((doc) => ({
+        name: doc.fileName,
+        data: encoder.encode(doc.canvasId === canvasId ? text : doc.text),
+      }))
       for (const image of images) {
         const blob = await session.loadImage(image.assetId)
         if (blob) entries.push({ name: image.path, data: new Uint8Array(await blob.arrayBuffer()) })

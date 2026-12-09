@@ -20,6 +20,17 @@ export interface MarkdownDoc {
   images: DocImage[]
 }
 
+export interface DocOptions {
+  /** 圖片副檔名 */
+  extensionOf?: (assetId: string) => string
+  /** 多份文件共用的圖片清單，讓圖片編號不重複；沒有時各自從 1 開始 */
+  images?: DocImage[]
+  /** 轉換節點文字（例如把畫布連結換成檔案路徑） */
+  rewriteText?: (text: string) => string
+  /** 這些節點在第一行後面加上 <a id> 錨點 */
+  anchors?: ReadonlySet<string>
+}
+
 /** 段落行開頭若會被當成標題或清單，加上跳脫 */
 function escapeLine(line: string): string {
   if (/^(#|[-*+>](\s|$)|```|~~~)/.test(line)) return `\\${line}`
@@ -32,8 +43,10 @@ function unescapeLine(line: string): string {
 }
 
 /** 心智圖轉為完整 Markdown：標題層級、段落、$...$ 公式、圖片以相對路徑引用 */
-export function toMarkdownDoc(canvas: Canvas, extensionOf: (assetId: string) => string = () => 'png'): MarkdownDoc {
-  const images: DocImage[] = []
+export function toMarkdownDoc(
+  canvas: Canvas,
+  { extensionOf = () => 'png', images = [], rewriteText = (text) => text, anchors = new Set() }: DocOptions = {},
+): MarkdownDoc {
   const pathOf = (image: ImageSegment) => {
     let found = images.find((item) => item.assetId === image.assetId)
     if (!found) {
@@ -53,7 +66,7 @@ export function toMarkdownDoc(canvas: Canvas, extensionOf: (assetId: string) => 
       if (segment.type === 'image') {
         lines[lines.length - 1] += `![圖片 ${segment.width}x${segment.height}](${pathOf(segment)})`
       } else if (segment.type === 'text') {
-        const [first, ...rest] = segment.text.split('\n')
+        const [first, ...rest] = rewriteText(segment.text).split('\n')
         lines[lines.length - 1] += first
         lines.push(...rest)
       }
@@ -64,7 +77,8 @@ export function toMarkdownDoc(canvas: Canvas, extensionOf: (assetId: string) => 
   const blocks: { item: boolean; text: string }[] = []
   const walk = (id: string, depth: number) => {
     const node = canvas.nodes[id]
-    const [first, ...rest] = linesOf(node.content)
+    const [text, ...rest] = linesOf(node.content)
+    const first = anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
     const body = rest.filter((line) => line !== '').map(escapeLine)
     if (depth <= MAX_HEADING_DEPTH) {
       const heading = `${'#'.repeat(depth + 1)} ${first}`.trimEnd()
