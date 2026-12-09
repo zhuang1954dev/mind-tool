@@ -3,10 +3,10 @@ import { INDENT, indentLines } from '../core/lineIndent'
 import { ZERO_WIDTH_SPACE, rangeAtUnits } from './contentDom'
 
 /** 圖片在換算用文字中的代表字元 */
-const OBJECT_CHAR = '￼'
+export const OBJECT_CHAR = '￼'
 
 /** 編輯器內容轉成與 rangeAtUnits 同單位的文字：每字、每張圖片、每個換行算 1；零寬字元不算 */
-function unitText(node: Node): string {
+export function unitText(node: Node): string {
   if (node instanceof Text) return node.data.replaceAll(ZERO_WIDTH_SPACE, '')
   if (!(node instanceof HTMLElement || node instanceof DocumentFragment)) return ''
   if (node instanceof HTMLElement) {
@@ -17,7 +17,7 @@ function unitText(node: Node): string {
 }
 
 /** 編輯器中某個位置之前的單位數 */
-function unitsAt(root: HTMLElement, container: Node, offset: number): number {
+export function unitsAt(root: HTMLElement, container: Node, offset: number): number {
   const before = document.createRange()
   before.selectNodeContents(root)
   before.setEnd(container, offset)

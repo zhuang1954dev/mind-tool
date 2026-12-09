@@ -11,11 +11,13 @@ import type { ContentPos } from './contentDom'
 import { ZERO_WIDTH_SPACE, contentFromDom, contentToHtml, rangeAtUnits } from './contentDom'
 import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { registerEditor } from './editorBridge'
-import { indentEditor } from './editorIndent'
+import { OBJECT_CHAR, indentEditor, unitText, unitsAt } from './editorIndent'
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import { imageFromClipboard, storeImage } from './imageFile'
 import type { LoadImage } from './imageUrl'
 import { imageUrl } from './imageUrl'
+import { LinkDialog } from './LinkDialog'
+import { findLinkAt, formatLink, unescapeLinkLabel } from '../core/linkSyntax'
 import { fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
 
 interface Props {
@@ -29,6 +31,20 @@ interface Props {
 }
 
 type SaveImage = (blob: Blob) => Promise<string>
+
+/** 連結視窗的內容；start／end 為要取代的範圍（編輯器單位） */
+interface LinkTarget {
+  label: string
+  url: string
+  editing: boolean
+  start: number
+  end: number
+  /** 移除連結時保留的名稱原文 */
+  rawLabel: string
+}
+
+/** 編輯器中錢號以 \$ 表示，視窗中顯示為 $ */
+const fromEditorText = (text: string) => text.replaceAll('\\$', '$')
 
 const ENTER_GUARD_MS = 600
 
@@ -97,8 +113,11 @@ function createActions(
   load: LoadImage,
   save: SaveImage,
   setDraft: (content: Segment[]) => void,
+  setLink: (target: LinkTarget | null) => void,
 ) {
   let done = false
+  /** 連結視窗開著時，編輯器失去焦點不結束編輯 */
+  let linkOpen = false
   let element: HTMLElement | null = null
   /** 最後一次在編輯器內的游標 */
   let saved: Range | null = null
@@ -169,7 +188,7 @@ function createActions(
     },
     update,
     commit() {
-      if (done) return
+      if (done || linkOpen) return
       done = true
       store.updateContent(nodeId, textToFormula(read()))
     },
@@ -181,6 +200,55 @@ function createActions(
       if (done) return
       placeCaretAt(indentEditor(root(), currentRange(), direction))
       update()
+    },
+    openLink() {
+      if (done || linkOpen) return
+      const range = currentRange()
+      const text = unitText(root())
+      let start = unitsAt(root(), range.startContainer, range.startOffset)
+      const end = unitsAt(root(), range.endContainer, range.endOffset)
+      const found = findLinkAt(text, start, end)
+      linkOpen = true
+      if (found) {
+        setLink({
+          label: unescapeLinkLabel(fromEditorText(found.label)),
+          url: fromEditorText(found.url),
+          editing: true,
+          start: found.start,
+          end: found.end,
+          rawLabel: found.label,
+        })
+        return
+      }
+      const selected = text.slice(start, end)
+      if (selected.includes(OBJECT_CHAR)) start = end
+      setLink({
+        label: start === end ? '' : unescapeLinkLabel(fromEditorText(selected)),
+        url: '',
+        editing: false,
+        start,
+        end,
+        rawLabel: '',
+      })
+    },
+    /** 關閉連結視窗：text 為取代 [start, end] 的內容（raw 時不跳脫錢號）；沒有時只回到原游標 */
+    closeLink(target: LinkTarget, text?: string, raw = false) {
+      linkOpen = false
+      setLink(null)
+      const el = root()
+      el.focus({ preventScroll: true })
+      if (text === undefined) {
+        placeCaretAt(saved ?? currentRange())
+        return
+      }
+      const range = rangeAtUnits(el, target.start)
+      const end = rangeAtUnits(el, target.end)
+      range.setEnd(end.startContainer, end.startOffset)
+      if (raw) {
+        placeCaretAt(range)
+        document.execCommand('insertText', false, text)
+        update()
+      } else insert([{ type: 'text', text }], range)
     },
     saveSelection() {
       const selection = window.getSelection()
@@ -232,7 +300,8 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
   const ref = useRef<HTMLDivElement>(null)
   const initial = useRef({ content: node.content, caretPos, loadImage })
   const [draft, setDraft] = useState(() => formulaToText(node.content))
-  const [actions] = useState(() => createActions(node.id, store, loadImage, saveImage, setDraft))
+  const [link, setLink] = useState<LinkTarget | null>(null)
+  const [actions] = useState(() => createActions(node.id, store, loadImage, saveImage, setDraft, setLink))
   const mountedAt = useRef(0)
 
   useLayoutEffect(() => {
@@ -267,6 +336,9 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     } else if (e.key === 'Tab') {
       e.preventDefault()
       actions.indent(e.shiftKey ? 'outdent' : 'indent')
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      actions.openLink()
     } else if (e.key === 'Escape') {
       e.preventDefault()
       actions.cancel()
@@ -302,6 +374,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
         : box.x
 
   return (
+    <>
     <div
       ref={ref}
       className="mind-editor"
@@ -326,5 +399,16 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
       onDrop={(e) => e.preventDefault()}
       onBlur={actions.commit}
     />
+    {link && (
+      <LinkDialog
+        label={link.label}
+        url={link.url}
+        editing={link.editing}
+        onSubmit={(label, url) => actions.closeLink(link, formatLink(label, url))}
+        onRemove={() => actions.closeLink(link, link.rawLabel, true)}
+        onCancel={() => actions.closeLink(link)}
+      />
+    )}
+    </>
   )
 }
