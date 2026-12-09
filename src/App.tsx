@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth'
 import { MindMapCanvas } from './components/MindMapCanvas'
 import { useNodeClipboard } from './components/nodeClipboard'
 import { SignInScreen } from './components/SignInScreen'
+import { FilePicker } from './components/FilePicker'
 import { CanvasTabs } from './components/CanvasTabs'
 import { Toolbar } from './components/Toolbar'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
@@ -16,7 +17,8 @@ import { FONT_FAMILY } from './components/nodeAppearance'
 import { useVisualViewport } from './components/useVisualViewport'
 import './App.css'
 
-type Status = 'loading' | 'ready' | 'error'
+/** syncing：首次同步中，禁止操作；picking：選擇檔案；ready：已開啟檔案 */
+type Status = 'syncing' | 'picking' | 'ready' | 'error'
 
 /** 登入後的工作區：本機快照依帳號分開，並與雲端同步 */
 function Workspace({ uid }: { uid: string }) {
@@ -28,7 +30,7 @@ function Workspace({ uid }: { uid: string }) {
     }),
   )
   const [session] = useState(() => createFileSession(store, engine.storage))
-  const [status, setStatus] = useState<Status>('loading')
+  const [status, setStatus] = useState<Status>('syncing')
   const [cover, setCover] = useState(0)
   const editorState = useEditorState(store)
   const fileId = currentFile(editorState).id
@@ -36,17 +38,23 @@ function Workspace({ uid }: { uid: string }) {
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
   useNodeClipboard(store, imageIo)
 
+  /** 先確認可以使用本機儲存，再開始同步；首次同步結束（完成、離線、失敗或逾時）後選擇檔案 */
   useEffect(() => {
+    let active = true
+    let stop: (() => void) | undefined
     session.list().then(
-      () => setStatus('ready'),
-      () => setStatus('error'),
+      () => {
+        if (!active) return
+        stop = engine.connect(session)
+        void engine.firstSync().then(() => active && setStatus('picking'))
+      },
+      () => active && setStatus('error'),
     )
-  }, [session])
-
-  useEffect(() => {
-    if (status !== 'ready') return
-    return engine.connect(session)
-  }, [engine, session, status])
+    return () => {
+      active = false
+      stop?.()
+    }
+  }, [engine, session])
 
   useEffect(() => {
     const flush = () => void session.flush()
@@ -85,9 +93,11 @@ function Workspace({ uid }: { uid: string }) {
         />
       </main>
     </>
+  ) : status === 'picking' ? (
+    <FilePicker session={session} onOpened={() => setStatus('ready')} />
   ) : (
     <p className="app-message">
-      {status === 'loading' ? '載入中…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
+      {status === 'syncing' ? '正在同步雲端檔案…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
     </p>
   )
 }
