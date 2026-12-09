@@ -67,6 +67,7 @@ task issue 內文：
 - 不直接 push 到 `main`、不 force push；push 被拒絕時，先 fetch 再 merge 遠端的 commit，不 rebase。
 - 以上兩條限制由 `.claude/hooks/guard-github.mjs` 檢查。
 - 沒有使用者明確要求時，不開 PR。
+- PR 開啟後再 push commit 時，若 commit 讓 PR 內文與程式不一致，push 的待辦一併列出 PR 內文更新，「確認」時同時執行。
 - Project 看板由使用者在 GitHub 網頁管理，Claude 不操作；issue 由 Auto-add 自動加入。
 - 掛 sub-issue：`gh api -X POST repos/{owner}/{repo}/issues/<需求編號>/sub_issues -F sub_issue_id=<task 的 id>`（`{owner}/{repo}` 由 `gh` 自動從 git remote 帶入；`id` 不是編號，從 issue 的 `.id` 取得）。
 
