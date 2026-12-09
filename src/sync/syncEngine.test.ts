@@ -1,5 +1,5 @@
 import { IDBFactory } from 'fake-indexeddb'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MindFile } from '../core/model'
 import { replaceCanvas, updateContent } from '../core/operations'
 import { createIndexedDbStorage } from '../storage/indexedDbStorage'
@@ -7,7 +7,7 @@ import type { Asset } from '../storage/storage'
 import { createEditorStore, currentFile } from '../store/editorStore'
 import { createFileSession, newFile } from '../store/fileSession'
 import type { RemoteChange, RemoteStore } from './remote'
-import { createSyncEngine, MAX_FILE_BYTES } from './syncEngine'
+import { createSyncEngine, MAX_FILE_BYTES, type FirstSyncResult } from './syncEngine'
 
 const DELAY = 10
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -20,12 +20,21 @@ function fakeRemote() {
   const assets = new Map<string, Asset>()
   const watchers = new Set<(changes: RemoteChange[]) => void>()
   let online = true
+  /** normal：立即回傳全部檔案；silent：不回應；error：監聽失敗 */
+  let watchMode: 'normal' | 'silent' | 'error' = 'normal'
+  let watchCount = 0
   const emit = (changes: RemoteChange[]) => watchers.forEach((watch) => watch(copy(changes)))
   const check = () => {
     if (!online) throw new Error('offline')
   }
   const store: RemoteStore = {
-    watchFiles(onChange) {
+    watchFiles(onChange, onError) {
+      watchCount++
+      if (watchMode === 'silent') return () => {}
+      if (watchMode === 'error') {
+        onError(new Error('watch failed'))
+        return () => {}
+      }
       watchers.add(onChange)
       onChange([...files.values()].map((file) => ({ type: 'saved', file: copy(file) })))
       return () => watchers.delete(onChange)
@@ -61,6 +70,10 @@ function fakeRemote() {
     setOnline: (value: boolean) => {
       online = value
     },
+    setWatchMode: (mode: typeof watchMode) => {
+      watchMode = mode
+    },
+    watchCount: () => watchCount,
     otherSave(file: MindFile) {
       files.set(file.id, copy(file))
       if (online) emit([{ type: 'saved', file }])
@@ -263,5 +276,70 @@ describe('syncEngine', () => {
     await settle()
     expect(label(remote.files.get(file().id), rootId)).toBe('小')
     expect(tooLarge.at(-1)).toEqual([])
+  })
+
+  describe('首次同步結果', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    /** 只建立本機與同步引擎，不開檔 */
+    async function connectOnly(remote: ReturnType<typeof fakeRemote>, firstSyncTimeout = 1000) {
+      const local = createIndexedDbStorage(new IDBFactory(), 'test')
+      const errors: unknown[] = []
+      const engine = createSyncEngine(local, remote.store, { onError: (e) => errors.push(e), firstSyncTimeout })
+      const store = createEditorStore(newFile())
+      const session = createFileSession(store, engine.storage, { delay: DELAY })
+      const stop = engine.connect(session)
+      return { local, engine, session, stop, errors, result: engine.firstSync() }
+    }
+
+    it('收到雲端清單並合併進本機後回傳 synced，尚未開檔也能同步', async () => {
+      const remote = fakeRemote()
+      const cloud = { ...newFile(100), title: '雲端' }
+      remote.files.set(cloud.id, cloud)
+      const { local, result } = await connectOnly(remote)
+      expect(await result).toBe<FirstSyncResult>('synced')
+      expect(await local.getFile(cloud.id)).toEqual(cloud)
+    })
+
+    it('連線時已離線：立即回傳 offline', async () => {
+      vi.stubGlobal('navigator', { onLine: false })
+      const remote = fakeRemote()
+      remote.setWatchMode('silent')
+      const { result } = await connectOnly(remote)
+      expect(await result).toBe<FirstSyncResult>('offline')
+    })
+
+    it('監聽失敗：回傳 failed', async () => {
+      const remote = fakeRemote()
+      remote.setWatchMode('error')
+      const { result, errors } = await connectOnly(remote)
+      expect(await result).toBe<FirstSyncResult>('failed')
+      expect(errors).toHaveLength(1)
+    })
+
+    it('超過等待上限：回傳 timeout', async () => {
+      const remote = fakeRemote()
+      remote.setWatchMode('silent')
+      const { result } = await connectOnly(remote, 20)
+      expect(await result).toBe<FirstSyncResult>('timeout')
+    })
+
+    it('監聽失敗後網路恢復：重新監聽並同步', async () => {
+      const win = new EventTarget()
+      vi.stubGlobal('window', win)
+      const remote = fakeRemote()
+      remote.setWatchMode('error')
+      const { local, engine, result } = await connectOnly(remote)
+      expect(await result).toBe<FirstSyncResult>('failed')
+      const cloud = { ...newFile(100), title: '雲端' }
+      remote.files.set(cloud.id, cloud)
+      remote.setWatchMode('normal')
+      win.dispatchEvent(new Event('online'))
+      await engine.idle()
+      expect(remote.watchCount()).toBe(2)
+      expect(await local.getFile(cloud.id)).toEqual(cloud)
+    })
   })
 })
