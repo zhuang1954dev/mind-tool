@@ -1,11 +1,11 @@
 ---
 name: bugfix
-description: Bug 修正流程：描述 → 重現（失敗測試）→ 找出原因 → 修正方案 → 修正與驗證 → 紀錄結案。進度記在 GitHub bug issue 的步驟勾選框，完成後在 issue 留下結案紀錄。不帶參數時接續開啟中的 bug issue。
+description: Bug 修正流程：描述 → 重現（失敗測試）→ 找出原因 → 修正方案 → 修正與驗證。進度記在 GitHub bug issue 的步驟勾選框，完成後關閉 issue。不帶參數時接續開啟中的 bug issue。
 argument-hint: [bug 描述]（不帶參數＝接續進度）
 disable-model-invocation: true
 ---
 
-# bugfix：描述 → 重現 → 原因 → 方案 → 修正驗證 → 紀錄
+# bugfix：描述 → 重現 → 原因 → 方案 → 修正驗證
 
 收到 bug 時**不要直接動手修**。依下列步驟進行；標示 🛑 的地方必須停下，等使用者回覆後才繼續。
 
@@ -16,7 +16,6 @@ disable-model-invocation: true
 | 範本 | 用途 |
 |---|---|
 | `issue-body.md` | bug issue 內文格式與標記規則（第一、二步） |
-| `bug-record.md` | 結案紀錄留言格式（B6） |
 
 **核心原則**
 
@@ -27,7 +26,7 @@ disable-model-invocation: true
 
 ## 第一步：判斷狀態
 
-查詢開啟中、帶 `bug` label、且內文有 B1～B6 步驟清單的 issue：
+查詢開啟中、帶 `bug` label、且內文有 B1～B5 步驟清單的 issue：
 
 | 情況 | 行為 |
 |---|---|
@@ -43,7 +42,7 @@ disable-model-invocation: true
 - 若和開啟中的需求 issue 有關，在內文寫上「相關需求：#<編號>」。
 - 建立後回報 issue 連結，提示「輸入『繼續』執行 B2」。🛑
 
-## 第三步：逐步執行（B2～B6）
+## 第三步：逐步執行（B2～B5）
 
 使用者說「繼續」後，**一次只做一個步驟**，每個步驟開始前先說明要做什麼。勾選步驟一律編輯 issue 內文。
 
@@ -79,20 +78,15 @@ disable-model-invocation: true
 - commit（subject 結尾加 `(#<編號>)`）並 push，開 PR（內文第一行 `Closes #<編號>`）。
 - 加上 `needs-confirmation`，交出 PR 連結、驗證結果與需要使用者核對的重點（例如需要人工實測的部分）。🛑
   - 使用者要求修改 → 在同一個 branch 修改並 push；已合併時重新開啟 issue 修正。🛑 繼續等待。
-  - 使用者確認 → 移除 `needs-confirmation` 並勾選 B5。
-
-### B6 紀錄與結案
-
-- 提議結案：「#<編號> <bug 標題> 已修正，是否留下結案紀錄？」🛑
-- 確認後讀取 `bug-record.md`，在 bug issue 留下結案紀錄留言，勾選 B6。
-- issue 尚未因 PR 合併而關閉時，以 completed 關閉。
-- 有「相關需求」時，在該需求 issue 留言一行連結指向此 bug issue。
-- 回報「#<編號> <bug 標題> 已完成並結案」。
+  - 使用者確認 → 移除 `needs-confirmation` 並勾選 B5，接著：
+    - issue 尚未因 PR 合併而關閉時，以 completed 關閉。
+    - 有「相關需求」時，在該需求 issue 留言一行連結指向此 bug issue。
+    - 回報「#<編號> <bug 標題> 已完成並結案」。
 
 ## 其他規則
 
 - 執行中發現原因或範圍和原本判斷不同，先說明並提議調整。🛑 確認後才修改 issue。
-- 使用者決定不修（例如維持現狀、改由其他需求處理）時，依 `bug-record.md` 的「不修正」格式留言，並依 `issue-workflow.md` §6 結案。
+- 使用者決定不修（例如維持現狀、改由其他需求處理）時，依 `issue-workflow.md` §6「不修正」結案。
 - 若 bug issue 有交接留言，開始執行第一個動作後刪除該留言。
 
 ## 交接指令
