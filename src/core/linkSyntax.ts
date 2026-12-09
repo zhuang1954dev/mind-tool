@@ -11,7 +11,8 @@ export interface LinkAt {
 const ACCEPTED_SCHEME = /^(https?:\/\/|mailto:)/i
 /** 其他網址開頭（冒號後接數字視為主機的 port，不算開頭） */
 const OTHER_SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i
-const LABEL_SPECIAL = /[\\*~`[\]()]/g
+/** 只跳脫解析需要的字元；[ 與 ( 不跳脫，避免 \[ \( 被當成公式 */
+const LABEL_SPECIAL = /[\\*~`\]]/g
 const LABEL_ESCAPED = /\\([\\*~`[\]()])/g
 
 /** 範圍 [from, to] 所在的連結；游標剛好在連結前後邊界上不算 */

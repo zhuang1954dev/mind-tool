@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseInline } from './inlineMarks'
+import { textToFormula } from './plainTextFormula'
 import { escapeLinkLabel, findLinkAt, formatLink, normalizeUrl, unescapeLinkLabel } from './linkSyntax'
 
 describe('findLinkAt', () => {
@@ -77,6 +78,11 @@ describe('formatLink', () => {
     const leaves = parseInline(formatLink(label, url))
     expect(leaves.map((leaf) => leaf.text).join('')).toBe(label)
     expect(leaves.every((leaf) => leaf.link === url)).toBe(true)
+  })
+
+  it('跳脫後不會被當成公式', () => {
+    const link = formatLink('a [b] (c)', 'https://x.com')
+    expect(textToFormula([{ type: 'text', text: link }])).toEqual([{ type: 'text', text: link }])
   })
 
   it('名稱中的換行改為空白', () => {
