@@ -8,16 +8,8 @@ import { createId } from '../core/id'
 import { exportFileName } from '../export/fileName'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
 import { useEditorState } from '../store/useEditor'
+import { TIME_FORMAT } from './fileTime'
 import './FilePanel.css'
-
-const TIME_FORMAT: Intl.DateTimeFormatOptions = {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-}
 
 interface Props {
   store: EditorStore

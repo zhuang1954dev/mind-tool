@@ -9,9 +9,8 @@ export const NEW_FILE_TITLE = '未命名'
 export { NEW_ROOT_TEXT }
 const SAVE_DELAY = 500
 
+/** 建立時不開啟任何檔案（不存檔、不上傳），由 open 或 create 開啟 */
 export interface FileSession {
-  /** 開啟最近編輯的檔案，沒有檔案時新增一個；重複呼叫回傳同一個 Promise */
-  start(): Promise<void>
   list(): Promise<FileSummary[]>
   open(id: string): Promise<void>
   create(): Promise<void>
@@ -24,7 +23,7 @@ export interface FileSession {
   /** 將圖片存到目前檔案，回傳圖片 ID */
   saveImage(blob: Blob): Promise<string>
   loadImage(id: string): Promise<Blob | undefined>
-  /** 目前開啟的檔案 ID */
+  /** 目前開啟的檔案 ID，尚未開啟時為空字串 */
   openFileId(): string
   /** 沒有節點在編輯中時完成 */
   whenIdle(): Promise<void>
@@ -45,7 +44,6 @@ export function createFileSession(
 ): FileSession {
   let saved: MindFile | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
-  let starting: Promise<void> | undefined
 
   const present = () => currentFile(store.getState())
 
@@ -89,10 +87,6 @@ export function createFileSession(
   })
 
   return {
-    start() {
-      starting ??= openLatest()
-      return starting
-    },
     list: () => storage.listFiles(),
     async open(id) {
       if (id === present().id) return
@@ -137,7 +131,7 @@ export function createFileSession(
     async loadImage(id) {
       return (await storage.getAsset(id))?.blob
     },
-    openFileId: () => present().id,
+    openFileId: () => (saved === null ? '' : present().id),
     whenIdle() {
       if (store.getState().editingId === null) return Promise.resolve()
       return new Promise((resolve) => {

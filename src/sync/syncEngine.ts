@@ -21,7 +21,14 @@ export interface SyncEngine {
   push(): void
   /** 等目前排入的同步工作都完成 */
   idle(): Promise<void>
+  /** 目前連線的首次同步結果：收到雲端第一份清單並合併完成、連線時已離線、監聽失敗或逾時，先發生者為準 */
+  firstSync(): Promise<FirstSyncResult>
 }
+
+export type FirstSyncResult = 'synced' | 'offline' | 'failed' | 'timeout'
+
+/** 首次同步等待上限 */
+export const FIRST_SYNC_TIMEOUT = 10_000
 
 /** 雲端每筆資料上限約 1 MB，超過的檔案不上傳 */
 export const MAX_FILE_BYTES = 1_000_000
@@ -32,12 +39,13 @@ interface Options {
   onError?: (error: unknown) => void
   /** 太大無法同步的檔案改變時通知（標題清單） */
   onTooLarge?: (titles: string[]) => void
+  firstSyncTimeout?: number
 }
 
 export function createSyncEngine(
   local: MindStorage & SyncStorage,
   remote: RemoteStore,
-  { onError = console.error, onTooLarge }: Options = {},
+  { onError = console.error, onTooLarge, firstSyncTimeout = FIRST_SYNC_TIMEOUT }: Options = {},
 ): SyncEngine {
   const tooLarge = new Map<string, string>()
   const markTooLarge = (file: MindFile, large: boolean) => {
@@ -51,6 +59,7 @@ export function createSyncEngine(
   let pushQueued = false
   /** 收到雲端第一份清單後才開始上傳 */
   let ready = false
+  let firstSync: Promise<FirstSyncResult> = new Promise(() => {})
 
   /** 同步工作依序執行，避免上傳與合併互相覆蓋 */
   const run = (task: () => Promise<void>) => {
@@ -167,33 +176,69 @@ export function createSyncEngine(
     storage,
     connect(next) {
       target = next
-      let synced: string[] = []
-      run(async () => {
-        synced = (await local.listSyncRecords()).filter((r) => r.base && !r.deleted).map((r) => r.fileId)
+      let finishFirst: (result: FirstSyncResult) => void = () => {}
+      firstSync = new Promise((resolve) => {
+        finishFirst = resolve
       })
-      let first = true
-      const stop = remote.watchFiles((received) => {
-        // 舊版格式（沒有畫布）的雲端檔案不讀取
-        const changes = received.filter((change) => change.type === 'deleted' || Array.isArray(change.file.canvases))
-        const initial = first
-        first = false
-        run(async () => {
-          if (initial) await receiveInitial(changes, synced)
-          for (const change of changes) {
-            if (change.type === 'deleted') await removeLocal(change.id)
-            else if (await absorb(change.file)) push()
-          }
-          if (initial) {
-            ready = true
-            push()
-          }
-        })
-      }, onError)
+      const finish = (result: FirstSyncResult) => {
+        clearTimeout(timer)
+        finishFirst(result)
+      }
+      const timer = setTimeout(() => finish('timeout'), firstSyncTimeout)
       const hasWindow = typeof window !== 'undefined'
-      if (hasWindow) window.addEventListener('online', push)
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) finish('offline')
+
+      let stopWatch = () => {}
+      let failed = false
+      /** 監聽雲端；監聽失敗後由 online 事件重新監聽 */
+      const watch = () => {
+        failed = false
+        let synced: string[] = []
+        run(async () => {
+          synced = (await local.listSyncRecords()).filter((r) => r.base && !r.deleted).map((r) => r.fileId)
+        })
+        let first = true
+        stopWatch = remote.watchFiles(
+          (received) => {
+            // 舊版格式（沒有畫布）的雲端檔案不讀取
+            const changes = received.filter(
+              (change) => change.type === 'deleted' || Array.isArray(change.file.canvases),
+            )
+            const initial = first
+            first = false
+            run(async () => {
+              if (initial) await receiveInitial(changes, synced)
+              for (const change of changes) {
+                if (change.type === 'deleted') await removeLocal(change.id)
+                else if (await absorb(change.file)) push()
+              }
+              if (initial) {
+                ready = true
+                push()
+                finish('synced')
+              }
+            })
+          },
+          (error) => {
+            failed = true
+            onError(error)
+            finish('failed')
+          },
+        )
+      }
+      watch()
+      const onOnline = () => {
+        if (failed) {
+          stopWatch()
+          watch()
+        }
+        push()
+      }
+      if (hasWindow) window.addEventListener('online', onOnline)
       return () => {
-        stop()
-        if (hasWindow) window.removeEventListener('online', push)
+        clearTimeout(timer)
+        stopWatch()
+        if (hasWindow) window.removeEventListener('online', onOnline)
         target = null
         ready = false
       }
@@ -206,5 +251,6 @@ export function createSyncEngine(
         await current
       } while (current !== queue)
     },
+    firstSync: () => firstSync,
   }
 }

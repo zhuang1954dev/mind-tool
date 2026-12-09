@@ -17,28 +17,38 @@ function setup() {
 }
 
 describe('fileSession', () => {
-  it('沒有檔案時 start 新增並儲存一個檔案', async () => {
+  it('建立時不開啟也不新增檔案，編輯暫存內容不會存檔', async () => {
+    const { storage, store, session } = setup()
+    const older = newFile(100)
+    await storage.saveFile(older)
+    expect(session.openFileId()).toBe('')
+    store.addChild()
+    await wait(DELAY * 3)
+    await session.flush()
+    expect((await storage.listFiles()).map((f) => f.id)).toEqual([older.id])
+  })
+
+  it('create 新增「未命名」檔案並開啟', async () => {
     const { storage, session, file } = setup()
-    await session.start()
+    await session.create()
     expect(file().title).toBe(NEW_FILE_TITLE)
     expect(file().canvases[0].nodes[file().canvases[0].rootId].content).toEqual([{ type: 'text', text: NEW_ROOT_TEXT }])
+    expect(session.openFileId()).toBe(file().id)
     expect((await storage.listFiles()).map((f) => f.id)).toEqual([file().id])
   })
 
-  it('start 開啟最近更新的檔案，重複呼叫只執行一次', async () => {
+  it('尚未開檔時 open 開啟指定檔案', async () => {
     const { storage, session, file } = setup()
-    const older = { ...newFile(100), title: '舊' }
-    const newer = { ...newFile(200), title: '新' }
-    await storage.saveFile(older)
-    await storage.saveFile(newer)
-    await Promise.all([session.start(), session.start()])
-    expect(file().id).toBe(newer.id)
-    expect(await storage.listFiles()).toHaveLength(2)
+    const saved = newFile(100)
+    await storage.saveFile(saved)
+    await session.open(saved.id)
+    expect(file()).toEqual(saved)
+    expect(session.openFileId()).toBe(saved.id)
   })
 
   it('編輯停止後延遲自動存檔', async () => {
     const { storage, store, session, file } = setup()
-    await session.start()
+    await session.create()
     store.addChild()
     expect(await storage.getFile(file().id)).not.toEqual(file())
     await wait(DELAY * 3)
@@ -47,7 +57,7 @@ describe('fileSession', () => {
 
   it('flush 立即儲存', async () => {
     const { storage, store, session, file } = setup()
-    await session.start()
+    await session.create()
     store.addChild()
     await session.flush()
     expect(await storage.getFile(file().id)).toEqual(file())
@@ -55,7 +65,7 @@ describe('fileSession', () => {
 
   it('open 先存目前檔案，再開啟指定檔案並重設復原紀錄', async () => {
     const { storage, store, session, file } = setup()
-    await session.start()
+    await session.create()
     const other = newFile(100)
     await storage.saveFile(other)
     const firstId = file().id
@@ -69,7 +79,7 @@ describe('fileSession', () => {
 
   it('create 新增檔案並開啟', async () => {
     const { storage, session, file } = setup()
-    await session.start()
+    await session.create()
     const firstId = file().id
     await session.create()
     expect(file().id).not.toBe(firstId)
@@ -78,7 +88,7 @@ describe('fileSession', () => {
 
   it('rename 目前檔案時更新畫面與儲存，且不新增復原紀錄', async () => {
     const { storage, store, session, file } = setup()
-    await session.start()
+    await session.create()
     await session.rename(file().id, '專案')
     expect(file().title).toBe('專案')
     expect(store.getState().history.past).toHaveLength(0)
@@ -87,7 +97,7 @@ describe('fileSession', () => {
 
   it('rename 其他檔案時只修改儲存', async () => {
     const { storage, session, file } = setup()
-    await session.start()
+    await session.create()
     const other = newFile(100)
     await storage.saveFile(other)
     await session.rename(other.id, '其他')
@@ -97,7 +107,7 @@ describe('fileSession', () => {
 
   it('remove 其他檔案時保留目前檔案', async () => {
     const { storage, session, file } = setup()
-    await session.start()
+    await session.create()
     const other = newFile(100)
     await storage.saveFile(other)
     await session.remove(other.id)
@@ -106,7 +116,7 @@ describe('fileSession', () => {
 
   it('remove 目前檔案時開啟下一個最近的檔案，且未存的變更不會寫回', async () => {
     const { storage, store, session, file } = setup()
-    await session.start()
+    await session.create()
     const other = newFile(100)
     await storage.saveFile(other)
     const currentId = file().id
@@ -119,7 +129,7 @@ describe('fileSession', () => {
 
   it('remove 最後一個檔案時新增一個空白檔案', async () => {
     const { storage, session, file } = setup()
-    await session.start()
+    await session.create()
     const onlyId = file().id
     await session.remove(onlyId)
     expect(file().id).not.toBe(onlyId)
@@ -128,7 +138,7 @@ describe('fileSession', () => {
 
   it('saveImage 存到目前檔案，刪除檔案時一併刪除', async () => {
     const { session, file } = setup()
-    await session.start()
+    await session.create()
     const blob = new Blob(['png'], { type: 'image/png' })
     const id = await session.saveImage(blob)
     const loaded = await session.loadImage(id)
@@ -139,7 +149,7 @@ describe('fileSession', () => {
 
   it('importFile 儲存圖片與檔案後開啟，並先存目前檔案', async () => {
     const { storage, store, session, file } = setup()
-    await session.start()
+    await session.create()
     store.addChild()
     const before = file()
     const imported = { ...newFile(300), title: '匯入' }
