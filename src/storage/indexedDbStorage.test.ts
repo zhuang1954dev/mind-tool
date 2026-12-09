@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { addChild, createFile, updateContent } from '../core/operations'
+import { addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
 import { createIndexedDbStorage } from './indexedDbStorage'
 
 function setup() {
@@ -10,8 +10,9 @@ function setup() {
 
 function sampleFile(title: string, now: number) {
   const file = createFile(title, now)
-  const { file: withChild, nodeId } = addChild(file, file.rootId, now)
-  return updateContent(
+  const [canvas] = file.canvases
+  const { canvas: withChild, nodeId } = addChild(canvas, canvas.rootId, now)
+  const edited = updateContent(
     withChild,
     nodeId!,
     [
@@ -21,6 +22,7 @@ function sampleFile(title: string, now: number) {
     ],
     now,
   )
+  return replaceCanvas(file, edited)
 }
 
 describe('IndexedDB storage', () => {

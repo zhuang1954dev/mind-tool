@@ -2,7 +2,7 @@ import { sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
 import type { Asset, FileSummary, MindStorage, SyncRecord, SyncStorage } from './storage'
 
-const DB_NAME = 'mind-tool-v3'
+const DB_NAME = 'mind-tool-v4'
 const DB_VERSION = 1
 const FILES = 'files'
 const ASSETS = 'assets'

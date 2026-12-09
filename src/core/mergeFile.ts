@@ -1,4 +1,4 @@
-import type { MindFile, MindNode } from './model'
+import type { Canvas, MindFile, MindNode } from './model'
 
 type Nodes = Record<string, MindNode>
 
@@ -13,8 +13,8 @@ function pickNode(local: MindNode, remote: MindNode, base: MindNode | undefined)
   return remote.updatedAt > local.updatedAt ? remote : local
 }
 
-/** 只有一邊改過的欄位取那邊，都改過取檔案修改時間較晚者 */
-function pickField<T>(local: MindFile, remote: MindFile, base: MindFile | undefined, value: (file: MindFile) => T): T {
+/** 只有一邊改過的欄位取那邊，都改過取修改時間較晚者 */
+function pickField<F extends { updatedAt: number }, T>(local: F, remote: F, base: F | undefined, value: (item: F) => T): T {
   if (base) {
     if (value(local) === value(base)) return value(remote)
     if (value(remote) === value(base)) return value(local)
@@ -73,10 +73,10 @@ function repairTree(nodes: Nodes, rootId: string, local: Nodes, remote: Nodes): 
 }
 
 /**
- * 以上次同步的版本（base）為基準合併本機與雲端：一個節點一個節點比對，
+ * 以上次同步的版本（base）為基準合併同一個畫布：一個節點一個節點比對，
  * 同一節點都改過取修改時間較晚者；一邊刪除、一邊修改時保留修改的節點（含祖先與子孫）
  */
-export function mergeFile(base: MindFile | undefined, local: MindFile, remote: MindFile): MindFile {
+export function mergeCanvas(base: Canvas | undefined, local: Canvas, remote: Canvas): Canvas {
   const baseNodes = base?.nodes ?? {}
   const nodes: Nodes = {}
   const rescued: [string, Nodes][] = []
@@ -95,9 +95,39 @@ export function mergeFile(base: MindFile | undefined, local: MindFile, remote: M
 
   return {
     ...local,
-    title: pickField(local, remote, base, (file) => file.title),
-    layout: pickField(local, remote, base, (file) => file.layout),
+    title: pickField(local, remote, base, (canvas) => canvas.title),
+    layout: pickField(local, remote, base, (canvas) => canvas.layout),
     nodes: repairTree(nodes, local.rootId, local.nodes, remote.nodes),
+    updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+  }
+}
+
+/**
+ * 合併本機與雲端的檔案：兩邊都有的畫布逐一合併；只有一邊有的畫布，
+ * 上次同步時沒有就是新增（保留），有就是另一邊刪除（這邊改過才保留）。
+ * 順序依本機，雲端新增的畫布補在後面
+ */
+export function mergeFile(base: MindFile | undefined, local: MindFile, remote: MindFile): MindFile {
+  const byId = (file: MindFile | undefined) => new Map((file?.canvases ?? []).map((canvas) => [canvas.id, canvas]))
+  const baseCanvases = byId(base)
+  const remoteCanvases = byId(remote)
+  const localIds = new Set(local.canvases.map((canvas) => canvas.id))
+  const canvases: Canvas[] = []
+  const keepOneSide = (canvas: Canvas) => {
+    const b = baseCanvases.get(canvas.id)
+    if (!b || canvas.updatedAt !== b.updatedAt) canvases.push(canvas)
+  }
+  for (const canvas of local.canvases) {
+    const r = remoteCanvases.get(canvas.id)
+    if (r) canvases.push(mergeCanvas(baseCanvases.get(canvas.id), canvas, r))
+    else keepOneSide(canvas)
+  }
+  for (const canvas of remote.canvases) if (!localIds.has(canvas.id)) keepOneSide(canvas)
+
+  return {
+    ...local,
+    title: pickField(local, remote, base, (file) => file.title),
+    canvases: canvases.length > 0 ? canvases : local.canvases,
     createdAt: Math.min(local.createdAt, remote.createdAt),
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
   }

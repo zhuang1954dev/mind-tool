@@ -22,7 +22,7 @@ function Workspace({ uid }: { uid: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
   const [engine] = useState(() =>
-    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v3-${uid}`), createFirestoreRemote(firestore, uid), {
+    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`), createFirestoreRemote(firestore, uid), {
       onTooLarge: setTooLarge,
     }),
   )

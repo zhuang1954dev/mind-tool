@@ -1,6 +1,6 @@
 import type { ClipNode } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
-import type { ImageSegment, MindFile, Segment } from '../core/model'
+import type { Canvas, ImageSegment, Segment } from '../core/model'
 import { formulaToText, parseFormulaText } from '../core/plainTextFormula'
 
 /** 標題最多 6 級：根節點為 #，第 5 層為 ######，更深改為清單 */
@@ -32,7 +32,7 @@ function unescapeLine(line: string): string {
 }
 
 /** 心智圖轉為完整 Markdown：標題層級、段落、$...$ 公式、圖片以相對路徑引用 */
-export function toMarkdownDoc(file: MindFile, extensionOf: (assetId: string) => string = () => 'png'): MarkdownDoc {
+export function toMarkdownDoc(canvas: Canvas, extensionOf: (assetId: string) => string = () => 'png'): MarkdownDoc {
   const images: DocImage[] = []
   const pathOf = (image: ImageSegment) => {
     let found = images.find((item) => item.assetId === image.assetId)
@@ -63,7 +63,7 @@ export function toMarkdownDoc(file: MindFile, extensionOf: (assetId: string) => 
 
   const blocks: { item: boolean; text: string }[] = []
   const walk = (id: string, depth: number) => {
-    const node = file.nodes[id]
+    const node = canvas.nodes[id]
     const [first, ...rest] = linesOf(node.content)
     const body = rest.filter((line) => line !== '').map(escapeLine)
     if (depth <= MAX_HEADING_DEPTH) {
@@ -76,7 +76,7 @@ export function toMarkdownDoc(file: MindFile, extensionOf: (assetId: string) => 
     }
     node.children.forEach((child) => walk(child, depth + 1))
   }
-  walk(file.rootId, 0)
+  walk(canvas.rootId, 0)
 
   let text = ''
   blocks.forEach((block, i) => {
