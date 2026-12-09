@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import type { MindFile } from '../core/model'
-import { updateContent } from '../core/operations'
+import { replaceCanvas, updateContent } from '../core/operations'
 import { createIndexedDbStorage } from '../storage/indexedDbStorage'
 import type { Asset } from '../storage/storage'
 import { createEditorStore, currentFile } from '../store/editorStore'
@@ -95,17 +95,23 @@ async function setup(remote = fakeRemote(), prepare?: (storage: ReturnType<typeo
   return { remote, local, engine, store, session, stop, settle, file, errors, tooLarge }
 }
 
+/** 修改第一個畫布的根節點文字 */
+const editRoot = (file: MindFile, value: string, now: number) => {
+  const [canvas] = file.canvases
+  return replaceCanvas(file, updateContent(canvas, canvas.rootId, text(value), now))
+}
+
 const label = (file: MindFile | undefined, id: string) => {
-  const segment = file?.nodes[id]?.content[0]
+  const segment = file?.canvases[0].nodes[id]?.content[0]
   return segment?.type === 'text' ? segment.text : undefined
 }
 
 describe('syncEngine', () => {
   it('本機存檔後上傳到雲端，不再待上傳', async () => {
     const { remote, local, store, file, settle } = await setup()
-    store.updateContent(file().rootId, text('改'))
+    store.updateContent(file().canvases[0].rootId, text('改'))
     await settle()
-    expect(label(remote.files.get(file().id), file().rootId)).toBe('改')
+    expect(label(remote.files.get(file().id), file().canvases[0].rootId)).toBe('改')
     expect((await local.listSyncRecords()).every((record) => !record.pending)).toBe(true)
   })
 
@@ -124,22 +130,22 @@ describe('syncEngine', () => {
     store.stopEditing()
     await settle()
     const child = store.getState().selectedId!
-    remote.otherSave(updateContent(file(), file().rootId, text('別台改'), Date.now() + 1000))
+    remote.otherSave(editRoot(file(), '別台改', Date.now() + 1000))
     await settle()
-    expect(label(file(), file().rootId)).toBe('別台改')
+    expect(label(file(), file().canvases[0].rootId)).toBe('別台改')
     expect(store.getState().history.past).toEqual([])
     expect(store.getState().selectedId).toBe(child)
   })
 
   it('編輯中收到其他裝置的修改，等編輯結束才套用', async () => {
     const { remote, store, file, settle, engine } = await setup()
-    const rootId = file().rootId
+    const rootId = file().canvases[0].rootId
     store.addChild()
     store.stopEditing()
     await settle()
     const child = store.getState().selectedId!
     store.startEditing(child)
-    remote.otherSave(updateContent(file(), rootId, text('別台改'), Date.now() + 1000))
+    remote.otherSave(editRoot(file(), '別台改', Date.now() + 1000))
     await wait(DELAY * 3)
     expect(store.getState().editingId).toBe(child)
     store.updateContent(child, text('本機改'))
@@ -158,13 +164,13 @@ describe('syncEngine', () => {
     remote.setOnline(false)
     store.updateContent(child, text('本機改'))
     await settle()
-    remote.otherSave(updateContent(remote.files.get(file().id)!, file().rootId, text('別台改'), Date.now() + 1000))
+    remote.otherSave(editRoot(remote.files.get(file().id)!, '別台改', Date.now() + 1000))
     remote.setOnline(true)
     engine.push()
     await settle()
     const cloud = remote.files.get(file().id)
-    expect([label(cloud, file().rootId), label(cloud, child)]).toEqual(['別台改', '本機改'])
-    expect([label(file(), file().rootId), label(file(), child)]).toEqual(['別台改', '本機改'])
+    expect([label(cloud, file().canvases[0].rootId), label(cloud, child)]).toEqual(['別台改', '本機改'])
+    expect([label(file(), file().canvases[0].rootId), label(file(), child)]).toEqual(['別台改', '本機改'])
   })
 
   it('其他裝置刪除目前開啟的檔案：本機也刪除並改開其他檔案', async () => {
@@ -197,7 +203,7 @@ describe('syncEngine', () => {
     await session.open(first)
     await settle()
     remote.setOnline(false)
-    store.updateContent(file().rootId, text('離線改'))
+    store.updateContent(file().canvases[0].rootId, text('離線改'))
     await settle()
     remote.otherDelete(first)
     remote.setOnline(true)
@@ -219,6 +225,14 @@ describe('syncEngine', () => {
     expect(remote.files.get(fresh.id)?.title).toBe('只在本機')
   })
 
+  it('舊版格式（沒有畫布）的雲端檔案不讀取', async () => {
+    const { remote, local, settle } = await setup()
+    const old = { id: 'old', title: '舊版', rootId: 'r', nodes: {}, layout: 'mindmap', createdAt: 1, updatedAt: 1 }
+    remote.otherSave(old as unknown as MindFile)
+    await settle()
+    expect(await local.getFile('old')).toBeUndefined()
+  })
+
   it('圖片：本機新增的上傳，本機沒有的向雲端取得', async () => {
     const { remote, session, settle } = await setup()
     const id = await session.saveImage(new Blob(['本機圖']))
@@ -233,13 +247,13 @@ describe('syncEngine', () => {
     store.addChild()
     store.stopEditing()
     await settle()
-    expect(Object.keys(remote.files.get(file().id)!.nodes)).toHaveLength(2)
+    expect(Object.keys(remote.files.get(file().id)!.canvases[0].nodes)).toHaveLength(2)
     expect((await local.listSyncRecords()).every((record) => !record.pending)).toBe(true)
   })
 
   it('檔案太大時不上傳、保留待上傳並通知；變小後上傳並清除通知', async () => {
     const { remote, local, store, file, settle, tooLarge } = await setup()
-    const rootId = file().rootId
+    const rootId = file().canvases[0].rootId
     store.updateContent(rootId, text('x'.repeat(MAX_FILE_BYTES)))
     await settle()
     expect(label(remote.files.get(file().id), rootId)).not.toMatch(/^x+$/)

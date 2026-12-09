@@ -3,10 +3,10 @@ import type { MindFile } from '../core/model'
 import { createFile, renameFile } from '../core/operations'
 import type { FileSummary, MindStorage } from '../storage/storage'
 import type { EditorStore } from './editorStore'
-import { currentFile } from './editorStore'
+import { NEW_ROOT_TEXT, currentFile } from './editorStore'
 
 export const NEW_FILE_TITLE = '未命名'
-export const NEW_ROOT_TEXT = '中心主題'
+export { NEW_ROOT_TEXT }
 const SAVE_DELAY = 500
 
 export interface FileSession {
