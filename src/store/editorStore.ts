@@ -28,6 +28,8 @@ export interface EditorStore {
   updateContent(id: string, content: Segment[]): void
   moveNode(id: string, parentId: string, index: number): void
   setCollapsed(id: string, collapsed: boolean): void
+  /** 全部收合（保留根節點與第一層）或全部展開 */
+  setAllCollapsed(collapsed: boolean): void
   setLayout(layout: Layout): void
   /** 套用樣式到選取節點 */
   setStyle(patch: Partial<NodeStyle>): void
@@ -53,6 +55,16 @@ function isVisible(file: MindFile, id: string): boolean {
     parentId = parent.parentId
   }
   return id in file.nodes
+}
+
+function firstLevelAncestor(file: MindFile, id: string): string {
+  let current = id
+  let parentId = file.nodes[current].parentId
+  while (parentId !== null && file.nodes[parentId].parentId !== null) {
+    current = parentId
+    parentId = file.nodes[current].parentId
+  }
+  return current
 }
 
 function nextSelectionAfterDelete(file: MindFile, id: string): string {
@@ -157,6 +169,12 @@ export function createEditorStore(file: MindFile): EditorStore {
       const selectedId =
         state.selectedId && isVisible(next, state.selectedId) ? state.selectedId : id
       apply(next, selectedId)
+    },
+    setAllCollapsed(collapsed) {
+      const next = ops.setAllCollapsed(currentFile(state), collapsed)
+      if (next === currentFile(state)) return
+      const { selectedId } = state
+      apply(next, selectedId && !isVisible(next, selectedId) ? firstLevelAncestor(next, selectedId) : selectedId)
     },
     setLayout(layout) {
       const next = ops.setLayout(currentFile(state), layout)

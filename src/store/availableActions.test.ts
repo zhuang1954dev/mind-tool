@@ -27,6 +27,8 @@ describe('getAvailableActions', () => {
       delete: false,
       toggleCollapse: false,
       collapsed: false,
+      expandAll: false,
+      collapseAll: true,
       undo: false,
       redo: false,
     })
@@ -75,5 +77,12 @@ describe('getAvailableActions', () => {
     expect(actions(store)).toMatchObject({ undo: true, redo: false })
     store.undo()
     expect(actions(store)).toMatchObject({ undo: false, redo: true })
+  })
+
+  it('全部展開／全部收合依是否有節點會改變', () => {
+    const { store } = setup()
+    expect(actions(store)).toMatchObject({ expandAll: false, collapseAll: true })
+    store.setAllCollapsed(true)
+    expect(actions(store)).toMatchObject({ expandAll: true, collapseAll: false })
   })
 })

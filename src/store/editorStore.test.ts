@@ -256,4 +256,33 @@ describe('editorStore', () => {
     store.pasteChildren(rootId, [])
     expect(store.getState().history.past).toHaveLength(0)
   })
+
+  it('setAllCollapsed 一步復原；沒有變動時不新增紀錄', () => {
+    const { store, a } = setup()
+    const before = store.getState().history
+    store.setAllCollapsed(false)
+    expect(store.getState().history).toBe(before)
+    store.setAllCollapsed(true)
+    expect(file(store).nodes[a].collapsed).toBe(true)
+    store.undo()
+    expect(file(store).nodes[a].collapsed).toBe(false)
+    store.setAllCollapsed(true)
+    store.setAllCollapsed(false)
+    expect(file(store).nodes[a].collapsed).toBe(false)
+  })
+
+  it('setAllCollapsed 後選取的節點被隱藏時改選第一層祖先', () => {
+    const { store, a, a1 } = setup()
+    store.select(a1)
+    store.addChild()
+    store.setAllCollapsed(true)
+    expect(store.getState().selectedId).toBe(a)
+  })
+
+  it('setAllCollapsed 後選取的節點仍可見時不變', () => {
+    const { store, b } = setup()
+    store.select(b)
+    store.setAllCollapsed(true)
+    expect(store.getState().selectedId).toBe(b)
+  })
 })
