@@ -54,7 +54,7 @@ describe('toMarkdownDoc', () => {
         [[text('電磁學'), image('a'), image('b', 80, 40)], []],
       ],
     ])
-    const doc = toMarkdownDoc(file, (id) => (id === 'b' ? 'jpg' : 'png'))
+    const doc = toMarkdownDoc(file, { extensionOf: (id) => (id === 'b' ? 'jpg' : 'png') })
     expect(doc.text).toBe(
       [
         '# 物理',
