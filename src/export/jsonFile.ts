@@ -1,6 +1,7 @@
 import { isSegment } from '../core/clipboardTree'
 import { remapCanvasLinks } from '../core/linkSyntax'
 import type { Canvas, MindFile, MindNode, Segment } from '../core/model'
+import { sanitizeStyle } from '../core/nodeStyle'
 
 export const EXPORT_FORMAT = 'mind-tool'
 export const EXPORT_VERSION = 2
@@ -151,6 +152,7 @@ function renewCanvas(canvas: Canvas, ids: IdMaps): Canvas {
       parentId: node.parentId === null ? null : ids.nodes.get(node.parentId)!,
       children: node.children.map((child) => ids.nodes.get(child)!),
       content: node.content.map((segment) => renewSegment(segment, ids)),
+      style: sanitizeStyle(node.style),
     }
   }
   return { ...canvas, id: ids.canvases.get(canvas.id)!, rootId: ids.nodes.get(canvas.rootId)!, nodes }

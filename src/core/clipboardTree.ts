@@ -1,6 +1,7 @@
 import { normalizeContent, plainText } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode, NodeStyle, Segment } from './model'
+import { sanitizeStyle } from './nodeStyle'
 
 /** 複製出來的分支（不含 ID） */
 export interface ClipNode {
@@ -44,7 +45,7 @@ export function insertTrees(
       children: [],
       content: normalizeContent(tree.content),
       collapsed: tree.collapsed && tree.children.length > 0,
-      style: { ...tree.style },
+      style: sanitizeStyle(tree.style),
       updatedAt: now,
     }
     nodes[id] = node
