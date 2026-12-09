@@ -61,3 +61,36 @@ export function unescapeLinkLabel(label: string): string {
 export function formatLink(label: string, url: string): string {
   return `[${escapeLinkLabel(label.trim() || url)}](${url})`
 }
+
+/** 連到畫布或畫布中的節點：canvas:<畫布 ID>，或 canvas:<畫布 ID>#<節點 ID> */
+export interface CanvasTarget {
+  canvasId: string
+  nodeId?: string
+}
+
+const CANVAS_LINK = /^canvas:([^#\s()]+)(?:#([^#\s()]+))?$/
+/** 文字中連結語法的網址部分是畫布連結 */
+const CANVAS_LINK_IN_TEXT = /\]\(canvas:([^#\s()]+)(?:#([^#\s()]+))?\)/g
+
+export function canvasLinkUrl({ canvasId, nodeId }: CanvasTarget): string {
+  return nodeId ? `canvas:${canvasId}#${nodeId}` : `canvas:${canvasId}`
+}
+
+/** 解析畫布連結；不是畫布連結時回傳 null */
+export function parseCanvasLink(url: string): CanvasTarget | null {
+  const match = CANVAS_LINK.exec(url)
+  if (!match) return null
+  return match[2] ? { canvasId: match[1], nodeId: match[2] } : { canvasId: match[1] }
+}
+
+/** 把文字中畫布連結的 ID 換成新的；沒有對應的 ID 保留原樣 */
+export function remapCanvasLinks(text: string, canvasIds: Map<string, string>, nodeIds: Map<string, string>): string {
+  return text.replace(CANVAS_LINK_IN_TEXT, (_whole, canvasId: string, nodeId: string | undefined) => {
+    const target = {
+      canvasId: canvasIds.get(canvasId) ?? canvasId,
+      ...(nodeId ? { nodeId: nodeIds.get(nodeId) ?? nodeId } : {}),
+    }
+    return `](${canvasLinkUrl(target)})`
+  })
+}
+

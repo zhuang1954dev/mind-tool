@@ -2,6 +2,7 @@ import type { ClipNode } from '../core/clipboardTree'
 import { insertTrees } from '../core/clipboardTree'
 import { replaceTree } from '../core/replaceTree'
 import type { Canvas, Layout, MindFile, NodeStyle, Segment } from '../core/model'
+import type { CanvasTarget } from '../core/linkSyntax'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
@@ -15,7 +16,12 @@ export interface EditorState {
   canvasId: string
   selectedId: string | null
   editingId: string | null
+  /** 要移到畫面中央的節點（跳轉連結後設定，畫布置中後清除） */
+  focusId: string | null
 }
+
+/** 跳轉連結的結果：目標畫布或節點已刪除時通知使用者 */
+export type GoToResult = 'ok' | 'missing-canvas' | 'missing-node'
 
 export interface EditorStore {
   getState(): EditorState
@@ -45,6 +51,9 @@ export interface EditorStore {
   renameCanvas(canvasId: string, title: string): void
   /** 刪除畫布（最後一個不能刪）；刪除目前畫布時切換到相鄰的畫布 */
   deleteCanvas(canvasId: string): void
+  /** 跳到畫布或畫布中的節點：切換畫布，節點被收合時展開上層，選取並要求置中 */
+  goTo(target: CanvasTarget): GoToResult
+  clearFocus(): void
   undo(): void
   redo(): void
   /** 開啟另一個檔案：重設復原紀錄，顯示第一個畫布 */
@@ -115,6 +124,7 @@ export function createEditorStore(file: MindFile): EditorStore {
     canvasId: file.canvases[0].id,
     selectedId: file.canvases[0].rootId,
     editingId: null,
+    focusId: null,
   }
   const listeners = new Set<() => void>()
 
@@ -130,7 +140,7 @@ export function createEditorStore(file: MindFile): EditorStore {
     editingId: string | null = null,
     canvasId = state.canvasId,
   ) => {
-    setState({ history: history.commit(state.history, next), canvasId, selectedId, editingId })
+    setState({ history: history.commit(state.history, next), canvasId, selectedId, editingId, focusId: state.focusId })
   }
 
   const canvas = () => currentCanvas(state)
@@ -150,7 +160,7 @@ export function createEditorStore(file: MindFile): EditorStore {
     if (h === state.history) return
     const target = canvasAfterHistoryMove(state.history.present, h.present, state.canvasId)
     const selectedId = target.id === state.canvasId ? keepSelection(target, state.selectedId) : target.rootId
-    setState({ history: h, canvasId: target.id, selectedId, editingId: null })
+    setState({ history: h, canvasId: target.id, selectedId, editingId: null, focusId: null })
   }
 
   return {
@@ -248,6 +258,30 @@ export function createEditorStore(file: MindFile): EditorStore {
       const target = neighborCanvas(file, next, canvasId)
       apply(next, target.rootId, null, target.id)
     },
+    goTo({ canvasId, nodeId }) {
+      const target = ops.findCanvas(currentFile(state), canvasId)
+      if (!target) return 'missing-canvas'
+      if (nodeId && !target.nodes[nodeId]) {
+        setState({ ...state, canvasId, selectedId: target.rootId, editingId: null, focusId: target.rootId })
+        return 'missing-node'
+      }
+      const focusId = nodeId ?? target.rootId
+      const expanded = ops.expandAncestors(target, focusId)
+      if (expanded === target) setState({ ...state, canvasId, selectedId: focusId, editingId: null, focusId })
+      else {
+        setState({
+          history: history.commit(state.history, ops.replaceCanvas(currentFile(state), expanded)),
+          canvasId,
+          selectedId: focusId,
+          editingId: null,
+          focusId,
+        })
+      }
+      return 'ok'
+    },
+    clearFocus() {
+      if (state.focusId !== null) setState({ ...state, focusId: null })
+    },
     undo() {
       moveInHistory(history.undo(state.history))
     },
@@ -256,12 +290,18 @@ export function createEditorStore(file: MindFile): EditorStore {
     },
     loadFile(next) {
       const [first] = next.canvases
-      setState({ history: history.createHistory(next), canvasId: first.id, selectedId: first.rootId, editingId: null })
+      setState({
+        history: history.createHistory(next),
+        canvasId: first.id,
+        selectedId: first.rootId,
+        editingId: null,
+        focusId: null,
+      })
     },
     applyRemote(next) {
       const target = ops.findCanvas(next, state.canvasId) ?? next.canvases[0]
       const selectedId = state.selectedId && target.nodes[state.selectedId] ? state.selectedId : target.rootId
-      setState({ history: history.createHistory(next), canvasId: target.id, selectedId, editingId: null })
+      setState({ history: history.createHistory(next), canvasId: target.id, selectedId, editingId: null, focusId: null })
     },
     setTitle(title) {
       const present = ops.renameFile(state.history.present, title)

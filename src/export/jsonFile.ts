@@ -1,5 +1,6 @@
 import { isSegment } from '../core/clipboardTree'
-import type { Canvas, MindFile, MindNode } from '../core/model'
+import { remapCanvasLinks } from '../core/linkSyntax'
+import type { Canvas, MindFile, MindNode, Segment } from '../core/model'
 
 export const EXPORT_FORMAT = 'mind-tool'
 export const EXPORT_VERSION = 2
@@ -126,25 +127,33 @@ export interface ImportedFile {
   assets: { id: string; dataUrl: string }[]
 }
 
-/** 畫布與節點換新 ID，父子關係與內容中的圖片 ID 一併換掉 */
-function renewCanvas(canvas: Canvas, createId: () => string, assetIds: Map<string, string>): Canvas {
-  const nodeIds = new Map(Object.keys(canvas.nodes).map((id) => [id, createId()]))
+/** 匯入時的新舊 ID 對照 */
+interface IdMaps {
+  canvases: Map<string, string>
+  nodes: Map<string, string>
+  assets: Map<string, string>
+}
+
+function renewSegment(segment: Segment, ids: IdMaps): Segment {
+  if (segment.type === 'image' && ids.assets.has(segment.assetId)) return { ...segment, assetId: ids.assets.get(segment.assetId)! }
+  if (segment.type === 'text') return { ...segment, text: remapCanvasLinks(segment.text, ids.canvases, ids.nodes) }
+  return segment
+}
+
+/** 畫布與節點換新 ID，父子關係、圖片 ID 與畫布連結一併換掉 */
+function renewCanvas(canvas: Canvas, ids: IdMaps): Canvas {
   const nodes: Record<string, MindNode> = {}
   for (const node of Object.values(canvas.nodes)) {
-    const id = nodeIds.get(node.id)!
+    const id = ids.nodes.get(node.id)!
     nodes[id] = {
       ...node,
       id,
-      parentId: node.parentId === null ? null : nodeIds.get(node.parentId)!,
-      children: node.children.map((child) => nodeIds.get(child)!),
-      content: node.content.map((segment) =>
-        segment.type === 'image' && assetIds.has(segment.assetId)
-          ? { ...segment, assetId: assetIds.get(segment.assetId)! }
-          : segment,
-      ),
+      parentId: node.parentId === null ? null : ids.nodes.get(node.parentId)!,
+      children: node.children.map((child) => ids.nodes.get(child)!),
+      content: node.content.map((segment) => renewSegment(segment, ids)),
     }
   }
-  return { ...canvas, id: createId(), rootId: nodeIds.get(canvas.rootId)!, nodes }
+  return { ...canvas, id: ids.canvases.get(canvas.id)!, rootId: ids.nodes.get(canvas.rootId)!, nodes }
 }
 
 /** 匯入為新檔案：檔案、畫布、節點與圖片換新 ID，內容不變 */
@@ -156,7 +165,12 @@ export function prepareImport(data: ExportedFile, createId: () => string, now: n
     assetIds.set(oldId, id)
     assets.push({ id, dataUrl })
   }
-  const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, createId, assetIds))
+  const ids: IdMaps = {
+    canvases: new Map(data.file.canvases.map((canvas) => [canvas.id, createId()])),
+    nodes: new Map(data.file.canvases.flatMap((canvas) => Object.keys(canvas.nodes).map((id) => [id, createId()]))),
+    assets: assetIds,
+  }
+  const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, ids))
   return { file: { ...data.file, id: createId(), canvases, updatedAt: now }, assets }
 }
 

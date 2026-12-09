@@ -127,6 +127,20 @@ describe('JSON 匯入', () => {
     })
   })
 
+  it('匯入時畫布連結改指向新的畫布與節點 ID', async () => {
+    const file = sampleFile()
+    const [first, second] = file.canvases
+    const link = `[第二張](canvas:${second.id}#${second.rootId})`
+    const linked = replaceCanvas(file, updateContent(first, first.rootId, [{ type: 'text', text: link }], 100))
+    const data = await buildExport(linked, async () => undefined, 500)
+    let n = 0
+    const result = prepareImport(data, () => `new${++n}`, 900)
+    const [newFirst, newSecond] = result.file.canvases
+    expect(newFirst.nodes[newFirst.rootId].content).toEqual([
+      { type: 'text', text: `[第二張](canvas:${newSecond.id}#${newSecond.rootId})` },
+    ])
+  })
+
   it('data URL 還原為 Blob', async () => {
     const blob = new Blob([new Uint8Array([0, 1, 255])], { type: 'image/png' })
     const back = dataUrlToBlob(await blobToDataUrl(blob))

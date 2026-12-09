@@ -218,6 +218,17 @@ export function setCollapsed(
   )
 }
 
+/** 展開節點的所有上層節點，讓它可見 */
+export function expandAncestors(canvas: Canvas, nodeId: string, now: number = Date.now()): Canvas {
+  let result = canvas
+  let parentId = canvas.nodes[nodeId]?.parentId ?? null
+  while (parentId !== null) {
+    result = setCollapsed(result, parentId, false, now)
+    parentId = canvas.nodes[parentId].parentId
+  }
+  return result
+}
+
 /** 全部收合時的目標：非根節點且有子節點；全部展開時的目標：所有節點 */
 function collapseTarget(node: MindNode, collapsed: boolean): boolean {
   return collapsed ? node.parentId !== null && node.children.length > 0 : false
