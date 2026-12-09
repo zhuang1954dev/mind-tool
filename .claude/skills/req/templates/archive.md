@@ -4,6 +4,7 @@
 
 1. 在 `docs/specs/<檔名>.md` 尾端加上任務紀錄，格式如下。
 2. 依 `.claude/rules/issue-workflow.md` §6 關閉需求 issue；有交接留言時一併刪除。
+3. commit、push 後開 PR，把歸檔 commit 合併進 `main`（使用者確認歸檔即包含此 PR）。
 
 ---
 
