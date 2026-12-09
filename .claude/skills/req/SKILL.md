@@ -143,19 +143,25 @@ paths:
 
 一個批次一個 branch、一個 PR（見 `issue-workflow.md` §4）。依 milestone 順序執行，前一批的 PR 合併後才開始下一批。
 
-使用者說「開始」或「繼續」後，**一次只做一個 task**：在目前批次中，依序取第一個開啟中、尚未 commit（批次 branch 上沒有 subject 含 `(#<編號>)` 的 commit）、且「依賴」的 issue 都已完成（已關閉，或為同批次中已 commit 的 task）的 task。
+使用者說「開始」或「繼續」後，**自動依序完成目前批次的所有 task，task 之間不停下、不回報**：每次取第一個開啟中、尚未 commit（批次 branch 上沒有 subject 含 `(#<編號>)` 的 commit）、且「依賴」的 issue 都已完成（已關閉，或為同批次中已 commit 的 task）的 task。
 
 每個 task 的流程：
 
-1. 說明這個 task 的執行計畫。🛑 等使用者確認。
-2. 執行。若 task 改變使用者看得到的功能、操作方式或限制，讀取 `readme.md`，更新 `README.md` 對應段落，與程式放在同一個 commit；交出產出時一併說明 README 改了哪裡。
-3. commit（subject 結尾加 `(#<編號>)`）並 push 到批次 branch，不開 PR。
-4. 需確認 task：在 issue 加上 `needs-confirmation`，說明合併部署後需要核對的重點。
-5. 回報結果，提示「輸入『繼續』執行 #<下一個編號>」。🛑 停下等待。
+1. 執行。若 task 改變使用者看得到的功能、操作方式或限制，讀取 `readme.md`，更新 `README.md` 對應段落，與程式放在同一個 commit。
+2. 驗證：測試通過、建置成功，涉及 UI 時盡量實際操作確認。
+3. commit（subject 結尾加 `(#<編號>)`）並 push 到批次 branch。
+4. 需確認 task：在 issue 加上 `needs-confirmation`。
+
+只有以下情況中途停下，說明狀況並提出建議。🛑
+
+- 需求有多種合理解讀，且選錯會造成明顯返工。
+- 需要規格以外的決定（例如新增依賴套件、變更資料格式）。
+- 同一個錯誤修正 2 次仍失敗。
+- 發現 task 需要拆分、調整或新增（見「其他規則」）。
 
 批次的 task 全部 commit 後：
 
-1. 開批次 PR：內文每個 task 一行 `Closes #<編號>`，並列出需要核對的 task 與重點。🛑 等使用者合併並在部署環境核對。
+1. 開批次 PR：內文每個 task 一行 `Closes #<編號>`，並列出需要核對的 task 與重點。回報各 task 改了什麼、驗證結果、README 改了哪裡、合併部署後需要核對的重點。🛑 等使用者合併並在部署環境核對。
 2. 依核對結果處理：
    - 合併前要求修改 → 在批次 branch 修改並 push。🛑 繼續等待。
    - 合併後核對發現問題 → 重新開啟該 issue，併入下一批修正。
