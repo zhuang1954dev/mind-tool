@@ -5,7 +5,7 @@ import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
 import { currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import { commitEditing, indentEditing } from './editorBridge'
+import { commitEditing, indentEditing, openLinkEditing } from './editorBridge'
 import { FilePanel } from './FilePanel'
 import { FormulaPanel } from './FormulaPanel'
 import { ImagePanel } from './ImagePanel'
@@ -124,6 +124,13 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
                 enabled: true,
                 keepEditing: true,
                 run: () => indentEditing('outdent'),
+              },
+              {
+                label: '連結',
+                title: '插入或修改連結（Ctrl/⌘+K）',
+                enabled: true,
+                keepEditing: true,
+                run: openLinkEditing,
               },
             ],
           },

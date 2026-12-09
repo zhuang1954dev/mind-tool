@@ -4,6 +4,7 @@ import type { IndentDirection } from '../core/lineIndent'
 export interface ActiveEditor {
   commit(): void
   indent(direction: IndentDirection): void
+  openLink(): void
 }
 
 let active: ActiveEditor | null = null
@@ -21,4 +22,8 @@ export function commitEditing() {
 
 export function indentEditing(direction: IndentDirection) {
   active?.indent(direction)
+}
+
+export function openLinkEditing() {
+  active?.openLink()
 }
