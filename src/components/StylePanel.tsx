@@ -5,7 +5,8 @@ import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import { useCoverHeight } from './useCoverHeight'
-import { panelClose, panelHeader, panelHeading, toolbarButtonBase, toolbarPanel } from './ui'
+import { SidePanel } from './SidePanel'
+import { toolbarButtonBase } from './ui'
 
 const BACKGROUNDS = ['#ffffff', '#fed7d7', '#feebc8', '#fefcbf', '#c6f6d5', '#bee3f8', '#e9d8fd', '#2d3748']
 const COLORS = ['#1a202c', '#e53e3e', '#dd6b20', '#b7791f', '#38a169', '#3182ce', '#805ad5', '#ffffff']
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export function StylePanel({ store, onClose, onCoverChange }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLElement>(null)
   const state = useEditorState(store)
   const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const style: NodeStyle = node?.style ?? {}
@@ -65,35 +66,29 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
   )
 
   return (
-    <div ref={ref} className={`${toolbarPanel} w-max mobile:w-auto`} role="dialog" aria-label="節點樣式">
-      <div className={`hidden mobile:flex ${panelHeader}`}>
-        <span className={panelHeading}>樣式</span>
-        <button type="button" className={panelClose} onClick={onClose}>
-          關閉
-        </button>
-      </div>
-      <div className="flex flex-col gap-1 px-3 py-2.5">
+    <SidePanel ref={ref} title="樣式" onClose={onClose}>
+      <div className="flex flex-col gap-1 px-4 py-3">
         {!node && <p className="m-0 mb-1 text-12 text-subtle">請先選取節點</p>}
         <div className="text-12 text-muted">背景色</div>
-        <div className="mb-1 flex items-center gap-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1">
           {option('bg-default', '預設', style.background === undefined, { background: undefined })}
           {BACKGROUNDS.map((c) => option(`bg-${c}`, c, style.background === c, { background: c }, c))}
         </div>
         <div className="text-12 text-muted">文字色</div>
-        <div className="mb-1 flex items-center gap-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1">
           {option('color-default', '預設', style.color === undefined, { color: undefined })}
           {COLORS.map((c) => option(`color-${c}`, c, style.color === c, { color: c }, c))}
         </div>
         <div className="text-12 text-muted">字體大小</div>
-        <div className="mb-1 flex items-center gap-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1">
           {option('size-default', '預設', style.fontSize === undefined, { fontSize: undefined })}
           {FONT_SIZES.map((s) => option(`size-${s}`, String(s), style.fontSize === s, { fontSize: s }))}
         </div>
         <div className="text-12 text-muted">形狀</div>
-        <div className="mb-1 flex items-center gap-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1">
           {SHAPES.map(([value, label]) => option(`shape-${value}`, label, shape === value, { shape: value }))}
         </div>
       </div>
-    </div>
+    </SidePanel>
   )
 }

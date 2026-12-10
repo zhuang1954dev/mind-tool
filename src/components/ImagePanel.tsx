@@ -6,7 +6,8 @@ import type { FileSession } from '../store/fileSession'
 import { useEditorState } from '../store/useEditor'
 import { imageFromClipboard, storeImage } from './imageFile'
 import { useCoverHeight } from './useCoverHeight'
-import { panelButton, panelClose, panelHeader, panelHeading, toolbarPanel } from './ui'
+import { SidePanel } from './SidePanel'
+import { panelButton } from './ui'
 
 const MIN_WIDTH = 40
 const MAX_WIDTH = 600
@@ -19,7 +20,7 @@ interface Props {
 }
 
 export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const state = useEditorState(store)
   const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
@@ -72,17 +73,11 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
   const hint = state.editingId !== null ? '編輯中請直接貼上圖片' : !node ? '請先選取節點' : null
 
   return (
-    <div ref={ref} className={`${toolbarPanel} w-90 mobile:w-auto`} role="dialog" aria-label="圖片">
-      <div className={`hidden mobile:flex ${panelHeader}`}>
-        <span className={panelHeading}>圖片</span>
-        <button type="button" className={panelClose} onClick={onClose}>
-          關閉
-        </button>
-      </div>
+    <SidePanel ref={ref} title="圖片" onClose={onClose}>
       {hint || !node ? (
-        <p className="m-0 px-3 text-12 text-subtle">{hint}</p>
+        <p className="m-0 px-4 py-3 text-12 text-subtle">{hint}</p>
       ) : (
-        <div className="flex flex-col gap-2 px-3 py-2.5">
+        <div className="flex flex-col gap-2 px-4 py-3">
           <input ref={fileInput} type="file" accept="image/*" hidden />
           <div className="flex items-stretch gap-1.5">
             <button type="button" className={panelButton} onClick={() => fileInput.current?.click()}>
@@ -114,7 +109,7 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
           )}
         </div>
       )}
-    </div>
+    </SidePanel>
   )
 }
 

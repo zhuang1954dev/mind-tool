@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import type { Layout } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
@@ -6,19 +6,17 @@ import { getAvailableActions } from '../store/availableActions'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing, indentEditing, openLinkEditing } from './editorBridge'
-import { FormulaPanel } from './FormulaPanel'
 import { Icon, type IconName } from './Icon'
-import { ImagePanel } from './ImagePanel'
 import { MoreSheet, type MoreGroup } from './MoreSheet'
 import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
 import { readClipboard, writeClipboard } from './clipboardContent'
-import { StylePanel } from './StylePanel'
 import { showToast } from './toast'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 const LAYOUTS: Layout[] = ['mindmap', 'logic']
 
-type Panel = 'style' | 'formula' | 'image' | 'more'
+/** 樣式／公式／圖片在側欄，更多在手機底部 */
+export type Panel = 'style' | 'formula' | 'image' | 'more'
 
 interface ActionSpec {
   icon: IconName
@@ -88,25 +86,25 @@ export function MobileHistory({ store }: { store: EditorStore }) {
 interface Props {
   store: EditorStore
   session: FileSession
-  onCoverChange: (height: number) => void
+  panel: Panel | null
+  onPanelChange: (panel: Panel | null) => void
 }
 
-export function Toolbar({ store, session, onCoverChange }: Props) {
+export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Props) {
   const state = useEditorState(store)
   const available = getAvailableActions(state)
   const toggleLabel = available.collapsed ? '展開' : '收合'
   const canvas = currentCanvas(state)
   const otherLayout: Layout = canvas.layout === 'mindmap' ? 'logic' : 'mindmap'
   const editing = state.editingId !== null
-  const [panel, setPanel] = useState<Panel | null>(null)
-  const close = useCallback(() => setPanel(null), [])
+  const close = useCallback(() => setPanel(null), [setPanel])
 
   const toggleCollapse = () => {
     const { selectedId } = store.getState()
     if (selectedId) store.setCollapsed(selectedId, !available.collapsed)
   }
 
-  const togglePanel = (next: Panel) => setPanel((current) => (current === next ? null : next))
+  const togglePanel = (next: Panel) => setPanel(panel === next ? null : next)
 
   const nodeActions: ActionSpec[] = [
     { icon: 'child', label: '子節點', title: '新增子節點（Tab）', enabled: available.addChild, run: store.addChild },
@@ -290,11 +288,6 @@ export function Toolbar({ store, session, onCoverChange }: Props) {
           ))}
         </div>
       </div>
-      {panel === 'style' && <StylePanel store={store} onClose={close} onCoverChange={onCoverChange} />}
-      {panel === 'formula' && <FormulaPanel store={store} onClose={close} onCoverChange={onCoverChange} />}
-      {panel === 'image' && (
-        <ImagePanel store={store} session={session} onClose={close} onCoverChange={onCoverChange} />
-      )}
       {panel === 'more' && <MoreSheet groups={moreGroups} onClose={close} />}
     </div>
   )
