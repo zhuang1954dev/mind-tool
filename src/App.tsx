@@ -6,6 +6,7 @@ import { SignInScreen } from './components/SignInScreen'
 import { FilePicker } from './components/FilePicker'
 import { Icon } from './components/Icon'
 import { MarkdownPanel } from './components/MarkdownPanel'
+import { ShortcutSettingsDialog } from './components/ShortcutSettingsDialog'
 import { Sidebar } from './components/Sidebar'
 import { FormulaPanel } from './components/FormulaPanel'
 import { ImagePanel } from './components/ImagePanel'
@@ -53,10 +54,12 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
   const [collapsed, setCollapsed] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [markdownOpen, setMarkdownOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
   const closePanel = useCallback(() => setPanel(null), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   const closeMarkdown = useCallback(() => setMarkdownOpen(false), [])
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), [])
   const editorState = useEditorState(store)
   const fileId = currentFile(editorState).id
   const { id: canvasId, layout, title: canvasTitle } = currentCanvas(editorState)
@@ -145,6 +148,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
         drawerOpen={drawerOpen}
         onCloseDrawer={closeDrawer}
         onOpenMarkdown={() => setMarkdownOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onSignOut={() => void signOut()}
       />
       <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
@@ -190,6 +194,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
         </header>
       </div>
       {markdownOpen && <MarkdownPanel store={store} session={session} onClose={closeMarkdown} />}
+      {shortcutsOpen && <ShortcutSettingsDialog onClose={closeShortcuts} />}
     </ShortcutStoreContext>
   ) : status === 'picking' ? (
     <>
