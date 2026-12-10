@@ -70,6 +70,15 @@ describe('findDropTarget', () => {
     expect(findDropTarget(file, boxes, a, at(a1, 0.5))).toBeNull()
   })
 
+  it('拖到自己的父節點：沒有目標', () => {
+    const { file, boxes, a, a1, at } = setup()
+    expect(findDropTarget(file, boxes, a1, at(a, 0.1))).toBeNull()
+    expect(findDropTarget(file, boxes, a1, at(a, 0.5))).toBeNull()
+    expect(findDropTarget(file, boxes, a1, at(a, 0.9))).toBeNull()
+    const box = boxes[a]
+    expect(findDropTarget(file, boxes, a1, { x: box.x + box.width / 2, y: box.y - 5 }, 32)).toBeNull()
+  })
+
   it('空白處沒有目標', () => {
     const { file, boxes, a } = setup()
     expect(findDropTarget(file, boxes, a, { x: 9999, y: 9999 })).toBeNull()

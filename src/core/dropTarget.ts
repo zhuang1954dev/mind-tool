@@ -50,6 +50,7 @@ export function findDropTarget(
   if (!hit) return null
   const [targetId, box] = hit
   if (isInSubtree(canvas, targetId, draggedId)) return null
+  if (targetId === canvas.nodes[draggedId].parentId) return null
 
   const target = canvas.nodes[targetId]
   const ratio = (point.y - box.y) / box.height
