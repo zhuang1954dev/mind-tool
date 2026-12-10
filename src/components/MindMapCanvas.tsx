@@ -18,6 +18,7 @@ import { NodeEditor } from './NodeEditor'
 import { FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
 import type { LoadImage } from './imageUrl'
 import { NodeContent } from './NodeContent'
+import { showToast } from './toast'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
 import './MindMap.css'
@@ -35,7 +36,7 @@ function followLink(store: EditorStore, href: string) {
     return
   }
   const message = GO_TO_MESSAGES[store.goTo(target)]
-  if (message) window.alert(message)
+  if (message) showToast(message)
 }
 
 type Gesture =

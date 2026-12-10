@@ -15,6 +15,7 @@ import { MoreSheet } from './MoreSheet'
 import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
 import { readClipboard, writeClipboard } from './clipboardContent'
 import { StylePanel } from './StylePanel'
+import { showToast } from './toast'
 import './Toolbar.css'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
@@ -204,13 +205,13 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
   const imageIo = { load: session.loadImage, save: session.saveImage }
   const copyToClipboard = (data: ReturnType<typeof selectedClipData>) => {
     close()
-    if (data) writeClipboard(data).catch(() => window.alert('無法寫入剪貼簿'))
+    if (data) writeClipboard(data).catch(() => showToast('無法寫入剪貼簿'))
   }
   const pasteFromClipboard = () => {
     close()
     readClipboard()
       .then((data) => pasteAsChildren(store, imageIo, data))
-      .catch(() => window.alert('無法讀取剪貼簿，請允許網站讀取剪貼簿'))
+      .catch(() => showToast('無法讀取剪貼簿，請允許網站讀取剪貼簿'))
   }
   const hasSelection = state.selectedId !== null
   const moreItems = [

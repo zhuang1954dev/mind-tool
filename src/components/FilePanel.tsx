@@ -9,6 +9,7 @@ import { exportFileName } from '../export/fileName'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
 import { useEditorState } from '../store/useEditor'
 import { TIME_FORMAT } from './fileTime'
+import { showToast } from './toast'
 import './FilePanel.css'
 
 interface Props {
@@ -67,7 +68,7 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }
       const data = await buildExport(current, session.loadImage)
       downloadBlob(exportFileName(current.title, 'json'), new Blob([JSON.stringify(data)], { type: 'application/json' }))
     } catch {
-      window.alert('匯出失敗，請再試一次。')
+      showToast('匯出失敗，請再試一次。')
     } finally {
       setExporting(false)
     }
@@ -77,7 +78,7 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }
     if (!picked) return
     const data = parseExport(await picked.text())
     if (!data) {
-      window.alert('無法匯入：檔案格式不正確')
+      showToast('無法匯入：檔案格式不正確')
       return
     }
     try {
@@ -88,7 +89,7 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }
       )
       onClose()
     } catch {
-      window.alert('匯入失敗，請再試一次。')
+      showToast('匯入失敗，請再試一次。')
     }
   }
 
