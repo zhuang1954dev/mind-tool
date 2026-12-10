@@ -38,6 +38,8 @@ export interface EditorStore {
   replaceTree(root: ClipNode): void
   updateContent(id: string, content: Segment[]): void
   moveNode(id: string, parentId: string, index: number): void
+  /** 選取節點與同層的前一個（-1）或後一個（1）交換位置 */
+  moveSelected(offset: -1 | 1): void
   setCollapsed(id: string, collapsed: boolean): void
   /** 全部收合（保留根節點與第一層）或全部展開 */
   setAllCollapsed(collapsed: boolean): void
@@ -217,6 +219,16 @@ export function createEditorStore(file: MindFile): EditorStore {
       const expanded = ops.setCollapsed(canvas(), parentId, false)
       const next = ops.moveNode(expanded, id, parentId, index)
       if (next !== expanded) applyCanvas(next)
+    },
+    moveSelected(offset) {
+      const { selectedId } = state
+      const current = canvas()
+      const node = selectedId ? current.nodes[selectedId] : undefined
+      if (!node || node.parentId === null) return
+      const index = current.nodes[node.parentId].children.indexOf(node.id) + offset
+      if (index < 0) return
+      const next = ops.moveNode(current, node.id, node.parentId, index)
+      if (next !== current) applyCanvas(next)
     },
     setCollapsed(id, collapsed) {
       const next = ops.setCollapsed(canvas(), id, collapsed)

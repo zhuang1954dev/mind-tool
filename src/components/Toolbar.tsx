@@ -86,6 +86,13 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
+      className: 'toolbar-desktop',
+      buttons: [
+        { label: '上移', title: '上移（Alt+↑）', enabled: available.moveUp, run: () => store.moveSelected(-1) },
+        { label: '下移', title: '下移（Alt+↓）', enabled: available.moveDown, run: () => store.moveSelected(1) },
+      ],
+    },
+    {
       buttons: [
         {
           label: toggleLabel,
@@ -223,6 +230,8 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       run: () => copyToClipboard(cutSelected(store)),
     },
     { label: '貼上', detail: '貼上為選取節點的子節點', disabled: !hasSelection, run: pasteFromClipboard },
+    { label: '上移', detail: '與同層的前一個節點交換位置', disabled: !available.moveUp, run: () => store.moveSelected(-1) },
+    { label: '下移', detail: '與同層的後一個節點交換位置', disabled: !available.moveDown, run: () => store.moveSelected(1) },
     {
       label: '全部展開',
       detail: '展開所有節點',

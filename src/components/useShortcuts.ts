@@ -50,6 +50,11 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
         }
         return
       }
+      if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault()
+        store.moveSelected(e.key === 'ArrowUp' ? -1 : 1)
+        return
+      }
       if (mod || e.altKey) return
 
       const direction = ARROWS[e.key]
