@@ -104,7 +104,8 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
   const [panning, setPanning] = useState(false)
   const [drop, setDrop] = useState<DropState | null>(null)
-  const [editPos, setEditPos] = useState<{ id: string; pos: ContentPos | null } | null>(null)
+  /** session：每次進入編輯遞增，同一個節點重新進入編輯時也重建編輯器 */
+  const [editPos, setEditPos] = useState<{ id: string; pos: ContentPos | null; session: number } | null>(null)
   const suppressClickRef = useRef(false)
   const longPressRef = useRef<number | null>(null)
   const previewTimerRef = useRef<number | null>(null)
@@ -153,7 +154,16 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [dragging])
 
-  useShortcuts(store, boxes)
+  /** 進入編輯並把游標放在內容最後（快捷鍵用） */
+  const startEditingAtEnd = (id: string) => {
+    const node = currentCanvas(store.getState()).nodes[id]
+    if (!node) return
+    cancelPreview()
+    setEditPos((prev) => ({ id, pos: { segment: node.content.length, offset: 0 }, session: (prev?.session ?? 0) + 1 }))
+    store.startEditing(id)
+  }
+
+  useShortcuts(store, boxes, startEditingAtEnd)
 
   const center = useCallback(() => {
     const el = containerRef.current
@@ -372,9 +382,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const startEditingAt = (id: string, e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const pos = e.currentTarget instanceof HTMLElement ? contentPosAt(e.currentTarget, e.clientX, e.clientY) : null
     cancelPreview()
-    setEditPos({ id, pos })
+    setEditPos((prev) => ({ id, pos, session: (prev?.session ?? 0) + 1 }))
     store.startEditing(id)
   }
+
 
   const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>, id: string) => {
     if (e.pointerType !== 'touch') return
@@ -539,13 +550,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         })()}
         {editingId && boxes[editingId] && (
           <NodeEditor
-            key={editingId}
+            key={editPos?.id === editingId ? `${editingId}:${editPos.session}` : editingId}
             node={canvas.nodes[editingId]}
             box={boxes[editingId]}
             store={store}
             loadImage={loadImage}
             saveImage={saveImage}
             caretPos={editPos?.id === editingId ? editPos.pos : null}
+            startEditingAtEnd={startEditingAtEnd}
           />
         )}
       </div>

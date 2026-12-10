@@ -2,6 +2,7 @@
 export type ShortcutContext = 'node' | 'editing' | 'formula'
 
 export type ShortcutAction =
+  | 'startEditing'
   | 'addChild'
   | 'addSibling'
   | 'deleteNode'
@@ -20,6 +21,10 @@ export type ShortcutAction =
   | 'indent'
   | 'outdent'
   | 'insertLink'
+  | 'editAddChild'
+  | 'editAddSibling'
+  | 'editMoveUp'
+  | 'editMoveDown'
   | 'addFormula'
 
 export interface ShortcutDefinition {
@@ -34,6 +39,7 @@ export interface ShortcutDefinition {
  * Mod 代表 Ctrl 或 ⌘；按鍵名稱取自 KeyboardEvent.code（字母、數字去掉前綴）。
  */
 export const SHORTCUTS: ShortcutDefinition[] = [
+  { action: 'startEditing', context: 'node', label: '進入編輯', defaults: ['F2', 'Space'] },
   { action: 'addChild', context: 'node', label: '新增子節點', defaults: ['Tab'] },
   { action: 'addSibling', context: 'node', label: '新增同層節點', defaults: ['Enter'] },
   { action: 'deleteNode', context: 'node', label: '刪除節點', defaults: ['Delete', 'Backspace'] },
@@ -52,6 +58,10 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'indent', context: 'editing', label: '增加縮排', defaults: ['Tab'] },
   { action: 'outdent', context: 'editing', label: '減少縮排', defaults: ['Shift+Tab'] },
   { action: 'insertLink', context: 'editing', label: '插入連結', defaults: ['Mod+K'] },
+  { action: 'editAddChild', context: 'editing', label: '新增子節點', defaults: [] },
+  { action: 'editAddSibling', context: 'editing', label: '新增同層節點', defaults: [] },
+  { action: 'editMoveUp', context: 'editing', label: '上移', defaults: [] },
+  { action: 'editMoveDown', context: 'editing', label: '下移', defaults: [] },
   { action: 'addFormula', context: 'formula', label: '加入公式', defaults: ['Mod+Enter'] },
 ]
 
@@ -68,6 +78,21 @@ export interface ShortcutSettings {
 }
 
 export const DEFAULT_SHORTCUT_SETTINGS: ShortcutSettings = { bindings: {}, updatedAt: 0 }
+
+/** 驗證外部資料（雲端）；格式不符時回傳 undefined，未知的動作與非字串按鍵略過 */
+export function parseShortcutSettings(value: unknown): ShortcutSettings | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { bindings, updatedAt } = value as Record<string, unknown>
+  if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) return undefined
+  if (typeof bindings !== 'object' || bindings === null) return undefined
+  const result: ShortcutSettings['bindings'] = {}
+  for (const { action } of SHORTCUTS) {
+    if (!Object.hasOwn(bindings, action)) continue
+    const combos = (bindings as Record<string, unknown>)[action]
+    if (Array.isArray(combos)) result[action] = combos.filter((c): c is string => typeof c === 'string')
+  }
+  return { bindings: result, updatedAt }
+}
 
 export interface KeyInput {
   code: string

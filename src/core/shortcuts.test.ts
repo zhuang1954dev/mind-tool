@@ -6,6 +6,7 @@ import {
   comboFromEvent,
   DEFAULT_SHORTCUT_SETTINGS,
   formatCombo,
+  parseShortcutSettings,
   isCustomized,
   matchAction,
   removeBinding,
@@ -26,10 +27,10 @@ const key = (code: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; a
 const defaults = DEFAULT_SHORTCUT_SETTINGS
 
 describe('快捷鍵', () => {
-  it('共 19 個動作，依情境分組', () => {
-    expect(SHORTCUTS).toHaveLength(19)
-    expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(13)
-    expect(SHORTCUTS.filter((s) => s.context === 'editing')).toHaveLength(5)
+  it('共 24 個動作，依情境分組', () => {
+    expect(SHORTCUTS).toHaveLength(24)
+    expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(14)
+    expect(SHORTCUTS.filter((s) => s.context === 'editing')).toHaveLength(9)
     expect(SHORTCUTS.filter((s) => s.context === 'formula')).toHaveLength(1)
   })
 
@@ -44,6 +45,8 @@ describe('快捷鍵', () => {
 
   it('依情境比對預設按鍵', () => {
     expect(matchAction(defaults, 'node', 'Tab')).toBe('addChild')
+    expect(matchAction(defaults, 'node', 'F2')).toBe('startEditing')
+    expect(matchAction(defaults, 'node', 'Space')).toBe('startEditing')
     expect(matchAction(defaults, 'node', 'Backspace')).toBe('deleteNode')
     expect(matchAction(defaults, 'node', 'Mod+Shift+Z')).toBe('redo')
     expect(matchAction(defaults, 'editing', 'Tab')).toBe('indent')
@@ -83,6 +86,14 @@ describe('快捷鍵', () => {
     expect(checkBinding(defaults, 'addChild', 'A')).toEqual({ ok: true })
   })
 
+  it('編輯中的新增與移動預設沒有按鍵，可以設定', () => {
+    expect(bindingsOf(defaults, 'editAddChild')).toEqual([])
+    expect(isCustomized(defaults, 'editMoveUp')).toBe(false)
+    const { settings } = addBinding(defaults, 'editAddSibling', 'Alt+Enter', 1)
+    expect(matchAction(settings, 'editing', 'Alt+Enter')).toBe('editAddSibling')
+    expect(checkBinding(defaults, 'editAddChild', 'Tab')).toEqual({ ok: false, reason: 'conflict', action: 'indent' })
+  })
+
   it('已有的按鍵不重複加入', () => {
     expect(checkBinding(defaults, 'addChild', 'Tab')).toEqual({ ok: false, reason: 'duplicate' })
   })
@@ -107,6 +118,15 @@ describe('快捷鍵', () => {
     expect(bindingsOf(settings, 'undo')).toEqual(['Mod+Z'])
     expect(bindingsOf(settings, 'redo')).toEqual([])
     expect(resetAll(4)).toEqual({ bindings: {}, updatedAt: 4 })
+  })
+
+  it('驗證雲端資料：格式不符回傳 undefined，略過未知動作與非字串按鍵', () => {
+    expect(parseShortcutSettings(null)).toBeUndefined()
+    expect(parseShortcutSettings({ bindings: {}, updatedAt: 'x' })).toBeUndefined()
+    expect(parseShortcutSettings({ updatedAt: 1 })).toBeUndefined()
+    expect(
+      parseShortcutSettings({ bindings: { undo: ['Mod+Y', 3], unknown: ['A'], redo: 'Mod+Y' }, updatedAt: 5 }),
+    ).toEqual({ bindings: { undo: ['Mod+Y'] }, updatedAt: 5 })
   })
 
   it('顯示文字依平台', () => {

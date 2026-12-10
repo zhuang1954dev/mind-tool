@@ -25,7 +25,8 @@ import type { ViewCenter } from './core/viewport'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage } from './storage/indexedDbStorage'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
-import { createFirestoreRemote } from './sync/firestoreRemote'
+import { createFirestoreRemote, createFirestoreShortcutRemote } from './sync/firestoreRemote'
+import { connectShortcutSync } from './sync/shortcutSync'
 import { createSyncEngine } from './sync/syncEngine'
 import { FONT_FAMILY } from './components/nodeAppearance'
 import { useVisualViewport } from './components/useVisualViewport'
@@ -103,7 +104,8 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
 
   useEffect(() => {
     void shortcuts.load().catch(() => undefined)
-  }, [shortcuts])
+    return connectShortcutSync(shortcuts, createFirestoreShortcutRemote(firestore, uid))
+  }, [shortcuts, uid])
 
   useEffect(() => {
     const notice = noticeRef.current

@@ -20,13 +20,20 @@ export function isTextInput(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, [contenteditable="true"]') !== null
 }
 
-export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>) {
+/** startEditingAtEnd：進入編輯並把游標放在內容最後 */
+export function useShortcuts(
+  store: EditorStore,
+  boxes: Record<string, NodeBox>,
+  startEditingAtEnd: (id: string) => void,
+) {
   const shortcuts = useShortcutStore()
   const boxesRef = useRef(boxes)
+  const startRef = useRef(startEditingAtEnd)
 
   useEffect(() => {
     boxesRef.current = boxes
-  }, [boxes])
+    startRef.current = startEditingAtEnd
+  }, [boxes, startEditingAtEnd])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -50,6 +57,9 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
       }
 
       switch (action) {
+        case 'startEditing':
+          if (state.selectedId) startRef.current(state.selectedId)
+          break
         case 'addChild':
           store.addChild()
           break

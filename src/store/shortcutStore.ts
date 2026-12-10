@@ -5,8 +5,10 @@ import type { ShortcutSettingsStorage } from '../storage/storage'
 export interface ShortcutStore {
   getState(): ShortcutSettings
   subscribe(listener: () => void): () => void
-  /** 讀取已儲存的設定；讀取前已經修改過時不覆蓋 */
+  /** 讀取本機儲存的設定；比目前的舊時不套用 */
   load(): Promise<void>
+  /** 套用其他裝置的設定：比目前的新才套用並存到本機 */
+  applyRemote(settings: ShortcutSettings): void
   /** 驗證通過才加入並儲存 */
   add(action: ShortcutAction, combo: string): BindingCheck
   remove(action: ShortcutAction, combo: string): void
@@ -16,16 +18,12 @@ export interface ShortcutStore {
 
 export function createShortcutStore(storage: ShortcutSettingsStorage, now: () => number = Date.now): ShortcutStore {
   let state = shortcuts.DEFAULT_SHORTCUT_SETTINGS
-  let changed = false
   const listeners = new Set<() => void>()
 
   const set = (next: ShortcutSettings, save: boolean) => {
     if (next === state) return
     state = next
-    if (save) {
-      changed = true
-      void storage.saveShortcutSettings(next)
-    }
+    if (save) void storage.saveShortcutSettings(next)
     for (const listener of listeners) listener()
   }
 
@@ -37,7 +35,10 @@ export function createShortcutStore(storage: ShortcutSettingsStorage, now: () =>
     },
     async load() {
       const saved = await storage.getShortcutSettings()
-      if (saved && !changed) set(saved, false)
+      if (saved && saved.updatedAt > state.updatedAt) set(saved, false)
+    },
+    applyRemote(settings) {
+      if (settings.updatedAt > state.updatedAt) set(settings, true)
     },
     add(action, combo) {
       const { settings, check } = shortcuts.addBinding(state, action, combo, now())

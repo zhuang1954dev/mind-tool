@@ -13,7 +13,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import type { MindFile } from '../core/model'
-import type { RemoteChange, RemoteStore } from './remote'
+import type { RemoteChange, RemoteStore, ShortcutRemote } from './remote'
 
 interface AssetDoc {
   fileId: string
@@ -72,5 +72,20 @@ export function createFirestoreRemote(db: Firestore, uid: string): RemoteStore {
       const blob = new Blob([new Uint8Array(data.data.toUint8Array())], { type: data.type })
       return { id, fileId: data.fileId, blob, updatedAt: data.updatedAt }
     },
+  }
+}
+
+/** 快捷鍵設定放在 users/{uid}/settings/shortcuts */
+export function createFirestoreShortcutRemote(db: Firestore, uid: string): ShortcutRemote {
+  const ref = doc(db, 'users', uid, 'settings', 'shortcuts')
+  return {
+    watchShortcutSettings: (onChange, onError) =>
+      onSnapshot(ref, (snapshot) => onChange(snapshot.exists() ? snapshot.data() : undefined), onError),
+    updateShortcutSettings: (update) =>
+      runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(ref)
+        const next = update(snapshot.exists() ? snapshot.data() : undefined)
+        if (next) transaction.set(ref, next)
+      }),
   }
 }
