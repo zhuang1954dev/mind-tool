@@ -18,6 +18,8 @@
 - `src/store/`：應用狀態與復原／重做
 - `src/storage/`：資料存取層
 - `src/export/`：匯入／匯出（JSON、Markdown）
+- `docs/specs/`：功能規格，一個功能一份，只寫現況（格式見 `.claude/skills/req/templates/spec.md`）
+- `docs/adr/`：架構決策紀錄（格式與觸發條件見 `.claude/skills/req/templates/adr.md`）
 
 ## 開發規範
 
