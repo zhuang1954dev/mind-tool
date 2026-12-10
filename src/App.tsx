@@ -16,6 +16,8 @@ import { showToast } from './components/toast'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
 import { createLastSessionRecorder } from './store/lastSessionRecorder'
+import { createShortcutStore } from './store/shortcutStore'
+import { ShortcutStoreContext } from './components/shortcutKeys'
 import type { RestoreNotice } from './store/restoreSession'
 import { RESTORE_NOTICE_TEXT, restoreLastSession } from './store/restoreSession'
 import type { ViewCenter } from './core/viewport'
@@ -42,6 +44,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
   )
   const [session] = useState(() => createFileSession(store, engine.storage))
   const [recorder] = useState(() => createLastSessionRecorder(store, local))
+  const [shortcuts] = useState(() => createShortcutStore(local))
   const [status, setStatus] = useState<Status>('syncing')
   /** 還原的畫面位置，只用於還原時的畫布 */
   const [restored, setRestored] = useState<{ key: string; view: ViewCenter } | null>(null)
@@ -96,6 +99,10 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
   }, [engine, session, store, local])
 
   useEffect(() => {
+    void shortcuts.load().catch(() => undefined)
+  }, [shortcuts])
+
+  useEffect(() => {
     const notice = noticeRef.current
     if (status !== 'ready' || !notice) return
     noticeRef.current = null
@@ -128,7 +135,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
   }
 
   return status === 'ready' ? (
-    <>
+    <ShortcutStoreContext value={shortcuts}>
       <Sidebar
         store={store}
         session={session}
@@ -183,7 +190,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
         </header>
       </div>
       {markdownOpen && <MarkdownPanel store={store} session={session} onClose={closeMarkdown} />}
-    </>
+    </ShortcutStoreContext>
   ) : status === 'picking' ? (
     <>
       <ToastHost />
