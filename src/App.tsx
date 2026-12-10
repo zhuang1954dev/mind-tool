@@ -7,7 +7,10 @@ import { FilePicker } from './components/FilePicker'
 import { Icon } from './components/Icon'
 import { MarkdownPanel } from './components/MarkdownPanel'
 import { Sidebar } from './components/Sidebar'
-import { MobileHistory, Toolbar } from './components/Toolbar'
+import { FormulaPanel } from './components/FormulaPanel'
+import { ImagePanel } from './components/ImagePanel'
+import { StylePanel } from './components/StylePanel'
+import { MobileHistory, Toolbar, type Panel } from './components/Toolbar'
 import { ToastHost } from './components/ToastHost'
 import { showToast } from './components/toast'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
@@ -47,6 +50,8 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
   const [collapsed, setCollapsed] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [markdownOpen, setMarkdownOpen] = useState(false)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const closePanel = useCallback(() => setPanel(null), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   const closeMarkdown = useCallback(() => setMarkdownOpen(false), [])
   const editorState = useEditorState(store)
@@ -136,24 +141,31 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
         onSignOut={() => void signOut()}
       />
       <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
-        <Toolbar store={store} session={session} onCoverChange={setCover} />
+        <Toolbar store={store} session={session} panel={panel} onPanelChange={setPanel} />
         <ToastHost />
         {tooLarge.length > 0 && (
           <p className="m-0 border-b border-b-warn-line bg-warn-bg px-3 py-1.5 text-13 text-warn-text">
             {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
           </p>
         )}
-        <main className="min-h-0 flex-1">
-          <MindMapCanvas
-            key={viewKey}
-            store={store}
-            loadImage={session.loadImage}
-            saveImage={session.saveImage}
-            bottomInset={cover}
-            onViewChange={recorder.setView}
-            initialView={restored?.view}
-          />
-        </main>
+        <div className="relative flex min-h-0 flex-1">
+          <main className="min-w-0 flex-1">
+            <MindMapCanvas
+              key={viewKey}
+              store={store}
+              loadImage={session.loadImage}
+              saveImage={session.saveImage}
+              bottomInset={cover}
+              onViewChange={recorder.setView}
+              initialView={restored?.view}
+            />
+          </main>
+          {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
+          {panel === 'formula' && <FormulaPanel store={store} onClose={closePanel} onCoverChange={setCover} />}
+          {panel === 'image' && (
+            <ImagePanel store={store} session={session} onClose={closePanel} onCoverChange={setCover} />
+          )}
+        </div>
         <header className="hidden h-13 flex-none items-center border-b border-b-line-soft bg-surface px-1 mobile:flex">
           <button
             type="button"
