@@ -16,7 +16,7 @@ import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
 import { readClipboard, writeClipboard } from './clipboardContent'
 import { StylePanel } from './StylePanel'
 import { showToast } from './toast'
-import './Toolbar.css'
+import { toolbarButton } from './ui'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
@@ -64,7 +64,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       key={button.label}
       type="button"
       title={button.title}
-      className={button.className}
+      className={`${toolbarButton} mobile:min-h-10 mobile:flex-1 mobile:px-0.5 mobile:py-0 mobile:text-14 mobile:whitespace-nowrap${button.className ? ` ${button.className}` : ''}`}
       disabled={!button.enabled}
       aria-pressed={button.pressed}
       onMouseDown={(e) => e.preventDefault()}
@@ -86,7 +86,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
-      className: 'toolbar-desktop',
+      className: 'mobile:hidden',
       buttons: [
         { label: '上移', title: '上移（Alt+↑）', enabled: available.moveUp, run: () => store.moveSelected(-1) },
         { label: '下移', title: '下移（Alt+↓）', enabled: available.moveDown, run: () => store.moveSelected(1) },
@@ -103,7 +103,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
-      className: 'toolbar-desktop',
+      className: 'mobile:hidden',
       buttons: [
         { label: '全部展開', title: '全部展開（Ctrl/⌘+Alt+/）', enabled: available.expandAll, run: () => store.setAllCollapsed(false) },
         { label: '全部收合', title: '全部收合（Ctrl/⌘+Alt+/）', enabled: available.collapseAll, run: () => store.setAllCollapsed(true) },
@@ -119,7 +119,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ? []
       : [
           {
-            className: 'toolbar-indent',
+            className: 'mobile:-order-1 mobile:basis-full',
             buttons: [
               {
                 label: '增加縮排',
@@ -146,7 +146,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
           },
         ]),
     {
-      className: 'toolbar-desktop toolbar-right',
+      className: 'mobile:hidden ml-auto',
       buttons: [
         {
           label: '樣式',
@@ -172,7 +172,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
-      className: 'toolbar-desktop',
+      className: 'mobile:hidden',
       buttons: [
         {
           label: `版面：${LAYOUT_NAMES[canvas.layout]}`,
@@ -183,20 +183,20 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
-      className: 'toolbar-desktop',
+      className: 'mobile:hidden',
       buttons: [
         {
           label: `檔案：${file.title}`,
           title: '檔案列表',
           enabled: true,
           pressed: panel === 'file',
-          className: 'file-menu-button',
+          className: 'max-w-60 overflow-hidden text-ellipsis whitespace-nowrap',
           run: () => togglePanel('file'),
         },
       ],
     },
     {
-      className: 'toolbar-mobile',
+      className: 'hidden mobile:flex mobile:flex-1',
       buttons: [
         {
           label: '更多',
@@ -265,10 +265,20 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
     { label: '檔案', detail: file.title, run: () => setPanel('file') },
   ]
 
+  const groupClass = (index: number, extra = '') => {
+    const indent = extra.includes('mobile:basis-full')
+    const divider = index === 0 ? '' : indent ? ' border-l border-l-line-soft pl-2 mobile:border-l-0 mobile:pl-1' : ' border-l border-l-line-soft pl-2 mobile:pl-1'
+    const grow = ['mobile:flex-[3]', 'mobile:flex-[1]', 'mobile:flex-[2]'][index] ?? ''
+    return `flex gap-1${divider} ${grow} ${extra}`.trim()
+  }
+
   return (
-    <div className="toolbar" role="toolbar">
+    <div
+      className="relative z-10 flex items-center gap-2 border-b border-b-line-soft bg-white px-3 py-1.5 mobile:flex-wrap mobile:gap-1 mobile:border-t mobile:border-b-0 mobile:border-t-line-soft mobile:px-2 mobile:pt-1.5 mobile:pb-[calc(--spacing(1.5)+env(safe-area-inset-bottom))]"
+      role="toolbar"
+    >
       {groups.map((group, index) => (
-        <div className={`toolbar-group${group.className ? ` ${group.className}` : ''}`} key={index}>
+        <div className={groupClass(index, group.className)} key={index}>
           {group.buttons.map(renderButton)}
         </div>
       ))}

@@ -10,7 +10,9 @@ import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../expor
 import { useEditorState } from '../store/useEditor'
 import { TIME_FORMAT } from './fileTime'
 import { showToast } from './toast'
-import './FilePanel.css'
+import { listPanel, panelBackdrop, panelButton, panelClose, panelHeader, panelHeading } from './ui'
+
+const fileItem = 'flex cursor-pointer items-center gap-1.5 border-b border-b-divider px-2.5 py-2 mobile:px-3 mobile:py-2.5'
 
 interface Props {
   store: EditorStore
@@ -108,28 +110,28 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }
 
   return (
     <>
-      <div className="panel-backdrop" onClick={onClose} />
-      <div className="file-panel" role="dialog" aria-label="檔案列表">
-        <div className="panel-header">
-          <span className="panel-heading">檔案</span>
-          <button type="button" className="panel-close" onClick={onClose}>
+      <div className={panelBackdrop} onClick={onClose} />
+      <div className={listPanel} role="dialog" aria-label="檔案列表">
+        <div className={`flex ${panelHeader}`}>
+          <span className={panelHeading}>檔案</span>
+          <button type="button" className={panelClose} onClick={onClose}>
             關閉
           </button>
         </div>
-        <div className="file-actions">
-          <button type="button" onClick={() => void createFile()}>
+        <div className="flex flex-wrap gap-1.5 border-b border-b-line-soft px-2.5 py-2 mobile:px-3 mobile:py-2.5">
+          <button type="button" className={panelButton} onClick={() => void createFile()}>
             新增
           </button>
-          <button type="button" disabled={exporting} onClick={() => void exportJson()}>
+          <button type="button" className={panelButton} disabled={exporting} onClick={() => void exportJson()}>
             {exporting ? '匯出中…' : '匯出 JSON'}
           </button>
-          <button type="button" onClick={() => importInput.current?.click()}>
+          <button type="button" className={panelButton} onClick={() => importInput.current?.click()}>
             匯入 JSON
           </button>
-          <button type="button" onClick={onOpenMarkdown}>
+          <button type="button" className={panelButton} onClick={onOpenMarkdown}>
             Markdown
           </button>
-          <button type="button" onClick={onSignOut}>
+          <button type="button" className={panelButton} onClick={onSignOut}>
             登出
           </button>
           <input
@@ -143,21 +145,22 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }
             }}
           />
         </div>
-        <ul className="file-list">
+        <ul className="m-0 flex-1 list-none overflow-y-auto p-0">
           {files.map((item) => (
             <li
               key={item.id}
-              className={item.id === file.id ? 'file-item is-current' : 'file-item'}
+              className={item.id === file.id ? `${fileItem} bg-accent-soft` : `${fileItem} hover:bg-surface`}
               onClick={() => void openFile(item.id)}
             >
-              <div className="file-item-info">
-                <div className="file-item-title">{item.title}</div>
-                <div className="file-item-time">
+              <div className="min-w-0 flex-1">
+                <div className="overflow-hidden text-ellipsis whitespace-nowrap">{item.title}</div>
+                <div className="text-12 text-subtle">
                   {new Date(item.updatedAt).toLocaleString('zh-TW', TIME_FORMAT)}
                 </div>
               </div>
               <button
                 type="button"
+                className={panelButton}
                 onClick={(e) => {
                   e.stopPropagation()
                   void rename(item)
@@ -167,6 +170,7 @@ export function FilePanel({ store, session, onClose, onOpenMarkdown, onSignOut }
               </button>
               <button
                 type="button"
+                className={panelButton}
                 onClick={(e) => {
                   e.stopPropagation()
                   void remove(item)

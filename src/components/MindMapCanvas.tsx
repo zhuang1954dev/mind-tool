@@ -21,7 +21,6 @@ import { NodeContent } from './NodeContent'
 import { showToast } from './toast'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
-import './MindMap.css'
 
 const GO_TO_MESSAGES: Partial<Record<GoToResult, string>> = {
   'missing-canvas': '連結的畫布已刪除',
@@ -401,8 +400,26 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     }
   }
 
-  const nodeClass = (id: string) =>
-    `mind-node shape-${canvas.nodes[id].style.shape ?? 'rounded'}${boxes[id].side === 'root' ? ' is-root' : ''}`
+  const nodeClass = (id: string) => {
+    const shape = canvas.nodes[id].style.shape ?? 'rounded'
+    const root = boxes[id].side === 'root'
+    const underline = shape === 'underline'
+    const border = underline ? 'border-x-0 border-t-0 border-b border-solid' : 'border'
+    const borderColor = root ? 'border-accent-strong' : underline ? 'border-muted' : 'border-line'
+    const background = underline ? 'bg-transparent' : root ? 'bg-accent-strong' : 'bg-white'
+    const color = root ? (underline ? 'text-accent-strong' : 'text-white') : ''
+    const radius = shape === 'rounded' ? 'rounded-md' : shape === 'ellipse' ? 'rounded-ellipse' : 'rounded-none'
+    return `mind-node absolute box-border cursor-default px-3 py-1.5 text-center whitespace-pre [&_.mind-image]:cursor-zoom-in ${border} ${borderColor} ${background} ${radius} ${color}`
+  }
+
+  const nodeState = (id: string) =>
+    drop?.target?.parentId === id
+      ? ' outline-2 outline-offset-3 outline-dashed outline-accent'
+      : drop?.nodeId === id
+        ? ' opacity-50 outline-2 outline-offset-2 outline-dashed outline-muted'
+        : id === selectedId
+          ? ' outline-2 outline-offset-2 outline-accent'
+          : ''
 
   const nodeStyle = (id: string, x: number, y: number) => {
     const node = canvas.nodes[id]
@@ -425,7 +442,9 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   return (
     <div
       ref={containerRef}
-      className={`mind-canvas${panning ? ' is-panning' : ''}${dragging ? ' is-dragging' : ''}`}
+      className={`relative h-full w-full touch-none overflow-hidden bg-surface text-ink select-none [-webkit-touch-callout:none] ${
+        dragging ? 'cursor-grabbing [&_.mind-node]:cursor-grabbing' : panning ? 'cursor-grabbing' : 'cursor-grab'
+      }`}
       style={{ fontFamily: FONT_FAMILY }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -434,16 +453,16 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       onContextMenu={(e) => e.preventDefault()}
     >
       <div
-        className="mind-layer"
+        className="absolute top-0 left-0 origin-top-left"
         style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}
       >
-        <svg className="mind-edges">
+        <svg className="pointer-events-none absolute top-0 left-0 h-px w-px overflow-visible">
           {Object.entries(boxes).map(([id, box]) => {
             const parentId = canvas.nodes[id].parentId
-            return parentId ? <path key={id} d={edgePath(boxes[parentId], box)} /> : null
+            return parentId ? <path key={id} className="fill-none stroke-faint stroke-2" d={edgePath(boxes[parentId], box)} /> : null
           })}
           {drop?.target && (
-            <path className="mind-drop-edge" d={edgePath(boxes[drop.target.parentId], drop.target.slot)} />
+            <path className="fill-none stroke-accent stroke-2 [stroke-dasharray:6_4]" d={edgePath(boxes[drop.target.parentId], drop.target.slot)} />
           )}
         </svg>
         {Object.entries(boxes).map(([id, box]) => {
@@ -453,13 +472,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             <div
               key={id}
               data-id={id}
-              className={`${nodeClass(id)}${id === selectedId ? ' is-selected' : ''}${
-                drop?.nodeId === id ? ' is-dragging' : ''
-              }${
-                drop?.target?.parentId === id
-                  ? ' is-drop-parent'
-                  : ''
-              }`}
+              className={`${nodeClass(id)}${nodeState(id)}`}
               style={nodeStyle(id, box.x, box.y)}
               onClick={(e) => onNodeClick(e, id)}
               onDoubleClick={(e) => startEditingAt(id, e)}
@@ -471,8 +484,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
               <button
                 key={`${id}-toggle`}
                 type="button"
-                className={`mind-toggle${node.collapsed ? ' is-collapsed' : ''}${
-                  id === selectedId ? ' is-active' : ''
+                className={`mind-toggle absolute box-border h-4.5 min-w-4.5 -translate-1/2 cursor-pointer rounded-full border border-faint bg-white px-1 py-0 font-family-inherit text-11 leading-4 text-muted mobile:h-6 mobile:min-w-6 mobile:text-12 mobile:leading-5.5 ${
+                  node.collapsed || id === selectedId
+                    ? 'opacity-100'
+                    : 'opacity-0 hover:opacity-100 pointer-hover:[.mind-node:hover+&]:opacity-100'
                 }`}
                 style={{
                   left: box.side === 'left' ? box.x : box.x + box.width,
@@ -489,7 +504,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         })}
         {drop?.target && (
           <div
-            className="mind-drop-slot"
+            className="pointer-events-none absolute box-border rounded-md border-2 border-dashed border-accent bg-accent-tint"
             style={{
               left: drop.target.slot.x,
               top: drop.target.slot.y,
@@ -504,7 +519,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           const x = drop.touch ? world.x - box.width / 2 : world.x - drop.grab.x
           const y = drop.touch ? world.y - box.height - GHOST_LIFT / viewport.scale : world.y - drop.grab.y
           return (
-            <div className={`${nodeClass(drop.nodeId)} mind-drag-ghost`} style={nodeStyle(drop.nodeId, x, y)}>
+            <div className={`${nodeClass(drop.nodeId)} pointer-events-none z-1 shadow-ghost`} style={nodeStyle(drop.nodeId, x, y)}>
               <NodeContent content={canvas.nodes[drop.nodeId].content} loadImage={loadImage} />
             </div>
           )
@@ -521,8 +536,13 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           />
         )}
       </div>
-      <div className="mind-controls">
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={center}>
+      <div className="mind-controls absolute right-4 bottom-4 flex cursor-default items-center gap-2 rounded-md border border-line-soft bg-white px-2 py-1 text-13 mobile:right-2 mobile:bottom-2 mobile:text-14">
+        <button
+          type="button"
+          className="mobile:min-h-9 mobile:px-3 mobile:py-0"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={center}
+        >
           置中
         </button>
         <span>{Math.round(viewport.scale * 100)}%</span>

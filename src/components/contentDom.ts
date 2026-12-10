@@ -15,7 +15,7 @@ export function needsTrailingFiller(content: Segment[]): boolean {
   return last?.type === 'text' && last.text.endsWith('\n')
 }
 
-const MARK_TAGS = { bold: 'strong', italic: 'em', strike: 's', code: 'code class="mind-code"' } as const
+const MARK_TAGS = { bold: 'strong', italic: 'em', strike: 's', code: 'code class="rounded-xs bg-code px-0.5 font-mono text-[0.92em]"' } as const
 
 /** 文字中的行內 Markdown 轉為顯示用 HTML；每段文字標上在原始文字中的起點（data-raw） */
 export function inlineHtml(text: string): string {
@@ -26,7 +26,7 @@ export function inlineHtml(text: string): string {
         const tag = MARK_TAGS[mark]
         html = `<${tag}>${html}</${tag.split(' ')[0]}>`
       }
-      if (leaf.link) html = `<span class="mind-link" data-href="${escapeHtml(leaf.link)}">${html}</span>`
+      if (leaf.link) html = `<span class="mind-link cursor-pointer underline" data-href="${escapeHtml(leaf.link)}">${html}</span>`
       return html
     })
     .join('')
@@ -43,9 +43,9 @@ export function contentToHtml(content: Segment[], { filler = false, formatted = 
         case 'text':
           return formatted ? `<span class="mind-text">${inlineHtml(segment.text)}</span>` : escapeHtml(segment.text)
         case 'formula':
-          return `<span class="mind-formula" contenteditable="false" data-latex="${escapeHtml(segment.latex)}">${renderFormula(segment.latex)}</span>`
+          return `<span class="inline-block leading-[normal] whitespace-nowrap" contenteditable="false" data-latex="${escapeHtml(segment.latex)}">${renderFormula(segment.latex)}</span>`
         case 'image':
-          return `<span class="mind-image" contenteditable="false" data-asset-id="${escapeHtml(segment.assetId)}" data-width="${segment.width}" data-height="${segment.height}" style="width:${segment.width}px;height:${segment.height}px"></span>`
+          return `<span class="mind-image inline-block align-middle [&>img]:pointer-events-none [&>img]:block [&>img]:h-full [&>img]:w-full" contenteditable="false" data-asset-id="${escapeHtml(segment.assetId)}" data-width="${segment.width}" data-height="${segment.height}" style="width:${segment.width}px;height:${segment.height}px"></span>`
       }
     })
     .join('')

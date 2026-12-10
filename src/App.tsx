@@ -21,7 +21,6 @@ import { createFirestoreRemote } from './sync/firestoreRemote'
 import { createSyncEngine } from './sync/syncEngine'
 import { FONT_FAMILY } from './components/nodeAppearance'
 import { useVisualViewport } from './components/useVisualViewport'
-import './App.css'
 
 /** syncing：首次同步中，禁止操作；picking：選擇檔案；ready：已開啟檔案 */
 type Status = 'syncing' | 'picking' | 'ready' | 'error'
@@ -122,11 +121,11 @@ function Workspace({ uid }: { uid: string }) {
       <ToastHost />
       <CanvasTabs store={store} />
       {tooLarge.length > 0 && (
-        <p className="sync-warning">
+        <p className="m-0 border-b border-b-warn-line bg-warn-bg px-3 py-1.5 text-13 text-warn-text">
           {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
         </p>
       )}
-      <main className="app-canvas">
+      <main className="min-h-0 flex-1">
         <MindMapCanvas
           key={viewKey}
           store={store}
@@ -144,7 +143,7 @@ function Workspace({ uid }: { uid: string }) {
       <FilePicker session={session} onOpened={() => setStatus('ready')} />
     </>
   ) : (
-    <p className="app-message">
+    <p className="m-auto p-4 text-center text-muted">
       {status === 'syncing' ? '正在同步雲端檔案…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
     </p>
   )
@@ -156,9 +155,9 @@ function App() {
   useEffect(() => watchUser(setUser), [])
 
   return (
-    <div className="app" style={{ fontFamily: FONT_FAMILY }}>
+    <div className="fixed inset-x-0 top-[var(--app-top,0)] flex h-[var(--app-height,100%)] flex-col mobile:flex-col-reverse" style={{ fontFamily: FONT_FAMILY }}>
       {user === undefined ? (
-        <p className="app-message">載入中…</p>
+        <p className="m-auto p-4 text-center text-muted">載入中…</p>
       ) : user === null ? (
         <SignInScreen onSignIn={signIn} />
       ) : (

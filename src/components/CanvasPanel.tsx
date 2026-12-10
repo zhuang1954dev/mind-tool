@@ -3,6 +3,9 @@ import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { addCanvas, deleteCanvas, renameCanvas, switchCanvas } from './canvasActions'
+import { listPanel, panelBackdrop, panelButton, panelClose, panelHeader, panelHeading } from './ui'
+
+const fileItem = 'flex cursor-pointer items-center gap-1.5 border-b border-b-divider px-2.5 py-2 mobile:px-3 mobile:py-2.5'
 
 interface Props {
   store: EditorStore
@@ -26,17 +29,18 @@ export function CanvasPanel({ store, onClose }: Props) {
 
   return (
     <>
-      <div className="panel-backdrop" onClick={onClose} />
-      <div className="file-panel" role="dialog" aria-label="畫布列表">
-        <div className="panel-header">
-          <span className="panel-heading">畫布</span>
-          <button type="button" className="panel-close" onClick={onClose}>
+      <div className={panelBackdrop} onClick={onClose} />
+      <div className={listPanel} role="dialog" aria-label="畫布列表">
+        <div className={`flex ${panelHeader}`}>
+          <span className={panelHeading}>畫布</span>
+          <button type="button" className={panelClose} onClick={onClose}>
             關閉
           </button>
         </div>
-        <div className="file-actions">
+        <div className="flex flex-wrap gap-1.5 border-b border-b-line-soft px-2.5 py-2 mobile:px-3 mobile:py-2.5">
           <button
             type="button"
+            className={panelButton}
             onClick={() => {
               addCanvas(store)
               onClose()
@@ -45,21 +49,22 @@ export function CanvasPanel({ store, onClose }: Props) {
             新增畫布
           </button>
         </div>
-        <ul className="file-list">
+        <ul className="m-0 flex-1 list-none overflow-y-auto p-0">
           {canvases.map((canvas) => (
             <li
               key={canvas.id}
-              className={canvas.id === current.id ? 'file-item is-current' : 'file-item'}
+              className={canvas.id === current.id ? `${fileItem} bg-accent-soft` : `${fileItem} hover:bg-surface`}
               onClick={() => {
                 switchCanvas(store, canvas.id)
                 onClose()
               }}
             >
-              <div className="file-item-info">
-                <div className="file-item-title">{canvas.title}</div>
+              <div className="min-w-0 flex-1">
+                <div className="overflow-hidden text-ellipsis whitespace-nowrap">{canvas.title}</div>
               </div>
               <button
                 type="button"
+                className={panelButton}
                 onClick={(e) => {
                   e.stopPropagation()
                   renameCanvas(store, canvas)
@@ -69,6 +74,7 @@ export function CanvasPanel({ store, onClose }: Props) {
               </button>
               <button
                 type="button"
+                className={panelButton}
                 disabled={canvases.length <= 1}
                 onClick={(e) => {
                   e.stopPropagation()

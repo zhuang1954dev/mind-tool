@@ -10,6 +10,7 @@
 - 測試：Vitest
 - 數學公式：KaTeX（LaTeX 語法）
 - 資料儲存：瀏覽器 IndexedDB
+- 樣式：Tailwind CSS v4（[ADR 0001](docs/adr/0001-tailwind-css.md)）
 
 ## 目錄結構
 
@@ -29,6 +30,7 @@
 - 介面文字使用繁體中文
 - 提示訊息使用 toast，不使用 `window.alert`
 - 所有功能須同時支援滑鼠鍵盤與觸控
+- 顏色、圓角、間距統一用 `src/index.css` 的 `@theme` token，元件不寫死數值（[ADR 0001](docs/adr/0001-tailwind-css.md)）
 
 ## Commit 規範
 

@@ -373,7 +373,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     <>
     <div
       ref={ref}
-      className="mind-editor"
+      className="mind-editor absolute m-0 box-border cursor-text overflow-hidden rounded-md border border-accent bg-white text-center font-family-inherit whitespace-pre text-ink outline-none select-text"
       contentEditable
       suppressContentEditableWarning
       spellCheck={false}

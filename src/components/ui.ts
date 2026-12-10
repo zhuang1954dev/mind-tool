@@ -1,0 +1,27 @@
+/** 工具列與面板按鈕的共用外觀（不含留白與字級） */
+export const toolbarButtonBase =
+  'cursor-pointer rounded-sm border border-line bg-white font-family-inherit text-ink hover:enabled:bg-hover disabled:cursor-default disabled:border-line-soft disabled:text-faint aria-pressed:border-accent aria-pressed:bg-accent-soft'
+
+export const toolbarButton = `${toolbarButtonBase} px-2.5 py-1 text-13`
+
+/** 面板內的一般按鈕 */
+export const panelButton = `${toolbarButton} mobile:min-h-10`
+
+/** 面板開啟時點旁邊關閉的透明遮罩 */
+export const panelBackdrop = 'fixed inset-0 z-20'
+
+/** 工具列下方（手機在上方）的面板 */
+export const toolbarPanel =
+  'absolute top-[calc(100%+--spacing(1.5))] right-3 z-21 flex flex-col rounded-md border border-line bg-white shadow-panel mobile:top-auto mobile:right-0 mobile:bottom-full mobile:left-0 mobile:max-h-[calc((var(--app-height,100vh)-100%)*0.6)] mobile:overflow-y-auto mobile:rounded-t-xl mobile:rounded-b-none mobile:border-x-0 mobile:border-b-0 mobile:shadow-panel-up'
+
+/** 列表面板（桌面下拉、手機全螢幕） */
+export const listPanel =
+  'absolute top-[calc(100%+--spacing(1.5))] right-3 z-21 flex max-h-[60vh] w-85 flex-col rounded-md border border-line bg-white shadow-panel mobile:fixed mobile:top-[var(--app-top,0)] mobile:right-0 mobile:left-0 mobile:h-[var(--app-height,100%)] mobile:max-h-none mobile:w-full mobile:rounded-none mobile:border-0 mobile:shadow-none'
+
+/** 面板標題列（不含 display） */
+export const panelHeader = 'items-center gap-1.5 border-b border-b-line-soft px-2.5 py-2 mobile:px-3 mobile:py-2.5'
+
+export const panelHeading = 'flex-1 font-semibold'
+
+/** 手機才顯示的「關閉」 */
+export const panelClose = `${panelButton} hidden mobile:inline-block`

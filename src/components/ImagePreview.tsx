@@ -3,7 +3,6 @@ import type { SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { LoadImage } from './imageUrl'
 import { imageUrl } from './imageUrl'
-import './ImagePreview.css'
 
 interface Props {
   assetId: string
@@ -42,7 +41,7 @@ export function ImagePreview({ assetId, loadImage, onClose }: Props) {
 
   return createPortal(
     <div
-      className="image-preview"
+      className="fixed inset-0 z-30 box-border flex cursor-zoom-out items-center justify-center bg-overlay p-4"
       role="dialog"
       aria-label="圖片預覽"
       onPointerDown={stop}
@@ -53,8 +52,8 @@ export function ImagePreview({ assetId, loadImage, onClose }: Props) {
         onClose()
       }}
     >
-      {url && <img src={url} alt="" draggable={false} />}
-      <button type="button" className="image-preview-close">
+      {url && <img className="max-h-full max-w-full object-contain" src={url} alt="" draggable={false} />}
+      <button type="button" className="absolute top-3 right-3 min-h-9 cursor-pointer rounded-md border-none bg-white px-3.5 text-14 text-ink">
         關閉
       </button>
     </div>,

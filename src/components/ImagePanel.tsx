@@ -6,7 +6,7 @@ import type { FileSession } from '../store/fileSession'
 import { useEditorState } from '../store/useEditor'
 import { imageFromClipboard, storeImage } from './imageFile'
 import { useCoverHeight } from './useCoverHeight'
-import './ImagePanel.css'
+import { panelButton, panelClose, panelHeader, panelHeading, toolbarPanel } from './ui'
 
 const MIN_WIDTH = 40
 const MAX_WIDTH = 600
@@ -72,34 +72,34 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
   const hint = state.editingId !== null ? '編輯中請直接貼上圖片' : !node ? '請先選取節點' : null
 
   return (
-    <div ref={ref} className="toolbar-panel image-panel" role="dialog" aria-label="圖片">
-      <div className="panel-header">
-        <span className="panel-heading">圖片</span>
-        <button type="button" className="panel-close" onClick={onClose}>
+    <div ref={ref} className={`${toolbarPanel} w-90 mobile:w-auto`} role="dialog" aria-label="圖片">
+      <div className={`hidden mobile:flex ${panelHeader}`}>
+        <span className={panelHeading}>圖片</span>
+        <button type="button" className={panelClose} onClick={onClose}>
           關閉
         </button>
       </div>
       {hint || !node ? (
-        <p className="image-status">{hint}</p>
+        <p className="m-0 px-3 text-12 text-subtle">{hint}</p>
       ) : (
-        <div className="image-body">
+        <div className="flex flex-col gap-2 px-3 py-2.5">
           <input ref={fileInput} type="file" accept="image/*" hidden />
-          <div className="image-actions">
-            <button type="button" onClick={() => fileInput.current?.click()}>
+          <div className="flex items-stretch gap-1.5">
+            <button type="button" className={panelButton} onClick={() => fileInput.current?.click()}>
               選擇圖片
             </button>
             <div
-              className="image-paste-zone"
+              className="flex-1 rounded-sm border border-dashed border-faint px-2 py-1 text-12 leading-5 text-subtle caret-transparent outline-none select-text focus:border-accent mobile:flex mobile:min-h-10 mobile:items-center mobile:text-14"
               contentEditable
               suppressContentEditableWarning
               inputMode="none"
               onBeforeInput={(e) => e.preventDefault()}
             >
-              <span className="paste-hint-desktop">按 Ctrl/⌘+V 貼上圖片</span>
-              <span className="paste-hint-mobile">長按此處貼上圖片</span>
+              <span className="mobile:hidden">按 Ctrl/⌘+V 貼上圖片</span>
+              <span className="hidden mobile:inline">長按此處貼上圖片</span>
             </div>
           </div>
-          {status && <p className="image-status">{status}</p>}
+          {status && <p className="m-0 p-0 text-12 text-subtle">{status}</p>}
           {node.content.map((segment, index) =>
             segment.type === 'image' ? (
               <ImageRow
@@ -140,13 +140,14 @@ function ImageRow({ store, node, index, image, number }: RowProps) {
   }
 
   return (
-    <div className="image-row">
-      <label className="image-size">
+    <div className="flex items-end gap-2">
+      <label className="flex flex-1 flex-col gap-1 text-12 text-muted">
         <span>
           圖片 {number}：寬度 {width}px
         </span>
         <input
           type="range"
+          className="w-full mobile:h-8"
           min={MIN_WIDTH}
           max={MAX_WIDTH}
           value={width}
@@ -156,7 +157,7 @@ function ImageRow({ store, node, index, image, number }: RowProps) {
           onBlur={commit}
         />
       </label>
-      <button type="button" onClick={() => replace(null)}>
+      <button type="button" className={panelButton} onClick={() => replace(null)}>
         刪除
       </button>
     </div>
