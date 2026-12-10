@@ -24,7 +24,7 @@ milestone 命名：`<需求標題>：<批次目標>`。
 
 ```
 需求 issue：<需求標題>
-規格：docs/specs/<檔名>.md
+規格變更：<受影響的功能規格檔名，例如 view.md、canvases.md>
 
 milestone 1：<需求標題>：<批次目標>
 1. <task 標題>｜<類型>｜<scope>｜需確認
