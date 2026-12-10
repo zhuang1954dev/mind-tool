@@ -99,3 +99,13 @@ export function viewportAt(view: ViewCenter, size: ViewSize): Viewport {
     scale: view.scale,
   }
 }
+
+/** 以指定縮放比例把節點放到畫面中央 */
+export function centerOn(box: Rect, size: ViewSize, scale: number): Viewport {
+  const s = clampScale(scale)
+  return {
+    scale: s,
+    x: size.width / 2 - (box.x + box.width / 2) * s,
+    y: size.height / 2 - (box.y + box.height / 2) * s,
+  }
+}
