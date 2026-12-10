@@ -7,6 +7,7 @@ import { FilePicker } from './components/FilePicker'
 import { CanvasTabs } from './components/CanvasTabs'
 import { Toolbar } from './components/Toolbar'
 import { ToastHost } from './components/ToastHost'
+import { showToast } from './components/toast'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
 import { createLastSessionRecorder } from './store/lastSessionRecorder'
@@ -87,7 +88,7 @@ function Workspace({ uid }: { uid: string }) {
     const notice = noticeRef.current
     if (status !== 'ready' || !notice) return
     noticeRef.current = null
-    window.alert(RESTORE_NOTICE_TEXT[notice])
+    showToast(RESTORE_NOTICE_TEXT[notice])
   }, [status])
 
   useEffect(() => {

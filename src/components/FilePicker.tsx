@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FileSession } from '../store/fileSession'
 import type { FileSummary } from '../storage/storage'
 import { TIME_FORMAT } from './fileTime'
+import { showToast } from './toast'
 import './FilePicker.css'
 
 interface Props {
@@ -30,7 +31,7 @@ export function FilePicker({ session, onOpened }: Props) {
       onOpened()
     } catch {
       setBusy(false)
-      window.alert('開啟失敗，請再試一次。')
+      showToast('開啟失敗，請再試一次。')
     }
   }
 
