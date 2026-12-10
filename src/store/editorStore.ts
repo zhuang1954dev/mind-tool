@@ -73,7 +73,8 @@ export function currentCanvas(state: EditorState): Canvas {
   return ops.findCanvas(file, state.canvasId) ?? file.canvases[0]
 }
 
-function isVisible(canvas: Canvas, id: string): boolean {
+/** 節點存在且上層都沒有收合 */
+export function isVisible(canvas: Canvas, id: string): boolean {
   let parentId = canvas.nodes[id]?.parentId
   while (parentId) {
     const parent = canvas.nodes[parentId]

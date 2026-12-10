@@ -90,3 +90,12 @@ export function viewCenter(viewport: Viewport, size: ViewSize): ViewCenter {
     scale: viewport.scale,
   }
 }
+
+/** 把 viewCenter 的結果放回畫面中央 */
+export function viewportAt(view: ViewCenter, size: ViewSize): Viewport {
+  return {
+    x: size.width / 2 - view.center.x * view.scale,
+    y: size.height / 2 - view.center.y * view.scale,
+    scale: view.scale,
+  }
+}

@@ -6,7 +6,7 @@ import { computeLayout } from '../core/layout'
 import { parseCanvasLink } from '../core/linkSyntax'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
-import { ensureVisible, pinch, viewCenter, zoomAt } from '../core/viewport'
+import { ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
 import type { EditorStore, GoToResult } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
@@ -73,9 +73,11 @@ interface Props {
   bottomInset?: number
   /** 畫面位置、縮放或大小改變時通知 */
   onViewChange?: (view: ViewCenter) => void
+  /** 掛載時的畫面位置；沒有時置中 */
+  initialView?: ViewCenter
 }
 
-export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange }: Props) {
+export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange, initialView }: Props) {
   const state = useEditorState(store)
   const canvas = currentCanvas(state)
   const measure = useNodeMeasure()
@@ -144,7 +146,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     setViewport((v) => ({ ...v, x: el.clientWidth / 2, y: el.clientHeight / 2 }))
   }, [])
 
-  useLayoutEffect(center, [center])
+  const initialViewRef = useRef(initialView)
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    const view = initialViewRef.current
+    if (el && view) setViewport(viewportAt(view, { width: el.clientWidth, height: el.clientHeight }))
+    else center()
+  }, [center])
 
   const [size, setSize] = useState<ViewSize>({ width: 0, height: 0 })
 

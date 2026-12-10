@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, Viewport } from './viewport'
-import { MAX_SCALE, MIN_SCALE, ensureVisible, pinch, viewCenter, zoomAt } from './viewport'
+import { MAX_SCALE, MIN_SCALE, ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from './viewport'
 
 const toScreen = (v: Viewport, world: Point): Point => ({
   x: v.x + world.x * v.scale,
@@ -131,5 +131,15 @@ describe('viewCenter', () => {
       center: { x: 0, y: 0 },
       scale: 1,
     })
+  })
+})
+
+describe('viewportAt', () => {
+  it('把記錄的中心點放回不同大小畫面的中央', () => {
+    const view = viewCenter({ x: 100, y: 50, scale: 2 }, { width: 800, height: 600 })
+    const size = { width: 400, height: 900 }
+    const v = viewportAt(view, size)
+    expect(v.scale).toBe(2)
+    expect(toScreen(v, view.center)).toEqual({ x: 200, y: 450 })
   })
 })
