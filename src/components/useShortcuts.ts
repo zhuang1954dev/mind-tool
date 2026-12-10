@@ -3,14 +3,17 @@ import type { NodeBox } from '../core/layout'
 import type { Direction } from '../core/navigation'
 import { findNeighbor } from '../core/navigation'
 import { canSetAllCollapsed } from '../core/operations'
+import type { ShortcutAction } from '../core/shortcuts'
+import { comboFromEvent, matchAction } from '../core/shortcuts'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
+import { useShortcutStore } from './shortcutKeys'
 
-const ARROWS: Record<string, Direction> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
+const SELECT_DIRECTIONS: Partial<Record<ShortcutAction, Direction>> = {
+  selectUp: 'up',
+  selectDown: 'down',
+  selectLeft: 'left',
+  selectRight: 'right',
 }
 
 export function isTextInput(target: EventTarget | null): boolean {
@@ -18,6 +21,7 @@ export function isTextInput(target: EventTarget | null): boolean {
 }
 
 export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>) {
+  const shortcuts = useShortcutStore()
   const boxesRef = useRef(boxes)
 
   useEffect(() => {
@@ -29,37 +33,12 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
       if (e.isComposing || isTextInput(e.target)) return
       const state = store.getState()
       if (state.editingId !== null) return
+      const action = matchAction(shortcuts.getState(), 'node', comboFromEvent(e))
+      if (!action) return
+      e.preventDefault()
 
-      const mod = e.ctrlKey || e.metaKey
-      if (mod && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        if (e.shiftKey) store.redo()
-        else store.undo()
-        return
-      }
-      if (mod && e.altKey && e.code === 'Slash') {
-        e.preventDefault()
-        store.setAllCollapsed(!canSetAllCollapsed(currentCanvas(state), false))
-        return
-      }
-      if (mod && e.key === '/') {
-        e.preventDefault()
-        const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : null
-        if (node && node.parentId !== null && node.children.length > 0) {
-          store.setCollapsed(node.id, !node.collapsed)
-        }
-        return
-      }
-      if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        e.preventDefault()
-        store.moveSelected(e.key === 'ArrowUp' ? -1 : 1)
-        return
-      }
-      if (mod || e.altKey) return
-
-      const direction = ARROWS[e.key]
+      const direction = SELECT_DIRECTIONS[action]
       if (direction) {
-        e.preventDefault()
         const file = currentCanvas(state)
         if (state.selectedId === null) {
           store.select(file.rootId)
@@ -70,23 +49,39 @@ export function useShortcuts(store: EditorStore, boxes: Record<string, NodeBox>)
         return
       }
 
-      switch (e.key) {
-        case 'Tab':
-          e.preventDefault()
+      switch (action) {
+        case 'addChild':
           store.addChild()
           break
-        case 'Enter':
-          e.preventDefault()
+        case 'addSibling':
           store.addSibling()
           break
-        case 'Delete':
-        case 'Backspace':
-          e.preventDefault()
+        case 'deleteNode':
           store.deleteSelected()
+          break
+        case 'moveUp':
+          store.moveSelected(-1)
+          break
+        case 'moveDown':
+          store.moveSelected(1)
+          break
+        case 'toggleCollapsed': {
+          const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : null
+          if (node && node.parentId !== null && node.children.length > 0) store.setCollapsed(node.id, !node.collapsed)
+          break
+        }
+        case 'toggleAllCollapsed':
+          store.setAllCollapsed(!canSetAllCollapsed(currentCanvas(state), false))
+          break
+        case 'undo':
+          store.undo()
+          break
+        case 'redo':
+          store.redo()
           break
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [store])
+  }, [store, shortcuts])
 }

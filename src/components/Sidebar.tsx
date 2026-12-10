@@ -42,12 +42,13 @@ interface Props {
   drawerOpen: boolean
   onCloseDrawer: () => void
   onOpenMarkdown: () => void
+  onOpenShortcuts: () => void
   onSignOut: () => void
 }
 
 /** 左側欄：檔案、畫布與帳號；桌面可收合，手機為抽屜 */
 export function Sidebar(props: Props) {
-  const { store, session, account, collapsed, onToggleCollapsed, drawerOpen, onCloseDrawer, onOpenMarkdown, onSignOut } =
+  const { store, session, account, collapsed, onToggleCollapsed, drawerOpen, onCloseDrawer, onOpenMarkdown, onOpenShortcuts, onSignOut } =
     props
   const state = useEditorState(store)
   const file = currentFile(state)
@@ -269,7 +270,19 @@ export function Sidebar(props: Props) {
         <div className="flex flex-none items-center gap-2.5 border-t border-t-line-soft pt-2 pl-1.5">
           {avatar}
           <span className="min-w-0 flex-1 truncate text-14">{account}</span>
-          <ItemMenu label="帳號選單" items={[{ label: '登出', run: onSignOut }]} />
+          <ItemMenu
+            label="帳號選單"
+            items={[
+              {
+                label: '快捷鍵設定',
+                run: () => {
+                  onCloseDrawer()
+                  onOpenShortcuts()
+                },
+              },
+              { label: '登出', run: onSignOut },
+            ]}
+          />
         </div>
       </nav>
     </>

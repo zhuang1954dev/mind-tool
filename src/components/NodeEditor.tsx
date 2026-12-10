@@ -4,6 +4,7 @@ import type { NodeBox } from '../core/layout'
 import type { IndentDirection } from '../core/lineIndent'
 import { plainText } from '../core/content'
 import type { MindNode, Segment } from '../core/model'
+import { comboFromEvent, matchAction } from '../core/shortcuts'
 import { editableOffset, formulaToText, textToFormula } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
@@ -17,6 +18,7 @@ import { imageFromClipboard, storeImage } from './imageFile'
 import type { LoadImage } from './imageUrl'
 import { imageUrl } from './imageUrl'
 import { LinkDialog } from './LinkDialog'
+import { useShortcutStore } from './shortcutKeys'
 import { findLinkAt, formatLink, unescapeLinkLabel } from '../core/linkSyntax'
 import { fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
 
@@ -293,6 +295,7 @@ function createActions(
 }
 
 export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }: Props) {
+  const shortcuts = useShortcutStore()
   const ref = useRef<HTMLDivElement>(null)
   const initial = useRef({ content: node.content, caretPos, loadImage })
   const [draft, setDraft] = useState(() => formulaToText(node.content))
@@ -325,19 +328,29 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || link) return
     if (!e.shiftKey) skipPadding(e.key)
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      document.execCommand('insertLineBreak')
-      actions.update()
-    } else if (e.key === 'Tab') {
-      e.preventDefault()
-      actions.indent(e.shiftKey ? 'outdent' : 'indent')
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault()
-      actions.openLink()
-    } else if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
       e.preventDefault()
       actions.commit()
+      return
+    }
+    const action = matchAction(shortcuts.getState(), 'editing', comboFromEvent(e.nativeEvent))
+    // 沒有指定動作的 Enter、Tab 也不交給瀏覽器（避免插入區塊或移走焦點）
+    if (action || e.key === 'Enter' || e.key === 'Tab') e.preventDefault()
+    switch (action) {
+      case 'finishEditing':
+        actions.commit()
+        break
+      case 'newLine':
+        document.execCommand('insertLineBreak')
+        actions.update()
+        break
+      case 'indent':
+      case 'outdent':
+        actions.indent(action)
+        break
+      case 'insertLink':
+        actions.openLink()
+        break
     }
   }
 

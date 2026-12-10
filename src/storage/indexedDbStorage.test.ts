@@ -167,6 +167,17 @@ describe('同步紀錄', () => {
     expect(await storage.getLastSession()).toEqual(second)
   })
 
+  it('快捷鍵設定：沒有時回傳 undefined，寫入後讀回，不影響上次操作紀錄', async () => {
+    const { storage } = setup()
+    expect(await storage.getShortcutSettings()).toBeUndefined()
+    const session = { fileId: 'f1', canvasId: 'c1', selectedId: null, center: { x: 0, y: 0 }, scale: 1 }
+    await storage.saveLastSession(session)
+    const settings = { bindings: { addChild: ['Tab', 'Mod+Enter'] }, updatedAt: 10 }
+    await storage.saveShortcutSettings(settings)
+    expect(await storage.getShortcutSettings()).toEqual(settings)
+    expect(await storage.getLastSession()).toEqual(session)
+  })
+
   it('既有的第 1 版資料庫升級後仍可讀取檔案與寫入上次操作紀錄', async () => {
     const factory = new IDBFactory()
     const v1 = factory.open('test', 1)

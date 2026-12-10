@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { Layout } from '../core/model'
+import type { ShortcutSettings } from '../core/shortcuts'
 import type { EditorStore } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
@@ -8,6 +9,7 @@ import { useEditorState } from '../store/useEditor'
 import { commitEditing, indentEditing, openLinkEditing } from './editorBridge'
 import { Icon, type IconName } from './Icon'
 import { MoreSheet, type MoreGroup } from './MoreSheet'
+import { useShortcutKeys, withKey } from './shortcutKeys'
 import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
 import { readClipboard, writeClipboard } from './clipboardContent'
 import { showToast } from './toast'
@@ -64,19 +66,24 @@ function ActionButton({ action, className, withLabel, size }: { action: ActionSp
   )
 }
 
-function historyActions(store: EditorStore, available: ReturnType<typeof getAvailableActions>): ActionSpec[] {
+function historyActions(
+  store: EditorStore,
+  available: ReturnType<typeof getAvailableActions>,
+  keys: ShortcutSettings,
+): ActionSpec[] {
   return [
-    { icon: 'undo', label: '復原', title: '復原（Ctrl/⌘+Z）', enabled: available.undo, run: store.undo },
-    { icon: 'redo', label: '重做', title: '重做（Ctrl/⌘+Shift+Z）', enabled: available.redo, run: store.redo },
+    { icon: 'undo', label: '復原', title: withKey('復原', keys, 'undo'), enabled: available.undo, run: store.undo },
+    { icon: 'redo', label: '重做', title: withKey('重做', keys, 'redo'), enabled: available.redo, run: store.redo },
   ]
 }
 
 /** 手機頂端列右側的復原、重做 */
 export function MobileHistory({ store }: { store: EditorStore }) {
   const available = getAvailableActions(useEditorState(store))
+  const keys = useShortcutKeys()
   return (
     <>
-      {historyActions(store, available).map((action) => (
+      {historyActions(store, available, keys).map((action) => (
         <ActionButton key={action.label} action={action} className={headerButton} size={22} />
       ))}
     </>
@@ -93,6 +100,7 @@ interface Props {
 export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Props) {
   const state = useEditorState(store)
   const available = getAvailableActions(state)
+  const keys = useShortcutKeys()
   const toggleLabel = available.collapsed ? '展開' : '收合'
   const canvas = currentCanvas(state)
   const otherLayout: Layout = canvas.layout === 'mindmap' ? 'logic' : 'mindmap'
@@ -107,21 +115,21 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
   const togglePanel = (next: Panel) => setPanel(panel === next ? null : next)
 
   const nodeActions: ActionSpec[] = [
-    { icon: 'child', label: '子節點', title: '新增子節點（Tab）', enabled: available.addChild, run: store.addChild },
-    { icon: 'sibling', label: '同層', title: '新增同層節點（Enter）', enabled: available.addSibling, run: store.addSibling },
-    { icon: 'delete', label: '刪除', title: '刪除（Delete）', enabled: available.delete, run: store.deleteSelected },
+    { icon: 'child', label: '子節點', title: withKey('新增子節點', keys, 'addChild'), enabled: available.addChild, run: store.addChild },
+    { icon: 'sibling', label: '同層', title: withKey('新增同層節點', keys, 'addSibling'), enabled: available.addSibling, run: store.addSibling },
+    { icon: 'delete', label: '刪除', title: withKey('刪除', keys, 'deleteNode'), enabled: available.delete, run: store.deleteSelected },
   ]
   const collapseAction: ActionSpec = {
     icon: available.collapsed ? 'expand' : 'collapse',
     label: toggleLabel,
-    title: `${toggleLabel}（Ctrl/⌘+/）`,
+    title: withKey(toggleLabel, keys, 'toggleCollapsed'),
     enabled: available.toggleCollapse,
     run: toggleCollapse,
   }
   const editingActions: ActionSpec[] = [
-    { icon: 'indent', label: '增加縮排', title: '增加行首縮排（Tab）', enabled: true, keepEditing: true, run: () => indentEditing('indent') },
-    { icon: 'outdent', label: '減少縮排', title: '減少行首縮排（Shift+Tab）', enabled: true, keepEditing: true, run: () => indentEditing('outdent') },
-    { icon: 'link', label: '連結', title: '插入或修改連結（Ctrl/⌘+K）', enabled: true, keepEditing: true, run: openLinkEditing },
+    { icon: 'indent', label: '增加縮排', title: withKey('增加行首縮排', keys, 'indent'), enabled: true, keepEditing: true, run: () => indentEditing('indent') },
+    { icon: 'outdent', label: '減少縮排', title: withKey('減少行首縮排', keys, 'outdent'), enabled: true, keepEditing: true, run: () => indentEditing('outdent') },
+    { icon: 'link', label: '連結', title: withKey('插入或修改連結', keys, 'insertLink'), enabled: true, keepEditing: true, run: openLinkEditing },
   ]
   const panelActions: ActionSpec[] = [
     { icon: 'style', label: '樣式', title: '節點樣式', enabled: true, pressed: panel === 'style', run: () => togglePanel('style') },
@@ -149,11 +157,11 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
       name: '收合',
       actions: [
         collapseAction,
-        { icon: 'expandAll', label: '全部展開', title: '全部展開（Ctrl/⌘+Alt+/）', enabled: available.expandAll, run: () => store.setAllCollapsed(false) },
-        { icon: 'collapseAll', label: '全部收合', title: '全部收合（Ctrl/⌘+Alt+/）', enabled: available.collapseAll, run: () => store.setAllCollapsed(true) },
+        { icon: 'expandAll', label: '全部展開', title: withKey('全部展開', keys, 'toggleAllCollapsed'), enabled: available.expandAll, run: () => store.setAllCollapsed(false) },
+        { icon: 'collapseAll', label: '全部收合', title: withKey('全部收合', keys, 'toggleAllCollapsed'), enabled: available.collapseAll, run: () => store.setAllCollapsed(true) },
       ],
     },
-    { name: '歷史', actions: historyActions(store, available) },
+    { name: '歷史', actions: historyActions(store, available, keys) },
     ...(editing ? [{ name: '編輯', actions: editingActions }] : []),
   ]
 

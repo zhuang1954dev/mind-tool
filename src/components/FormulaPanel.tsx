@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
+import { comboFromEvent, matchAction } from '../core/shortcuts'
 import { useEditorState } from '../store/useEditor'
 import { renderFormula } from './formula'
 import { useCoverHeight } from './useCoverHeight'
+import { useShortcutKeys, withKey } from './shortcutKeys'
 import { SidePanel } from './SidePanel'
 import { panelButton } from './ui'
 
@@ -16,6 +18,7 @@ interface Props {
 export function FormulaPanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLElement>(null)
   const state = useEditorState(store)
+  const shortcuts = useShortcutKeys()
   const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const [draft, setDraft] = useState('')
   useCoverHeight(ref, onCoverChange)
@@ -52,7 +55,7 @@ export function FormulaPanel({ store, onClose, onCoverChange }: Props) {
             autoCorrect="off"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              if (matchAction(shortcuts, 'formula', comboFromEvent(e.nativeEvent)) === 'addFormula') {
                 e.preventDefault()
                 apply()
               }
@@ -62,7 +65,7 @@ export function FormulaPanel({ store, onClose, onCoverChange }: Props) {
             className="max-h-40 min-h-8 overflow-auto rounded-sm border border-dashed border-line-soft p-1 [&_.katex-display]:m-0"
             dangerouslySetInnerHTML={{ __html: latex ? renderFormula(latex) : '' }} />
           <div className="flex justify-end gap-1.5">
-            <button type="button" className={`${panelButton} mobile:flex-1`} title="加在節點最後（Ctrl/⌘+Enter）" disabled={!latex} onClick={apply}>
+            <button type="button" className={`${panelButton} mobile:flex-1`} title={withKey('加在節點最後', shortcuts, 'addFormula')} disabled={!latex} onClick={apply}>
               加入
             </button>
           </div>
