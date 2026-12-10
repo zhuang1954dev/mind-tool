@@ -6,6 +6,7 @@ import {
   comboFromEvent,
   DEFAULT_SHORTCUT_SETTINGS,
   formatCombo,
+  parseShortcutSettings,
   isCustomized,
   matchAction,
   removeBinding,
@@ -117,6 +118,15 @@ describe('快捷鍵', () => {
     expect(bindingsOf(settings, 'undo')).toEqual(['Mod+Z'])
     expect(bindingsOf(settings, 'redo')).toEqual([])
     expect(resetAll(4)).toEqual({ bindings: {}, updatedAt: 4 })
+  })
+
+  it('驗證雲端資料：格式不符回傳 undefined，略過未知動作與非字串按鍵', () => {
+    expect(parseShortcutSettings(null)).toBeUndefined()
+    expect(parseShortcutSettings({ bindings: {}, updatedAt: 'x' })).toBeUndefined()
+    expect(parseShortcutSettings({ updatedAt: 1 })).toBeUndefined()
+    expect(
+      parseShortcutSettings({ bindings: { undo: ['Mod+Y', 3], unknown: ['A'], redo: 'Mod+Y' }, updatedAt: 5 }),
+    ).toEqual({ bindings: { undo: ['Mod+Y'] }, updatedAt: 5 })
   })
 
   it('顯示文字依平台', () => {

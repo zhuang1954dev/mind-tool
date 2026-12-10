@@ -54,6 +54,17 @@ describe('快捷鍵設定 store', () => {
     expect(store.getState()).toEqual({ bindings: {}, updatedAt: 3 })
   })
 
+  it('其他裝置的設定比較新才套用並存到本機', () => {
+    const storage = memoryStorage()
+    const store = createShortcutStore(storage, () => 5)
+    store.remove('undo', 'Mod+Z')
+    store.applyRemote({ bindings: {}, updatedAt: 4 })
+    expect(bindingsOf(store.getState(), 'undo')).toEqual([])
+    store.applyRemote({ bindings: { redo: [] }, updatedAt: 6 })
+    expect(store.getState()).toEqual({ bindings: { redo: [] }, updatedAt: 6 })
+    expect(storage.saved).toEqual({ bindings: { redo: [] }, updatedAt: 6 })
+  })
+
   it('讀取完成前已修改時不被舊設定覆蓋', async () => {
     const storage = memoryStorage({ bindings: { undo: [] }, updatedAt: 1 })
     const store = createShortcutStore(storage, () => 2)

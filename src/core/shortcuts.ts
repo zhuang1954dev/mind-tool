@@ -79,6 +79,21 @@ export interface ShortcutSettings {
 
 export const DEFAULT_SHORTCUT_SETTINGS: ShortcutSettings = { bindings: {}, updatedAt: 0 }
 
+/** 驗證外部資料（雲端）；格式不符時回傳 undefined，未知的動作與非字串按鍵略過 */
+export function parseShortcutSettings(value: unknown): ShortcutSettings | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { bindings, updatedAt } = value as Record<string, unknown>
+  if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) return undefined
+  if (typeof bindings !== 'object' || bindings === null) return undefined
+  const result: ShortcutSettings['bindings'] = {}
+  for (const { action } of SHORTCUTS) {
+    if (!Object.hasOwn(bindings, action)) continue
+    const combos = (bindings as Record<string, unknown>)[action]
+    if (Array.isArray(combos)) result[action] = combos.filter((c): c is string => typeof c === 'string')
+  }
+  return { bindings: result, updatedAt }
+}
+
 export interface KeyInput {
   code: string
   ctrlKey: boolean
