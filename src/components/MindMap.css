@@ -173,7 +173,15 @@
 }
 
 .mind-node.is-dragging {
-  opacity: 0.4;
+  opacity: 0.5;
+  outline: 2px dashed #4a5568;
+  outline-offset: 2px;
+}
+
+.mind-drag-ghost {
+  z-index: 1;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
 }
 
 .mind-node.is-drop-child {

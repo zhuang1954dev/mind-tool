@@ -42,11 +42,16 @@ function followLink(store: EditorStore, href: string) {
 type Gesture =
   | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
   | { kind: 'pinch'; origin: Viewport; from: [Point, Point] }
-  | { kind: 'drag'; pointerId: number; nodeId: string; start: Point; active: boolean }
+  | { kind: 'drag'; pointerId: number; nodeId: string; start: Point; active: boolean; touch: boolean }
 
 interface DropState {
   nodeId: string
   target: DropTarget | null
+  /** 指標在畫布上的位置（螢幕座標） */
+  point: Point
+  /** 開始拖曳時指標相對節點左上角的位置（畫布座標） */
+  grab: Point
+  touch: boolean
 }
 
 const CLICK_TOLERANCE = 3
@@ -55,6 +60,10 @@ const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
 const DROP_LINE_OFFSET = 6
 const LONG_PRESS_MS = 400
+/** 指標不在節點上時，吸附這個螢幕距離內最近的節點 */
+const SNAP_DISTANCE = 32
+/** 手機拖曳預覽與手指的間距（螢幕座標），避免被手指遮住 */
+const GHOST_LIFT = 24
 /** 點圖片或連結後等這段時間沒有變成雙擊（進入編輯）才開預覽或連結 */
 const PREVIEW_DELAY_MS = 450
 
@@ -113,7 +122,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     cancelPreview()
   }, [])
 
-  const startLongPress = (pointerId: number, nodeId: string) => {
+  const startLongPress = (pointerId: number) => {
     cancelLongPress()
     longPressRef.current = window.setTimeout(() => {
       longPressRef.current = null
@@ -123,7 +132,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       lastTapRef.current = null
       containerRef.current?.setPointerCapture(pointerId)
       navigator.vibrate?.(30)
-      setDrop({ nodeId, target: null })
+      setDrop(startDrop(gesture))
     }, LONG_PRESS_MS)
   }
 
@@ -227,6 +236,23 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
 
+  const toWorld = (point: Point): Point => ({
+    x: (point.x - viewport.x) / viewport.scale,
+    y: (point.y - viewport.y) / viewport.scale,
+  })
+
+  const startDrop = (gesture: { nodeId: string; start: Point; touch: boolean }): DropState => {
+    const box = boxes[gesture.nodeId]
+    const world = toWorld(gesture.start)
+    return {
+      nodeId: gesture.nodeId,
+      target: null,
+      point: gesture.start,
+      grab: { x: world.x - box.x, y: world.y - box.y },
+      touch: gesture.touch,
+    }
+  }
+
   const firstTwoPointers = (): [Point, Point] => {
     const [a, b] = pointersRef.current.values()
     return [a, b]
@@ -250,8 +276,9 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         nodeId,
         start: localPoint(e),
         active: false,
+        touch: e.pointerType === 'touch',
       }
-      if (e.pointerType === 'touch') startLongPress(e.pointerId, nodeId)
+      if (e.pointerType === 'touch') startLongPress(e.pointerId)
     } else if (pointers.size === 2) {
       cancelLongPress()
       gestureRef.current = { kind: 'pinch', origin: viewport, from: firstTwoPointers() }
@@ -295,11 +322,8 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         gesture.active = true
         e.currentTarget.setPointerCapture(e.pointerId)
       }
-      const world = {
-        x: (point.x - viewport.x) / viewport.scale,
-        y: (point.y - viewport.y) / viewport.scale,
-      }
-      setDrop({ nodeId: gesture.nodeId, target: findDropTarget(canvas, boxes, gesture.nodeId, world) })
+      const base = drop ?? startDrop(gesture)
+      setDrop({ ...base, point, target: findDropTarget(canvas, boxes, gesture.nodeId, toWorld(point), SNAP_DISTANCE / viewport.scale) })
     }
   }
 
@@ -373,6 +397,27 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     }
   }
 
+  const nodeClass = (id: string) =>
+    `mind-node shape-${canvas.nodes[id].style.shape ?? 'rounded'}${boxes[id].side === 'root' ? ' is-root' : ''}`
+
+  const nodeStyle = (id: string, x: number, y: number) => {
+    const node = canvas.nodes[id]
+    const box = boxes[id]
+    const fontSize = fontSizeOf(node)
+    const padding = paddingOf(node)
+    return {
+      left: x,
+      top: y,
+      width: box.width,
+      height: box.height,
+      padding: `${padding.y}px ${padding.x}px`,
+      fontSize,
+      lineHeight: `${lineHeightOf(fontSize)}px`,
+      background: node.style.background,
+      color: node.style.color,
+    }
+  }
+
   return (
     <div
       ref={containerRef}
@@ -396,31 +441,19 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         </svg>
         {Object.entries(boxes).map(([id, box]) => {
           const node = canvas.nodes[id]
-          const fontSize = fontSizeOf(node)
-          const padding = paddingOf(node)
           const collapsible = box.side !== 'root' && node.children.length > 0
           return [
             <div
               key={id}
               data-id={id}
-              className={`mind-node shape-${node.style.shape ?? 'rounded'}${box.side === 'root' ? ' is-root' : ''}${
-                id === selectedId ? ' is-selected' : ''
-              }${drop?.nodeId === id ? ' is-dragging' : ''}${
+              className={`${nodeClass(id)}${id === selectedId ? ' is-selected' : ''}${
+                drop?.nodeId === id ? ' is-dragging' : ''
+              }${
                 drop?.target?.position === 'child' && drop.target.targetId === id
                   ? ' is-drop-child'
                   : ''
               }`}
-              style={{
-                left: box.x,
-                top: box.y,
-                width: box.width,
-                height: box.height,
-                padding: `${padding.y}px ${padding.x}px`,
-                fontSize,
-                lineHeight: `${lineHeightOf(fontSize)}px`,
-                background: node.style.background,
-                color: node.style.color,
-              }}
+              style={nodeStyle(id, box.x, box.y)}
               onClick={(e) => onNodeClick(e, id)}
               onDoubleClick={(e) => startEditingAt(id, e)}
               onPointerUp={(e) => onNodePointerUp(e, id)}
@@ -462,6 +495,17 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             }}
           />
         )}
+        {drop && boxes[drop.nodeId] && (() => {
+          const box = boxes[drop.nodeId]
+          const world = toWorld(drop.point)
+          const x = drop.touch ? world.x - box.width / 2 : world.x - drop.grab.x
+          const y = drop.touch ? world.y - box.height - GHOST_LIFT / viewport.scale : world.y - drop.grab.y
+          return (
+            <div className={`${nodeClass(drop.nodeId)} mind-drag-ghost`} style={nodeStyle(drop.nodeId, x, y)}>
+              <NodeContent content={canvas.nodes[drop.nodeId].content} loadImage={loadImage} />
+            </div>
+          )
+        })()}
         {editingId && boxes[editingId] && (
           <NodeEditor
             key={editingId}
