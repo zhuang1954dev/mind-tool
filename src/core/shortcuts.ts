@@ -21,6 +21,10 @@ export type ShortcutAction =
   | 'indent'
   | 'outdent'
   | 'insertLink'
+  | 'editAddChild'
+  | 'editAddSibling'
+  | 'editMoveUp'
+  | 'editMoveDown'
   | 'addFormula'
 
 export interface ShortcutDefinition {
@@ -54,6 +58,10 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'indent', context: 'editing', label: '增加縮排', defaults: ['Tab'] },
   { action: 'outdent', context: 'editing', label: '減少縮排', defaults: ['Shift+Tab'] },
   { action: 'insertLink', context: 'editing', label: '插入連結', defaults: ['Mod+K'] },
+  { action: 'editAddChild', context: 'editing', label: '新增子節點', defaults: [] },
+  { action: 'editAddSibling', context: 'editing', label: '新增同層節點', defaults: [] },
+  { action: 'editMoveUp', context: 'editing', label: '上移', defaults: [] },
+  { action: 'editMoveDown', context: 'editing', label: '下移', defaults: [] },
   { action: 'addFormula', context: 'formula', label: '加入公式', defaults: ['Mod+Enter'] },
 ]
 

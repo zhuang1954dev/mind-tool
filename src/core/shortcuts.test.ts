@@ -26,10 +26,10 @@ const key = (code: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; a
 const defaults = DEFAULT_SHORTCUT_SETTINGS
 
 describe('快捷鍵', () => {
-  it('共 20 個動作，依情境分組', () => {
-    expect(SHORTCUTS).toHaveLength(20)
+  it('共 24 個動作，依情境分組', () => {
+    expect(SHORTCUTS).toHaveLength(24)
     expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(14)
-    expect(SHORTCUTS.filter((s) => s.context === 'editing')).toHaveLength(5)
+    expect(SHORTCUTS.filter((s) => s.context === 'editing')).toHaveLength(9)
     expect(SHORTCUTS.filter((s) => s.context === 'formula')).toHaveLength(1)
   })
 
@@ -83,6 +83,14 @@ describe('快捷鍵', () => {
     expect(checkBinding(defaults, 'insertLink', 'Alt+A')).toEqual({ ok: true })
     expect(checkBinding(defaults, 'finishEditing', 'Shift+Enter')).toEqual({ ok: true })
     expect(checkBinding(defaults, 'addChild', 'A')).toEqual({ ok: true })
+  })
+
+  it('編輯中的新增與移動預設沒有按鍵，可以設定', () => {
+    expect(bindingsOf(defaults, 'editAddChild')).toEqual([])
+    expect(isCustomized(defaults, 'editMoveUp')).toBe(false)
+    const { settings } = addBinding(defaults, 'editAddSibling', 'Alt+Enter', 1)
+    expect(matchAction(settings, 'editing', 'Alt+Enter')).toBe('editAddSibling')
+    expect(checkBinding(defaults, 'editAddChild', 'Tab')).toEqual({ ok: false, reason: 'conflict', action: 'indent' })
   })
 
   it('已有的按鍵不重複加入', () => {

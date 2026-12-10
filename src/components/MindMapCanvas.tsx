@@ -557,6 +557,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             loadImage={loadImage}
             saveImage={saveImage}
             caretPos={editPos?.id === editingId ? editPos.pos : null}
+            startEditingAtEnd={startEditingAtEnd}
           />
         )}
       </div>

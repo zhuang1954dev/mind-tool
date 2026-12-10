@@ -30,6 +30,8 @@ interface Props {
   saveImage: SaveImage
   /** 進入編輯時點擊的內容位置；沒有時全選 */
   caretPos: ContentPos | null
+  /** 重新進入編輯並把游標放在內容最後 */
+  startEditingAtEnd: (id: string) => void
 }
 
 type SaveImage = (blob: Blob) => Promise<string>
@@ -294,7 +296,7 @@ function createActions(
   }
 }
 
-export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }: Props) {
+export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, startEditingAtEnd }: Props) {
   const shortcuts = useShortcutStore()
   const ref = useRef<HTMLDivElement>(null)
   const initial = useRef({ content: node.content, caretPos, loadImage })
@@ -351,6 +353,27 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
       case 'insertLink':
         actions.openLink()
         break
+      case 'editAddChild':
+        actions.commit()
+        store.addChild()
+        break
+      case 'editAddSibling':
+        if (node.parentId === null) break
+        actions.commit()
+        store.addSibling()
+        break
+      case 'editMoveUp':
+      case 'editMoveDown': {
+        const offset = action === 'editMoveUp' ? -1 : 1
+        if (node.parentId === null) break
+        const siblings = currentCanvas(store.getState()).nodes[node.parentId].children
+        const index = siblings.indexOf(node.id) + offset
+        if (index < 0 || index >= siblings.length) break
+        actions.commit()
+        store.moveSelected(offset)
+        startEditingAtEnd(node.id)
+        break
+      }
     }
   }
 
