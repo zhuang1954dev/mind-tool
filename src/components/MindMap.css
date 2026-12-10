@@ -184,23 +184,23 @@
   pointer-events: none;
 }
 
-.mind-node.is-drop-child {
+.mind-node.is-drop-parent {
   outline: 2px dashed #3182ce;
-  outline-offset: 2px;
-  background: #ebf8ff;
+  outline-offset: 3px;
 }
 
-.mind-node.is-root.is-drop-child {
-  background: #2c5282;
-}
-
-.mind-drop-line {
+.mind-drop-slot {
   position: absolute;
-  height: 3px;
-  margin-top: -1.5px;
-  border-radius: 2px;
-  background: #3182ce;
+  box-sizing: border-box;
+  border: 2px dashed #3182ce;
+  border-radius: 6px;
+  background: rgba(49, 130, 206, 0.12);
   pointer-events: none;
+}
+
+.mind-edges path.mind-drop-edge {
+  stroke: #3182ce;
+  stroke-dasharray: 6 4;
 }
 
 .mind-formula {

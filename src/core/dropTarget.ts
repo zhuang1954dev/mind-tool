@@ -1,72 +1,134 @@
 import type { NodeBox } from './layout'
+import { DEFAULT_OPTIONS } from './layout'
 import type { Canvas } from './model'
 import type { Point } from './viewport'
 
-export type DropPosition = 'before' | 'after' | 'child'
+type BranchSide = 'left' | 'right'
 
 export interface DropTarget {
-  targetId: string
-  position: DropPosition
   parentId: string
   index: number
+  /** 放開後預計的位置，供預覽 */
+  slot: NodeBox
 }
 
-const EDGE_RATIO = 0.25
-
-function isInSubtree(canvas: Canvas, id: string, rootId: string): boolean {
-  let current: string | null = id
-  while (current !== null) {
-    if (current === rootId) return true
-    current = canvas.nodes[current]?.parentId ?? null
-  }
-  return false
+export interface DropOptions {
+  /** 分支上下的容許範圍（與 point 同座標系） */
+  margin: number
+  /** 沒有子節點的節點，往子節點方向的有效距離（與 point 同座標系） */
+  leafReach: number
 }
 
-/** 點到節點矩形的距離；在矩形內為 0 */
-function distanceTo(box: NodeBox, point: Point): number {
-  const dx = Math.max(box.x - point.x, 0, point.x - (box.x + box.width))
-  const dy = Math.max(box.y - point.y, 0, point.y - (box.y + box.height))
-  return Math.hypot(dx, dy)
+function subtreeOf(canvas: Canvas, id: string, set = new Set<string>()): Set<string> {
+  set.add(id)
+  for (const child of canvas.nodes[id].children) subtreeOf(canvas, child, set)
+  return set
 }
 
-/** snapDistance：指標不在節點上時，吸附此距離內最近的節點成為其子節點（與 point 同座標系） */
+function contains(box: NodeBox, point: Point): boolean {
+  return (
+    point.x >= box.x &&
+    point.x <= box.x + box.width &&
+    point.y >= box.y &&
+    point.y <= box.y + box.height
+  )
+}
+
 export function findDropTarget(
   canvas: Canvas,
   boxes: Record<string, NodeBox>,
   draggedId: string,
   point: Point,
-  snapDistance = 0,
+  { margin, leafReach }: DropOptions,
 ): DropTarget | null {
-  let hit: [string, NodeBox] | null = null
-  let nearest = snapDistance
-  for (const [id, candidate] of Object.entries(boxes)) {
-    const distance = distanceTo(candidate, point)
-    if (distance <= nearest) {
-      hit = [id, candidate]
-      nearest = distance
-      if (distance === 0) break
+  const { hGap, vGap } = DEFAULT_OPTIONS
+  const skip = subtreeOf(canvas, draggedId)
+  const rootBox = boxes[canvas.rootId]
+  const rootSide: BranchSide =
+    canvas.layout === 'mindmap' && point.x < rootBox.x + rootBox.width / 2 ? 'left' : 'right'
+  const sideOf = (id: string): BranchSide => (id === canvas.rootId ? rootSide : (boxes[id].side as BranchSide))
+  const kidsOn = (id: string, side: BranchSide) =>
+    canvas.nodes[id].children.filter(
+      (k) => boxes[k] && !skip.has(k) && (id !== canvas.rootId || boxes[k].side === side),
+    )
+  const anchorOf = (id: string, side: BranchSide) =>
+    side === 'right' ? boxes[id].x + boxes[id].width : boxes[id].x
+
+  let parentId: string | null = null
+  let side: BranchSide = 'right'
+
+  // 指標在節點上：與它的同層一起排序；在根節點上：成為根節點的子節點
+  for (const [id, box] of Object.entries(boxes)) {
+    if (skip.has(id) || !contains(box, point)) continue
+    parentId = id === canvas.rootId ? id : canvas.nodes[id].parentId
+    side = sideOf(id)
+    break
+  }
+
+  // 指標在節點外：往子節點方向找最近、且指標高度在分支範圍內的節點
+  if (parentId === null) {
+    let best: { id: string; side: BranchSide; dx: number; dy: number } | null = null
+    for (const [id, box] of Object.entries(boxes)) {
+      if (skip.has(id)) continue
+      const s = sideOf(id)
+      const anchor = anchorOf(id, s)
+      const kids = kidsOn(id, s)
+      let top = box.y
+      let bottom = box.y + box.height
+      let far = 0
+      const walk = (k: string) => {
+        const b = boxes[k]
+        top = Math.min(top, b.y)
+        bottom = Math.max(bottom, b.y + b.height)
+        far = Math.max(far, s === 'right' ? b.x + b.width - anchor : anchor - b.x)
+        for (const c of canvas.nodes[k].children) if (boxes[c] && !skip.has(c)) walk(c)
+      }
+      kids.forEach(walk)
+      const dx = s === 'right' ? point.x - anchor : anchor - point.x
+      const reach = kids.length > 0 ? far + margin : leafReach
+      if (dx < 0 || dx > reach || point.y < top - margin || point.y > bottom + margin) continue
+      const dy = Math.abs(point.y - (box.y + box.height / 2))
+      if (!best || dx < best.dx - 1 || (Math.abs(dx - best.dx) <= 1 && dy < best.dy)) {
+        best = { id, side: s, dx, dy }
+      }
     }
+    if (!best) return null
+    parentId = best.id
+    side = best.side
   }
-  if (!hit) return null
-  const [targetId, box] = hit
-  if (isInSubtree(canvas, targetId, draggedId)) return null
 
-  const target = canvas.nodes[targetId]
-  const ratio = (point.y - box.y) / box.height
-  const snapped = nearest > 0
-  const position: DropPosition =
-    snapped || target.parentId === null || (ratio >= EDGE_RATIO && ratio <= 1 - EDGE_RATIO)
-      ? 'child'
-      : ratio < EDGE_RATIO
-        ? 'before'
-        : 'after'
-
-  if (position === 'child') {
-    const index = target.children.filter((id) => id !== draggedId).length
-    return { targetId, position, parentId: targetId, index }
+  const parent = canvas.nodes[parentId]
+  const kids = kidsOn(parentId, side)
+  const above = kids.filter((k) => boxes[k].y + boxes[k].height / 2 < point.y).length
+  const remaining = parent.children.filter((k) => !skip.has(k))
+  let index = above
+  if (parentId === canvas.rootId && side === 'left') {
+    index = remaining.filter((k) => boxes[k]?.side === 'right').length + above
+  } else if (kids.length === 0) {
+    index = remaining.length
   }
-  const parentId = target.parentId!
-  const siblings = canvas.nodes[parentId].children.filter((id) => id !== draggedId)
-  const index = siblings.indexOf(targetId) + (position === 'after' ? 1 : 0)
-  return { targetId, position, parentId, index }
+
+  const dragged = boxes[draggedId]
+  const width = dragged.width
+  const height = dragged.height
+  let x: number
+  let y: number
+  if (kids.length > 0) {
+    const ref = boxes[kids[Math.min(above, kids.length - 1)]]
+    x = side === 'right' ? ref.x : ref.x + ref.width - width
+    if (above === 0) y = boxes[kids[0]].y - vGap - height
+    else if (above === kids.length) {
+      const last = boxes[kids[above - 1]]
+      y = last.y + last.height + vGap
+    } else {
+      const prev = boxes[kids[above - 1]]
+      const next = boxes[kids[above]]
+      y = (prev.y + prev.height + next.y) / 2 - height / 2
+    }
+  } else {
+    const box = boxes[parentId]
+    x = side === 'right' ? box.x + box.width + hGap : box.x - hGap - width
+    y = box.y + box.height / 2 - height / 2
+  }
+  return { parentId, index, slot: { x, y, width, height, side } }
 }
