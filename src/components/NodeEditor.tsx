@@ -122,7 +122,7 @@ function createActions(
   /** 最後一次在編輯器內的游標 */
   let saved: Range | null = null
   const root = () => element!
-  const read = () => contentFromDom(root())
+  const read = () => contentFromDom(root(), { editor: true })
   const update = () => {
     setDraft(read())
     highlightFormulas(root())
@@ -306,7 +306,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos }:
     actions.attach(el)
     mountedAt.current = performance.now()
     const { content, caretPos: pos, loadImage: load } = initial.current
-    el.innerHTML = contentToHtml(formulaToText(content))
+    el.innerHTML = contentToHtml(formulaToText(content), { filler: true })
     hydrateImages(el, load)
     padImages(el)
     highlightFormulas(el)

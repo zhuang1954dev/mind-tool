@@ -53,15 +53,19 @@ export function contentToHtml(content: Segment[], { filler = false, formatted = 
 }
 
 /** 從編輯器 DOM 讀回內容 */
-export function contentFromDom(root: Node): Segment[] {
+export function contentFromDom(root: Node, { editor = false } = {}): Segment[] {
   const segments: Segment[] = []
+  // 編輯器結尾的單一 \n 不顯示成一行，是瀏覽器補的佔位
+  let placeholder: Node | null = editor ? root.lastChild : null
+  while (placeholder?.lastChild) placeholder = placeholder.lastChild
   const pushText = (text: string) => {
     const clean = text.replaceAll(ZERO_WIDTH_SPACE, '')
     if (clean) segments.push({ type: 'text', text: clean })
   }
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      pushText(node.textContent ?? '')
+      const text = node.textContent ?? ''
+      pushText(node === placeholder && text.endsWith('\n') ? text.slice(0, -1) : text)
       return
     }
     if (!(node instanceof HTMLElement)) return
