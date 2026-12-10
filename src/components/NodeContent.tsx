@@ -15,7 +15,7 @@ export function NodeContent({ content, loadImage }: { content: Segment[]; loadIm
             return (
               <span
                 key={index}
-                className="mind-formula"
+                className="inline-block leading-[normal] whitespace-nowrap"
                 dangerouslySetInnerHTML={{ __html: renderFormula(segment.latex) }}
               />
             )

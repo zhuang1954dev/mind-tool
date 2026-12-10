@@ -1,10 +1,111 @@
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@custom-variant mobile (@media (max-width: 640px));
+@custom-variant pointer-hover (@media (hover: hover));
+@custom-variant hover (&:hover);
+
+@utility font-inherit {
+  font-family: inherit;
+  font-style: inherit;
+  font-weight: inherit;
+  font-stretch: inherit;
+  font-variant: inherit;
+  line-height: inherit;
 }
 
-body {
-  touch-action: manipulation;
+@utility font-size-inherit {
+  font-size: inherit;
+}
+
+@utility font-family-inherit {
+  font-family: inherit;
+}
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-ink: #1f1e1c;
+  --color-ink-soft: #2b2a27;
+  --color-muted: #5f5d58;
+  --color-subtle: #6b6963;
+  --color-faint: #a8a59c;
+  --color-line: #dedcd6;
+  --color-line-soft: #e6e4df;
+  --color-divider: #f0efea;
+  --color-hover: #ecebe6;
+  --color-surface: #faf9f7;
+  --color-accent: #3b5bdb;
+  --color-node-root: #2b2a27;
+  --color-accent-soft: #e3e8fb;
+  --color-accent-strong: #2b44a8;
+  --color-icon: #3d3b37;
+  --color-segment: #efeee9;
+  --color-tile: #f5f4f0;
+  --color-accent-tint: rgba(59, 91, 219, 0.12);
+  --color-sidebar: #f3f2ee;
+  --color-sidebar-hover: #e9e7e1;
+  --color-sidebar-active: #e6e4dd;
+  --color-danger: #c53030;
+  --color-danger-line: #e53e3e;
+  --color-warn-bg: #fffaf0;
+  --color-warn-line: #fbd38d;
+  --color-warn-text: #9c4221;
+  --color-highlight: #fefcbf;
+  --color-code: rgba(127, 127, 127, 0.18);
+  --color-backdrop: rgba(0, 0, 0, 0.15);
+  --color-scrim: rgba(20, 20, 19, 0.35);
+  --color-overlay: rgba(0, 0, 0, 0.8);
+
+  --radius-*: initial;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-ellipse: 50%;
+
+  --shadow-*: initial;
+  --shadow-panel: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-panel-up: 0 -4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-toast: 0 4px 12px rgba(0, 0, 0, 0.2);
+  --shadow-ghost: 0 8px 20px rgba(0, 0, 0, 0.3);
+  --shadow-controls: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.08);
+
+  --text-*: initial;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-18: 18px;
+  --text-24: 24px;
+
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --breakpoint-*: initial;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    touch-action: manipulation;
+  }
+
+  ::highlight(mind-formula-source) {
+    background-color: var(--color-highlight);
+  }
+
+  ::highlight(mind-inline-marker) {
+    color: var(--color-faint);
+  }
 }

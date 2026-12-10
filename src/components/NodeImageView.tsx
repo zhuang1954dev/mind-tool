@@ -18,7 +18,9 @@ export function NodeImageView({ image, load }: { image: ImageSegment; load: Load
 
   const url = loaded?.assetId === image.assetId ? loaded.url : undefined
   return (
-    <span className="mind-image" data-asset-id={image.assetId} style={{ width: image.width, height: image.height }}>
+    <span
+      className="mind-image inline-block align-middle [&>img]:pointer-events-none [&>img]:block [&>img]:h-full [&>img]:w-full"
+      data-asset-id={image.assetId} style={{ width: image.width, height: image.height }}>
       {url && <img src={url} alt="" draggable={false} />}
     </span>
   )

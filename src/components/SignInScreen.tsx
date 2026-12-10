@@ -20,12 +20,15 @@ export function SignInScreen({ onSignIn }: Props) {
   }
 
   return (
-    <div className="sign-in">
-      <h1>mind-tool</h1>
-      <button type="button" disabled={busy} onClick={() => void signIn()}>
+    <div className="m-auto flex flex-col items-center gap-4 p-4 text-center text-muted">
+      <h1 className="m-0 text-24 text-ink-soft">mind-tool</h1>
+      <button
+        type="button"
+        className="min-h-11 cursor-pointer rounded-md border border-line bg-white px-5 py-0 font-inherit text-16"
+        disabled={busy} onClick={() => void signIn()}>
         {busy ? '登入中…' : '使用 Google 登入'}
       </button>
-      {failed && <p>登入失敗，請再試一次。</p>}
+      {failed && <p className="m-0 text-danger">登入失敗，請再試一次。</p>}
     </div>
   )
 }

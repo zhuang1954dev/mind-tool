@@ -10,7 +10,7 @@ import type { CanvasDoc } from '../export/markdownCanvases'
 import { restoreCanvasLinks, toMarkdownExport } from '../export/markdownCanvases'
 import { parseMarkdownDoc } from '../export/markdownDoc'
 import { createZip } from '../export/zip'
-import './MarkdownPanel.css'
+import { panelBackdrop, panelButton, panelHeader, panelHeading } from './ui'
 
 interface Props {
   store: EditorStore
@@ -109,16 +109,18 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
 
   return (
     <>
-      <div className="panel-backdrop" onClick={onClose} />
-      <div className="markdown-panel" role="dialog" aria-label="Markdown">
-        <div className="panel-header">
-          <span className="panel-heading">Markdown</span>
-          <button type="button" className="markdown-close" onClick={onClose}>
+      <div className={panelBackdrop} onClick={onClose} />
+      <div
+        className="fixed top-1/2 left-1/2 z-21 flex h-[min(--spacing(160),calc(100vh_-_--spacing(20)))] w-[min(--spacing(190),calc(100vw_-_--spacing(8)))] -translate-1/2 flex-col rounded-md border border-line bg-white shadow-panel mobile:top-[var(--app-top,0)] mobile:left-0 mobile:h-[var(--app-height,100%)] mobile:w-full mobile:translate-none mobile:rounded-none mobile:border-0 mobile:shadow-none"
+        role="dialog" aria-label="Markdown">
+        <div className={`flex ${panelHeader}`}>
+          <span className={panelHeading}>Markdown</span>
+          <button type="button" className={panelButton} onClick={onClose}>
             關閉
           </button>
         </div>
         <textarea
-          className="markdown-text"
+          className="m-0 flex-1 resize-none overflow-auto border-none px-3 py-2.5 font-mono text-14 leading-[1.6] whitespace-pre-wrap outline-none wrap-anywhere mobile:text-16"
           value={text ?? '載入中…'}
           disabled={text === null}
           spellCheck={false}
@@ -127,15 +129,15 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
             setStatus(null)
           }}
         />
-        <div className="markdown-actions">
-          {status && <span className="markdown-status">{status}</span>}
-          <button type="button" disabled={text === null} onClick={() => void copy()}>
+        <div className="flex items-center justify-end gap-1.5 border-t border-t-line-soft px-2.5 py-2 mobile:px-3 mobile:py-2.5">
+          {status && <span className="flex-1 text-13 text-muted">{status}</span>}
+          <button type="button" className={panelButton} disabled={text === null} onClick={() => void copy()}>
             複製
           </button>
-          <button type="button" disabled={text === null} onClick={() => void exportZip()}>
+          <button type="button" className={panelButton} disabled={text === null} onClick={() => void exportZip()}>
             匯出 zip
           </button>
-          <button type="button" className="markdown-apply" disabled={text === null} onClick={apply}>
+          <button type="button" className="cursor-pointer rounded-sm border border-accent bg-accent px-2.5 py-1 font-family-inherit text-13 text-white hover:enabled:bg-hover disabled:cursor-default disabled:border-line-soft disabled:text-faint mobile:min-h-10" disabled={text === null} onClick={apply}>
             套用
           </button>
         </div>

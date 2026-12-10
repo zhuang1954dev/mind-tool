@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { MindMapCanvas } from './components/MindMapCanvas'
 import { useNodeClipboard } from './components/nodeClipboard'
 import { SignInScreen } from './components/SignInScreen'
 import { FilePicker } from './components/FilePicker'
-import { CanvasTabs } from './components/CanvasTabs'
-import { Toolbar } from './components/Toolbar'
+import { Icon } from './components/Icon'
+import { MarkdownPanel } from './components/MarkdownPanel'
+import { Sidebar } from './components/Sidebar'
+import { MobileHistory, Toolbar } from './components/Toolbar'
 import { ToastHost } from './components/ToastHost'
 import { showToast } from './components/toast'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
@@ -21,13 +23,12 @@ import { createFirestoreRemote } from './sync/firestoreRemote'
 import { createSyncEngine } from './sync/syncEngine'
 import { FONT_FAMILY } from './components/nodeAppearance'
 import { useVisualViewport } from './components/useVisualViewport'
-import './App.css'
 
 /** syncing：首次同步中，禁止操作；picking：選擇檔案；ready：已開啟檔案 */
 type Status = 'syncing' | 'picking' | 'ready' | 'error'
 
 /** 登入後的工作區：本機快照依帳號分開，並與雲端同步 */
-function Workspace({ uid }: { uid: string }) {
+function Workspace({ uid, account }: { uid: string; account: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
   const [local] = useState(() => createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`))
@@ -43,9 +44,14 @@ function Workspace({ uid }: { uid: string }) {
   const [restored, setRestored] = useState<{ key: string; view: ViewCenter } | null>(null)
   const noticeRef = useRef<RestoreNotice | null>(null)
   const [cover, setCover] = useState(0)
+  const [collapsed, setCollapsed] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [markdownOpen, setMarkdownOpen] = useState(false)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const closeMarkdown = useCallback(() => setMarkdownOpen(false), [])
   const editorState = useEditorState(store)
   const fileId = currentFile(editorState).id
-  const { id: canvasId, layout } = currentCanvas(editorState)
+  const { id: canvasId, layout, title: canvasTitle } = currentCanvas(editorState)
   const viewKey = `${fileId}:${canvasId}:${layout}`
   if (restored && restored.key !== viewKey) setRestored(null)
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
@@ -118,25 +124,53 @@ function Workspace({ uid }: { uid: string }) {
 
   return status === 'ready' ? (
     <>
-      <Toolbar store={store} session={session} onCoverChange={setCover} onSignOut={() => void signOut()} />
-      <ToastHost />
-      <CanvasTabs store={store} />
-      {tooLarge.length > 0 && (
-        <p className="sync-warning">
-          {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
-        </p>
-      )}
-      <main className="app-canvas">
-        <MindMapCanvas
-          key={viewKey}
-          store={store}
-          loadImage={session.loadImage}
-          saveImage={session.saveImage}
-          bottomInset={cover}
-          onViewChange={recorder.setView}
-          initialView={restored?.view}
-        />
-      </main>
+      <Sidebar
+        store={store}
+        session={session}
+        account={account}
+        collapsed={collapsed}
+        onToggleCollapsed={() => setCollapsed((value) => !value)}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={closeDrawer}
+        onOpenMarkdown={() => setMarkdownOpen(true)}
+        onSignOut={() => void signOut()}
+      />
+      <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
+        <Toolbar store={store} session={session} onCoverChange={setCover} />
+        <ToastHost />
+        {tooLarge.length > 0 && (
+          <p className="m-0 border-b border-b-warn-line bg-warn-bg px-3 py-1.5 text-13 text-warn-text">
+            {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
+          </p>
+        )}
+        <main className="min-h-0 flex-1">
+          <MindMapCanvas
+            key={viewKey}
+            store={store}
+            loadImage={session.loadImage}
+            saveImage={session.saveImage}
+            bottomInset={cover}
+            onViewChange={recorder.setView}
+            initialView={restored?.view}
+          />
+        </main>
+        <header className="hidden h-13 flex-none items-center border-b border-b-line-soft bg-surface px-1 mobile:flex">
+          <button
+            type="button"
+            aria-label="開啟側欄"
+            className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-xl border-none bg-transparent p-0 text-icon"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Icon name="menu" size={22} />
+          </button>
+          <div className="min-w-0 flex-1 truncate text-center text-15 font-semibold">
+            {currentFile(editorState).title}
+            <span className="font-normal text-subtle">・{canvasTitle}</span>
+          </div>
+          <MobileHistory store={store} />
+        </header>
+      </div>
+      {markdownOpen && <MarkdownPanel store={store} session={session} onClose={closeMarkdown} />}
     </>
   ) : status === 'picking' ? (
     <>
@@ -144,7 +178,7 @@ function Workspace({ uid }: { uid: string }) {
       <FilePicker session={session} onOpened={() => setStatus('ready')} />
     </>
   ) : (
-    <p className="app-message">
+    <p className="m-auto p-4 text-center text-muted">
       {status === 'syncing' ? '正在同步雲端檔案…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
     </p>
   )
@@ -156,13 +190,13 @@ function App() {
   useEffect(() => watchUser(setUser), [])
 
   return (
-    <div className="app" style={{ fontFamily: FONT_FAMILY }}>
+    <div className="fixed inset-x-0 top-[var(--app-top,0)] flex h-[var(--app-height,100%)]" style={{ fontFamily: FONT_FAMILY }}>
       {user === undefined ? (
-        <p className="app-message">載入中…</p>
+        <p className="m-auto p-4 text-center text-muted">載入中…</p>
       ) : user === null ? (
         <SignInScreen onSignIn={signIn} />
       ) : (
-        <Workspace key={user.uid} uid={user.uid} />
+        <Workspace key={user.uid} uid={user.uid} account={user.displayName ?? user.email ?? '我的帳號'} />
       )}
     </div>
   )

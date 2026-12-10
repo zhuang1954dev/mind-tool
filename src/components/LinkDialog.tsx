@@ -5,7 +5,10 @@ import { plainText } from '../core/content'
 import { parseInline } from '../core/inlineMarks'
 import { canvasLinkUrl, normalizeUrl, parseCanvasLink } from '../core/linkSyntax'
 import type { Canvas, MindNode } from '../core/model'
-import './LinkDialog.css'
+
+const fieldInput = 'min-h-9 rounded-sm border border-line px-2 py-1.5 font-inherit text-16 text-ink'
+const nodeOption =
+  'min-h-9 cursor-pointer overflow-hidden border-x-0 border-t-0 border-b border-solid border-b-hover bg-white px-2 py-1 text-left font-inherit text-14 text-ellipsis whitespace-nowrap text-ink aria-selected:bg-accent-soft aria-selected:font-semibold'
 
 type Mode = 'url' | 'canvas'
 
@@ -84,27 +87,30 @@ export function LinkDialog({
 
   return createPortal(
     <div onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onClick={stop} onDoubleClick={stop} onKeyDown={stop}>
-      <div className="link-backdrop" onMouseDown={(e) => e.preventDefault()} onClick={onCancel} />
-      <form className="link-dialog" role="dialog" aria-label="連結" onSubmit={submit} onKeyDown={onKeyDown}>
-        <div className="link-heading">{editing ? '修改連結' : '插入連結'}</div>
-        <div className="link-modes" role="radiogroup" aria-label="連結類型">
+      <div className="fixed inset-0 z-30 bg-backdrop" onMouseDown={(e) => e.preventDefault()} onClick={onCancel} />
+      <form
+        className="fixed top-[calc(var(--app-top,0px)_+_--spacing(3))] left-1/2 z-31 flex w-[min(--spacing(90),calc(100vw_-_--spacing(6)))] -translate-x-1/2 flex-col gap-2.5 rounded-lg border border-line bg-white p-3.5 text-ink shadow-panel"
+        role="dialog" aria-label="連結" onSubmit={submit} onKeyDown={onKeyDown}>
+        <div className="text-15 font-semibold">{editing ? '修改連結' : '插入連結'}</div>
+        <div className="flex gap-1" role="radiogroup" aria-label="連結類型">
           {(['url', 'canvas'] as const).map((value) => (
             <button
               key={value}
               type="button"
               role="radio"
               aria-checked={mode === value}
-              className="link-mode"
+              className="min-h-8 flex-1 cursor-pointer rounded-sm border border-line bg-white font-inherit text-14 text-ink aria-checked:border-accent aria-checked:bg-accent-soft aria-checked:ring-1 aria-checked:ring-accent"
               onClick={() => setMode(value)}
             >
               {value === 'url' ? '網址' : '畫布'}
             </button>
           ))}
         </div>
-        <label className="link-field" htmlFor="link-label">
+        <label className="flex flex-col gap-1 text-13 text-muted" htmlFor="link-label">
           顯示名稱
           <input
             id="link-label"
+            className={fieldInput}
             value={label}
             autoFocus={mode === 'canvas' || initialLabel === ''}
             placeholder={mode === 'canvas' ? defaultLabel : '留空時以網址為名稱'}
@@ -113,10 +119,11 @@ export function LinkDialog({
         </label>
         {mode === 'url' ? (
           <>
-            <label className="link-field" htmlFor="link-url">
+            <label className="flex flex-col gap-1 text-13 text-muted" htmlFor="link-url">
               網址
               <input
                 id="link-url"
+                className={`${fieldInput} aria-invalid:border-danger-line`}
                 value={url}
                 autoFocus={initialLabel !== ''}
                 inputMode="url"
@@ -127,14 +134,15 @@ export function LinkDialog({
                 onChange={(e) => setUrl(e.target.value)}
               />
             </label>
-            {invalid && <p className="link-error">只接受 http://、https://、mailto: 開頭的網址</p>}
+            {invalid && <p className="-mt-1 mr-0 mb-0 ml-0 text-13 text-danger">只接受 http://、https://、mailto: 開頭的網址</p>}
           </>
         ) : (
           <>
-            <label className="link-field" htmlFor="link-canvas">
+            <label className="flex flex-col gap-1 text-13 text-muted" htmlFor="link-canvas">
               畫布
               <select
                 id="link-canvas"
+                className="min-h-9 rounded-sm border border-line bg-white px-2 py-1 font-inherit text-16 text-ink"
                 value={canvas.id}
                 onChange={(e) => {
                   setCanvasId(e.target.value)
@@ -148,14 +156,14 @@ export function LinkDialog({
                 ))}
               </select>
             </label>
-            <div className="link-field">
+            <div className="flex flex-col gap-1 text-13 text-muted">
               節點
-              <div className="link-nodes" role="listbox" aria-label="節點">
+              <div className="flex max-h-50 flex-col overflow-y-auto rounded-sm border border-line" role="listbox" aria-label="節點">
                 <button
                   type="button"
                   role="option"
                   aria-selected={nodeId === undefined}
-                  className="link-node"
+                  className={nodeOption}
                   onClick={() => setNodeId(undefined)}
                 >
                   （整個畫布）
@@ -166,7 +174,7 @@ export function LinkDialog({
                     type="button"
                     role="option"
                     aria-selected={nodeId === node.id}
-                    className="link-node"
+                    className={nodeOption}
                     style={{ paddingLeft: 8 + depth * 16 }}
                     onClick={() => setNodeId(node.id)}
                   >
@@ -177,16 +185,16 @@ export function LinkDialog({
             </div>
           </>
         )}
-        <div className="link-actions">
+        <div className="flex justify-end gap-1.5">
           {editing && (
-            <button type="button" className="link-remove" onClick={onRemove}>
+            <button type="button" className="mr-auto min-h-9 cursor-pointer rounded-sm border px-3.5 py-0 font-inherit text-14 border-line bg-white text-danger" onClick={onRemove}>
               移除連結
             </button>
           )}
-          <button type="button" onClick={onCancel}>
+          <button type="button" className="min-h-9 cursor-pointer rounded-sm border px-3.5 py-0 font-inherit text-14 border-line bg-white text-ink" onClick={onCancel}>
             取消
           </button>
-          <button type="submit" className="link-primary" disabled={!canSubmit}>
+          <button type="submit" className="min-h-9 cursor-pointer rounded-sm border px-3.5 py-0 font-inherit text-14 border-accent bg-accent text-white disabled:cursor-default disabled:border-line disabled:bg-hover disabled:text-faint" disabled={!canSubmit}>
             {editing ? '更新' : '插入'}
           </button>
         </div>
