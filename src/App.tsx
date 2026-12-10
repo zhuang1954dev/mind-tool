@@ -8,6 +8,7 @@ import { CanvasTabs } from './components/CanvasTabs'
 import { Toolbar } from './components/Toolbar'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
+import { createLastSessionRecorder } from './store/lastSessionRecorder'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage } from './storage/indexedDbStorage'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
@@ -24,12 +25,14 @@ type Status = 'syncing' | 'picking' | 'ready' | 'error'
 function Workspace({ uid }: { uid: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
+  const [local] = useState(() => createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`))
   const [engine] = useState(() =>
-    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`), createFirestoreRemote(firestore, uid), {
+    createSyncEngine(local, createFirestoreRemote(firestore, uid), {
       onTooLarge: setTooLarge,
     }),
   )
   const [session] = useState(() => createFileSession(store, engine.storage))
+  const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [status, setStatus] = useState<Status>('syncing')
   const [cover, setCover] = useState(0)
   const editorState = useEditorState(store)
@@ -57,7 +60,14 @@ function Workspace({ uid }: { uid: string }) {
   }, [engine, session])
 
   useEffect(() => {
-    const flush = () => void session.flush()
+    if (status === 'ready') return recorder.start()
+  }, [status, recorder])
+
+  useEffect(() => {
+    const flush = () => {
+      void session.flush()
+      void recorder.flush()
+    }
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flush()
     }
@@ -67,10 +77,10 @@ function Workspace({ uid }: { uid: string }) {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('pagehide', flush)
     }
-  }, [session])
+  }, [session, recorder])
 
   const signOut = async () => {
-    await session.flush()
+    await Promise.all([session.flush(), recorder.flush()])
     await signOutUser()
   }
 
@@ -90,6 +100,7 @@ function Workspace({ uid }: { uid: string }) {
           loadImage={session.loadImage}
           saveImage={session.saveImage}
           bottomInset={cover}
+          onViewChange={recorder.setView}
         />
       </main>
     </>

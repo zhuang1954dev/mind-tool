@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, Viewport } from './viewport'
-import { MAX_SCALE, MIN_SCALE, ensureVisible, pinch, zoomAt } from './viewport'
+import { MAX_SCALE, MIN_SCALE, ensureVisible, pinch, viewCenter, zoomAt } from './viewport'
 
 const toScreen = (v: Viewport, world: Point): Point => ({
   x: v.x + world.x * v.scale,
@@ -114,5 +114,22 @@ describe('ensureVisible', () => {
     const v: Viewport = { x: 0, y: 0, scale: 1 }
     const next = ensureVisible(v, { x: 100, y: 100, width: 1000, height: 1000 }, size, margin)
     expect(next).toEqual({ x: -80, y: -80, scale: 1 })
+  })
+})
+
+describe('viewCenter', () => {
+  it('回傳畫面中心對應的心智圖座標與縮放比例', () => {
+    const v: Viewport = { x: 100, y: 50, scale: 2 }
+    const size = { width: 800, height: 600 }
+    const view = viewCenter(v, size)
+    expect(view).toEqual({ center: { x: 150, y: 125 }, scale: 2 })
+    expect(toScreen(v, view.center)).toEqual({ x: 400, y: 300 })
+  })
+
+  it('原點置中時中心為 (0, 0)', () => {
+    expect(viewCenter({ x: 400, y: 300, scale: 1 }, { width: 800, height: 600 })).toEqual({
+      center: { x: 0, y: 0 },
+      scale: 1,
+    })
   })
 })

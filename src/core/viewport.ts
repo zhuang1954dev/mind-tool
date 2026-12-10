@@ -74,3 +74,19 @@ export function ensureVisible(viewport: Viewport, box: Rect, size: ViewSize, mar
   if (dx === 0 && dy === 0) return viewport
   return { ...viewport, x: viewport.x + dx, y: viewport.y + dy }
 }
+
+/** 畫面中心對應的心智圖座標與縮放比例（視窗大小改變時仍能把同一點放回中央） */
+export interface ViewCenter {
+  center: Point
+  scale: number
+}
+
+export function viewCenter(viewport: Viewport, size: ViewSize): ViewCenter {
+  return {
+    center: {
+      x: (size.width / 2 - viewport.x) / viewport.scale,
+      y: (size.height / 2 - viewport.y) / viewport.scale,
+    },
+    scale: viewport.scale,
+  }
+}
