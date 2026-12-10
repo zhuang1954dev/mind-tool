@@ -44,6 +44,7 @@
 | Enter | 新增同層節點 | editing.md |
 | Delete／Backspace | 刪除選取的節點 | editing.md |
 | 方向鍵 | 移動選取 | editing.md |
+| Alt+↑／↓ | 上移／下移 | editing.md |
 | Ctrl/⌘+/ | 收合／展開 | view.md |
 | Ctrl/⌘+Alt+/ | 全部展開／全部收合 | view.md |
 | Ctrl/⌘+C／X／V | 複製／剪下／貼上 | clipboard.md |

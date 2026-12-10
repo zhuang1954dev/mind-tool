@@ -26,6 +26,8 @@ describe('getAvailableActions', () => {
       addChild: false,
       addSibling: false,
       delete: false,
+      moveUp: false,
+      moveDown: false,
       toggleCollapse: false,
       collapsed: false,
       expandAll: false,
@@ -56,6 +58,21 @@ describe('getAvailableActions', () => {
       toggleCollapse: true,
       collapsed: false,
     })
+  })
+
+  it('依同層位置決定能否上移／下移', () => {
+    const { store, root, a } = setup()
+    store.select(root)
+    expect(actions(store)).toMatchObject({ moveUp: false, moveDown: false })
+    store.select(a)
+    expect(actions(store)).toMatchObject({ moveUp: false, moveDown: false })
+    store.addSibling()
+    const b = store.getState().selectedId!
+    store.stopEditing()
+    expect(actions(store)).toMatchObject({ moveUp: true, moveDown: false })
+    store.select(a)
+    expect(actions(store)).toMatchObject({ moveUp: false, moveDown: true })
+    expect(b).not.toBe(a)
   })
 
   it('沒有子節點時不能收合', () => {

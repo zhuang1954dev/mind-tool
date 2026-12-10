@@ -105,6 +105,26 @@ describe('editorStore', () => {
     expect(store.getState().editingId).toBeNull()
   })
 
+  it('moveSelected 與同層前後交換，一步復原；到頭時不動', () => {
+    const { store, root } = setup()
+    const [first, second] = file(store).nodes[root].children
+    store.select(second)
+    store.moveSelected(-1)
+    expect(file(store).nodes[root].children).toEqual([second, first])
+    const history = store.getState().history
+    store.moveSelected(-1)
+    expect(store.getState().history).toBe(history)
+    store.moveSelected(1)
+    expect(file(store).nodes[root].children).toEqual([first, second])
+    store.moveSelected(1)
+    expect(file(store).nodes[root].children).toEqual([first, second])
+    store.undo()
+    expect(file(store).nodes[root].children).toEqual([second, first])
+    store.select(root)
+    store.moveSelected(1)
+    expect(file(store).nodes[root].children).toEqual([second, first])
+  })
+
   it('moveNode 改變父節點', () => {
     const { store, root, a, b } = setup()
     store.moveNode(b, a, 0)

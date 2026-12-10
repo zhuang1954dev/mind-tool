@@ -58,10 +58,11 @@ const CLICK_TOLERANCE = 3
 const DOUBLE_TAP_MS = 300
 const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
-const DROP_LINE_OFFSET = 6
 const LONG_PRESS_MS = 400
-/** 指標不在節點上時，吸附這個螢幕距離內最近的節點 */
-const SNAP_DISTANCE = 32
+/** 拖曳時分支上下的容許範圍（螢幕座標） */
+const DROP_MARGIN = 32
+/** 拖曳時沒有子節點的節點，往子節點方向的有效距離（螢幕座標） */
+const DROP_LEAF_REACH = 120
 /** 手機拖曳預覽與手指的間距（螢幕座標），避免被手指遮住 */
 const GHOST_LIFT = 24
 /** 點圖片或連結後等這段時間沒有變成雙擊（進入編輯）才開預覽或連結 */
@@ -323,7 +324,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         e.currentTarget.setPointerCapture(e.pointerId)
       }
       const base = drop ?? startDrop(gesture)
-      setDrop({ ...base, point, target: findDropTarget(canvas, boxes, gesture.nodeId, toWorld(point), SNAP_DISTANCE / viewport.scale) })
+      setDrop({ ...base, point, target: findDropTarget(canvas, boxes, gesture.nodeId, toWorld(point), {
+        margin: DROP_MARGIN / viewport.scale,
+        leafReach: DROP_LEAF_REACH / viewport.scale,
+      }) })
     }
   }
 
@@ -438,6 +442,9 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             const parentId = canvas.nodes[id].parentId
             return parentId ? <path key={id} d={edgePath(boxes[parentId], box)} /> : null
           })}
+          {drop?.target && (
+            <path className="mind-drop-edge" d={edgePath(boxes[drop.target.parentId], drop.target.slot)} />
+          )}
         </svg>
         {Object.entries(boxes).map(([id, box]) => {
           const node = canvas.nodes[id]
@@ -449,8 +456,8 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
               className={`${nodeClass(id)}${id === selectedId ? ' is-selected' : ''}${
                 drop?.nodeId === id ? ' is-dragging' : ''
               }${
-                drop?.target?.position === 'child' && drop.target.targetId === id
-                  ? ' is-drop-child'
+                drop?.target?.parentId === id
+                  ? ' is-drop-parent'
                   : ''
               }`}
               style={nodeStyle(id, box.x, box.y)}
@@ -480,18 +487,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             ),
           ]
         })}
-        {drop?.target && drop.target.position !== 'child' && (
+        {drop?.target && (
           <div
-            className="mind-drop-line"
+            className="mind-drop-slot"
             style={{
-              left: boxes[drop.target.targetId].x,
-              top:
-                drop.target.position === 'before'
-                  ? boxes[drop.target.targetId].y - DROP_LINE_OFFSET
-                  : boxes[drop.target.targetId].y +
-                    boxes[drop.target.targetId].height +
-                    DROP_LINE_OFFSET,
-              width: boxes[drop.target.targetId].width,
+              left: drop.target.slot.x,
+              top: drop.target.slot.y,
+              width: drop.target.slot.width,
+              height: drop.target.slot.height,
             }}
           />
         )}

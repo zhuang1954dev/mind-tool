@@ -20,7 +20,7 @@ export interface LayoutOptions {
 
 export type Measure = (node: MindNode) => Size
 
-const DEFAULT_OPTIONS: LayoutOptions = { hGap: 40, vGap: 12 }
+export const DEFAULT_OPTIONS: LayoutOptions = { hGap: 40, vGap: 12 }
 
 export function computeLayout(
   canvas: Canvas,
