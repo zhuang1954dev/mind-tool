@@ -74,4 +74,52 @@ describe('findDropTarget', () => {
     const { file, boxes, a } = setup()
     expect(findDropTarget(file, boxes, a, { x: 9999, y: 9999 })).toBeNull()
   })
+
+  describe('就近吸附', () => {
+    it('節點右側吸附距離內：成為它的子節點', () => {
+      const { file, boxes, c, a1 } = setup()
+      const box = boxes[a1]
+      const point = { x: box.x + box.width + 20, y: box.y + box.height / 2 }
+      expect(findDropTarget(file, boxes, c, point, 32)?.targetId).toBe(a1)
+      expect(findDropTarget(file, boxes, c, point, 32)?.position).toBe('child')
+    })
+
+    it('節點上方或下方吸附：插到它的前面或後面', () => {
+      const { file, boxes, a, c } = setup()
+      const box = boxes[c]
+      const below = { x: box.x + box.width / 2, y: box.y + box.height + 5 }
+      expect(findDropTarget(file, boxes, a, below, 32)).toMatchObject({ targetId: c, position: 'after' })
+      const top = boxes[a]
+      const above = { x: top.x + top.width / 2, y: top.y - 5 }
+      expect(findDropTarget(file, boxes, c, above, 32)).toMatchObject({ targetId: a, position: 'before' })
+    })
+
+    it('根節點外吸附：成為子節點', () => {
+      const { file, boxes, root, a1 } = setup()
+      const box = boxes[root]
+      const point = { x: box.x - 20, y: box.y + box.height / 2 }
+      expect(findDropTarget(file, boxes, a1, point, 32)).toMatchObject({ targetId: root, position: 'child' })
+    })
+
+    it('取最近的節點', () => {
+      const { file, boxes, c, a1 } = setup()
+      const box = boxes[a1]
+      const point = { x: box.x + box.width + 10, y: box.y + box.height / 2 }
+      expect(findDropTarget(file, boxes, c, point, 1000)?.targetId).toBe(a1)
+    })
+
+    it('超過吸附距離：沒有目標', () => {
+      const { file, boxes, c, a1 } = setup()
+      const box = boxes[a1]
+      const point = { x: box.x + box.width + 40, y: box.y + box.height / 2 }
+      expect(findDropTarget(file, boxes, c, point, 32)).toBeNull()
+    })
+
+    it('吸附到自己或自己的子孫：沒有目標', () => {
+      const { file, boxes, a, a1 } = setup()
+      const box = boxes[a1]
+      const point = { x: box.x + box.width + 10, y: box.y + box.height / 2 }
+      expect(findDropTarget(file, boxes, a, point, 32)).toBeNull()
+    })
+  })
 })

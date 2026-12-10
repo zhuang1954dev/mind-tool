@@ -22,22 +22,31 @@ function isInSubtree(canvas: Canvas, id: string, rootId: string): boolean {
   return false
 }
 
-function contains(box: NodeBox, point: Point): boolean {
-  return (
-    point.x >= box.x &&
-    point.x <= box.x + box.width &&
-    point.y >= box.y &&
-    point.y <= box.y + box.height
-  )
+/** 點到節點矩形的距離；在矩形內為 0 */
+function distanceTo(box: NodeBox, point: Point): number {
+  const dx = Math.max(box.x - point.x, 0, point.x - (box.x + box.width))
+  const dy = Math.max(box.y - point.y, 0, point.y - (box.y + box.height))
+  return Math.hypot(dx, dy)
 }
 
+/** snapDistance：指標不在節點上時，吸附此距離內最近的節點（與 point 同座標系） */
 export function findDropTarget(
   canvas: Canvas,
   boxes: Record<string, NodeBox>,
   draggedId: string,
   point: Point,
+  snapDistance = 0,
 ): DropTarget | null {
-  const hit = Object.entries(boxes).find(([, box]) => contains(box, point))
+  let hit: [string, NodeBox] | null = null
+  let nearest = snapDistance
+  for (const [id, candidate] of Object.entries(boxes)) {
+    const distance = distanceTo(candidate, point)
+    if (distance <= nearest) {
+      hit = [id, candidate]
+      nearest = distance
+      if (distance === 0) break
+    }
+  }
   if (!hit) return null
   const [targetId, box] = hit
   if (isInSubtree(canvas, targetId, draggedId)) return null

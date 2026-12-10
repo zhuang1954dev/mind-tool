@@ -60,6 +60,8 @@ const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
 const DROP_LINE_OFFSET = 6
 const LONG_PRESS_MS = 400
+/** 指標不在節點上時，吸附這個螢幕距離內最近的節點 */
+const SNAP_DISTANCE = 32
 /** 手機拖曳預覽與手指的間距（螢幕座標），避免被手指遮住 */
 const GHOST_LIFT = 24
 /** 點圖片或連結後等這段時間沒有變成雙擊（進入編輯）才開預覽或連結 */
@@ -321,7 +323,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         e.currentTarget.setPointerCapture(e.pointerId)
       }
       const base = drop ?? startDrop(gesture)
-      setDrop({ ...base, point, target: findDropTarget(canvas, boxes, gesture.nodeId, toWorld(point)) })
+      setDrop({ ...base, point, target: findDropTarget(canvas, boxes, gesture.nodeId, toWorld(point), SNAP_DISTANCE / viewport.scale) })
     }
   }
 
