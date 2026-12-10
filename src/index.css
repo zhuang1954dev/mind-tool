@@ -71,6 +71,7 @@
   --shadow-panel-up: 0 -4px 16px rgba(0, 0, 0, 0.12);
   --shadow-toast: 0 4px 12px rgba(0, 0, 0, 0.2);
   --shadow-ghost: 0 8px 20px rgba(0, 0, 0, 0.3);
+  --shadow-controls: 0 2px 8px rgba(0, 0, 0, 0.06);
   --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.08);
 
   --text-*: initial;

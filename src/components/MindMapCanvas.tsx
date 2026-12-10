@@ -6,7 +6,8 @@ import { computeLayout } from '../core/layout'
 import { parseCanvasLink } from '../core/linkSyntax'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
-import { ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
+import { ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
+import { Icon } from './Icon'
 import type { EditorStore, GoToResult } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
@@ -57,6 +58,10 @@ const CLICK_TOLERANCE = 3
 const DOUBLE_TAP_MS = 300
 const VISIBLE_MARGIN = 16
 const CONTROLS_RESERVE = 56
+/** 按一下縮小／放大的倍率 */
+const ZOOM_STEP = 1.25
+const zoomButton =
+  'flex size-9 flex-none cursor-pointer items-center justify-center rounded-lg border-none bg-transparent p-0 font-family-inherit text-13 text-icon hover:enabled:bg-hover disabled:cursor-default disabled:text-faint'
 const LONG_PRESS_MS = 400
 /** 拖曳時分支上下的容許範圍（螢幕座標） */
 const DROP_MARGIN = 32
@@ -155,6 +160,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     if (!el) return
     setViewport((v) => ({ ...v, x: el.clientWidth / 2, y: el.clientHeight / 2 }))
   }, [])
+
+  const percent = Math.round(viewport.scale * 100)
+
+  const zoomStep = (factor: number) => {
+    const el = containerRef.current
+    if (!el) return
+    setViewport((v) => zoomAt(v, factor, { x: el.clientWidth / 2, y: el.clientHeight / 2 }))
+  }
 
   const initialViewRef = useRef(initialView)
 
@@ -536,16 +549,41 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           />
         )}
       </div>
-      <div className="mind-controls absolute right-4 bottom-4 flex cursor-default items-center gap-2 rounded-md border border-line-soft bg-white px-2 py-1 text-13 mobile:right-2 mobile:bottom-2 mobile:text-14">
+      <div className="mind-controls absolute right-4 bottom-4 flex cursor-default items-center gap-0.5 rounded-xl border border-line-soft bg-white p-0.75 text-13 text-icon shadow-controls mobile:right-3 mobile:bottom-3 mobile:p-0">
         <button
           type="button"
-          className="mobile:min-h-9 mobile:px-3 mobile:py-0"
+          aria-label="縮小"
+          title="縮小"
+          className={`${zoomButton} mobile:hidden`}
+          disabled={viewport.scale <= MIN_SCALE}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => zoomStep(1 / ZOOM_STEP)}
+        >
+          <Icon name="zoomOut" size={18} />
+        </button>
+        <span className="w-11 text-center mobile:hidden">{percent}%</span>
+        <button
+          type="button"
+          aria-label="放大"
+          title="放大"
+          className={`${zoomButton} mobile:hidden`}
+          disabled={viewport.scale >= MAX_SCALE}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => zoomStep(ZOOM_STEP)}
+        >
+          <Icon name="plus" size={18} />
+        </button>
+        <button
+          type="button"
+          aria-label="置中"
+          title="置中"
+          className={`${zoomButton} gap-1.5 mobile:h-10 mobile:w-auto mobile:px-3`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={center}
         >
-          置中
+          <Icon name="center" size={18} />
+          <span className="hidden mobile:inline">{percent}%</span>
         </button>
-        <span>{Math.round(viewport.scale * 100)}%</span>
       </div>
       {preview && <ImagePreview assetId={preview} loadImage={loadImage} onClose={() => setPreview(null)} />}
     </div>
