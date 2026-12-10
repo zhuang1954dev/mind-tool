@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, Viewport } from './viewport'
-import { MAX_SCALE, MIN_SCALE, ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from './viewport'
+import { MAX_SCALE, MIN_SCALE, centerOn, ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from './viewport'
 
 const toScreen = (v: Viewport, world: Point): Point => ({
   x: v.x + world.x * v.scale,
@@ -141,5 +141,20 @@ describe('viewportAt', () => {
     const v = viewportAt(view, size)
     expect(v.scale).toBe(2)
     expect(toScreen(v, view.center)).toEqual({ x: 200, y: 450 })
+  })
+})
+
+describe('centerOn', () => {
+  it('節點中心位於畫面中央且套用指定比例', () => {
+    const size = { width: 400, height: 300 }
+    const box = { x: 100, y: -40, width: 80, height: 20 }
+    const next = centerOn(box, size, 1)
+    expect(next.scale).toBe(1)
+    expect(toScreen(next, { x: 140, y: -30 })).toEqual({ x: 200, y: 150 })
+  })
+
+  it('比例限制在範圍內', () => {
+    const box = { x: 0, y: 0, width: 10, height: 10 }
+    expect(centerOn(box, { width: 100, height: 100 }, 10).scale).toBe(MAX_SCALE)
   })
 })

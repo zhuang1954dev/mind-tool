@@ -6,7 +6,7 @@ import { computeLayout } from '../core/layout'
 import { parseCanvasLink } from '../core/linkSyntax'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
-import { ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
+import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
 import { Icon } from './Icon'
 import type { EditorStore, GoToResult } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
@@ -220,6 +220,19 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   useEffect(() => {
     if (centeredFocus !== null) store.clearFocus()
   }, [centeredFocus, store])
+
+  // 進入編輯時把節點以 100% 放到畫面中央；手機鍵盤改變畫面大小時重新置中
+  const editBox = editingId ? boxes[editingId] : undefined
+  const editCenterKey =
+    editBox && size.width > 0 ? `${editingId}:${size.width}x${size.height}:${bottomInset}` : null
+  const [editCenteredKey, setEditCenteredKey] = useState<string | null>(null)
+  if (editCenterKey !== editCenteredKey) {
+    setEditCenteredKey(editCenterKey)
+    if (editBox) {
+      const visible = { width: size.width, height: size.height - bottomInset }
+      setViewport(centerOn(editBox, visible, 1))
+    }
+  }
 
   const revealId = editingId ?? (bottomInset > 0 ? selectedId : null)
   const revealBox = revealId ? boxes[revealId] : undefined
