@@ -3,14 +3,11 @@ import type { Layout } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
-import { currentCanvas, currentFile } from '../store/editorStore'
+import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing, indentEditing, openLinkEditing } from './editorBridge'
-import { CanvasPanel } from './CanvasPanel'
-import { FilePanel } from './FilePanel'
 import { FormulaPanel } from './FormulaPanel'
 import { ImagePanel } from './ImagePanel'
-import { MarkdownPanel } from './MarkdownPanel'
 import { MoreSheet } from './MoreSheet'
 import { cutSelected, pasteAsChildren, selectedClipData } from './nodeClipboard'
 import { readClipboard, writeClipboard } from './clipboardContent'
@@ -20,7 +17,7 @@ import { toolbarButton } from './ui'
 
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 
-type Panel = 'style' | 'file' | 'formula' | 'image' | 'markdown' | 'more' | 'canvas'
+type Panel = 'style' | 'formula' | 'image' | 'more'
 
 interface ButtonSpec {
   label: string
@@ -37,19 +34,16 @@ interface Props {
   store: EditorStore
   session: FileSession
   onCoverChange: (height: number) => void
-  onSignOut: () => void
 }
 
-export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
+export function Toolbar({ store, session, onCoverChange }: Props) {
   const state = useEditorState(store)
   const available = getAvailableActions(state)
   const toggleLabel = available.collapsed ? '展開' : '收合'
-  const file = currentFile(state)
   const canvas = currentCanvas(state)
   const otherLayout: Layout = canvas.layout === 'mindmap' ? 'logic' : 'mindmap'
   const [panel, setPanel] = useState<Panel | null>(null)
   const close = useCallback(() => setPanel(null), [])
-  const openMarkdown = useCallback(() => setPanel('markdown'), [])
 
   const toggleCollapse = () => {
     const { selectedId } = store.getState()
@@ -183,19 +177,6 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       ],
     },
     {
-      className: 'mobile:hidden',
-      buttons: [
-        {
-          label: `檔案：${file.title}`,
-          title: '檔案列表',
-          enabled: true,
-          pressed: panel === 'file',
-          className: 'max-w-60 overflow-hidden text-ellipsis whitespace-nowrap',
-          run: () => togglePanel('file'),
-        },
-      ],
-    },
-    {
       className: 'hidden mobile:flex mobile:flex-1',
       buttons: [
         {
@@ -261,8 +242,6 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
         close()
       },
     },
-    { label: '畫布', detail: canvas.title, run: () => setPanel('canvas') },
-    { label: '檔案', detail: file.title, run: () => setPanel('file') },
   ]
 
   const groupClass = (index: number, extra = '') => {
@@ -287,12 +266,7 @@ export function Toolbar({ store, session, onCoverChange, onSignOut }: Props) {
       {panel === 'image' && (
         <ImagePanel store={store} session={session} onClose={close} onCoverChange={onCoverChange} />
       )}
-      {panel === 'file' && (
-        <FilePanel store={store} session={session} onClose={close} onOpenMarkdown={openMarkdown} onSignOut={onSignOut} />
-      )}
-      {panel === 'markdown' && <MarkdownPanel store={store} session={session} onClose={close} />}
       {panel === 'more' && <MoreSheet items={moreItems} onClose={close} />}
-      {panel === 'canvas' && <CanvasPanel store={store} onClose={close} />}
     </div>
   )
 }

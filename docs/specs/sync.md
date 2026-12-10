@@ -7,7 +7,7 @@
 ### 登入
 - 使用 Google 帳號登入（Firebase Authentication），未登入時顯示「使用 Google 登入」，登入後才能使用
 - 登入過的裝置下次開啟自動登入
-- 登出：檔案列表中的「登出」（桌面工具列「檔案」，手機「更多」→「檔案」）
+- 登出：側欄底部帳號旁的「⋯」→「登出」
 
 ### 資料
 - 雲端：Firestore `users/{uid}/files`、`users/{uid}/assets`，規則限本人讀寫

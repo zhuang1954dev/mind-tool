@@ -14,10 +14,6 @@ export const panelBackdrop = 'fixed inset-0 z-20'
 export const toolbarPanel =
   'absolute top-[calc(100%+--spacing(1.5))] right-3 z-21 flex flex-col rounded-md border border-line bg-white shadow-panel mobile:top-auto mobile:right-0 mobile:bottom-full mobile:left-0 mobile:max-h-[calc((var(--app-height,100vh)-100%)*0.6)] mobile:overflow-y-auto mobile:rounded-t-xl mobile:rounded-b-none mobile:border-x-0 mobile:border-b-0 mobile:shadow-panel-up'
 
-/** 列表面板（桌面下拉、手機全螢幕） */
-export const listPanel =
-  'absolute top-[calc(100%+--spacing(1.5))] right-3 z-21 flex max-h-[60vh] w-85 flex-col rounded-md border border-line bg-white shadow-panel mobile:fixed mobile:top-[var(--app-top,0)] mobile:right-0 mobile:left-0 mobile:h-[var(--app-height,100%)] mobile:max-h-none mobile:w-full mobile:rounded-none mobile:border-0 mobile:shadow-none'
-
 /** 面板標題列（不含 display） */
 export const panelHeader = 'items-center gap-1.5 border-b border-b-line-soft px-2.5 py-2 mobile:px-3 mobile:py-2.5'
 

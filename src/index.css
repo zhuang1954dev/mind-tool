@@ -26,20 +26,23 @@
 @theme {
   --color-*: initial;
   --color-white: #fff;
-  --color-ink: #1a202c;
-  --color-ink-soft: #2d3748;
-  --color-muted: #4a5568;
-  --color-subtle: #718096;
-  --color-faint: #a0aec0;
-  --color-line: #cbd5e0;
-  --color-line-soft: #e2e8f0;
-  --color-divider: #f0f2f5;
-  --color-hover: #edf2f7;
-  --color-surface: #f7fafc;
-  --color-accent: #3182ce;
-  --color-accent-strong: #2b6cb0;
-  --color-accent-soft: #ebf8ff;
-  --color-accent-tint: rgba(49, 130, 206, 0.12);
+  --color-ink: #1f1e1c;
+  --color-ink-soft: #2b2a27;
+  --color-muted: #5f5d58;
+  --color-subtle: #6b6963;
+  --color-faint: #a8a59c;
+  --color-line: #dedcd6;
+  --color-line-soft: #e6e4df;
+  --color-divider: #f0efea;
+  --color-hover: #ecebe6;
+  --color-surface: #faf9f7;
+  --color-accent: #3b5bdb;
+  --color-node-root: #2b2a27;
+  --color-accent-soft: #e3e8fb;
+  --color-accent-tint: rgba(59, 91, 219, 0.12);
+  --color-sidebar: #f3f2ee;
+  --color-sidebar-hover: #e9e7e1;
+  --color-sidebar-active: #e6e4dd;
   --color-danger: #c53030;
   --color-danger-line: #e53e3e;
   --color-warn-bg: #fffaf0;
@@ -48,6 +51,7 @@
   --color-highlight: #fefcbf;
   --color-code: rgba(127, 127, 127, 0.18);
   --color-backdrop: rgba(0, 0, 0, 0.15);
+  --color-scrim: rgba(20, 20, 19, 0.35);
   --color-overlay: rgba(0, 0, 0, 0.8);
 
   --radius-*: initial;

@@ -405,9 +405,9 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     const root = boxes[id].side === 'root'
     const underline = shape === 'underline'
     const border = underline ? 'border-x-0 border-t-0 border-b border-solid' : 'border'
-    const borderColor = root ? 'border-accent-strong' : underline ? 'border-muted' : 'border-line'
-    const background = underline ? 'bg-transparent' : root ? 'bg-accent-strong' : 'bg-white'
-    const color = root ? (underline ? 'text-accent-strong' : 'text-white') : ''
+    const borderColor = root ? 'border-node-root' : underline ? 'border-muted' : 'border-line'
+    const background = underline ? 'bg-transparent' : root ? 'bg-node-root' : 'bg-white'
+    const color = root ? (underline ? 'text-node-root' : 'text-white') : ''
     const radius = shape === 'rounded' ? 'rounded-md' : shape === 'ellipse' ? 'rounded-ellipse' : 'rounded-none'
     return `mind-node absolute box-border cursor-default px-3 py-1.5 text-center whitespace-pre [&_.mind-image]:cursor-zoom-in ${border} ${borderColor} ${background} ${radius} ${color}`
   }
