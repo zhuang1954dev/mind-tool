@@ -2,9 +2,11 @@ import { useState } from 'react'
 
 interface Props {
   onSignIn: () => Promise<void>
+  /** 免登入使用：資料只存在這台裝置 */
+  onGuest: () => void
 }
 
-export function SignInScreen({ onSignIn }: Props) {
+export function SignInScreen({ onSignIn, onGuest }: Props) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -28,6 +30,13 @@ export function SignInScreen({ onSignIn }: Props) {
         disabled={busy} onClick={() => void signIn()}>
         {busy ? '登入中…' : '使用 Google 登入'}
       </button>
+      <button
+        type="button"
+        className="min-h-11 cursor-pointer rounded-md border-none bg-transparent px-5 py-0 font-inherit text-16 text-muted underline"
+        disabled={busy} onClick={onGuest}>
+        免登入使用
+      </button>
+      <p className="m-0 text-13">免登入時資料只存在這台裝置，不上傳雲端。</p>
       {failed && <p className="m-0 text-danger">登入失敗，請再試一次。</p>}
     </div>
   )
