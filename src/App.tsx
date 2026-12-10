@@ -6,6 +6,7 @@ import { SignInScreen } from './components/SignInScreen'
 import { FilePicker } from './components/FilePicker'
 import { CanvasTabs } from './components/CanvasTabs'
 import { Toolbar } from './components/Toolbar'
+import { ToastHost } from './components/ToastHost'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
 import { createLastSessionRecorder } from './store/lastSessionRecorder'
@@ -117,6 +118,7 @@ function Workspace({ uid }: { uid: string }) {
   return status === 'ready' ? (
     <>
       <Toolbar store={store} session={session} onCoverChange={setCover} onSignOut={() => void signOut()} />
+      <ToastHost />
       <CanvasTabs store={store} />
       {tooLarge.length > 0 && (
         <p className="sync-warning">
@@ -136,7 +138,10 @@ function Workspace({ uid }: { uid: string }) {
       </main>
     </>
   ) : status === 'picking' ? (
-    <FilePicker session={session} onOpened={() => setStatus('ready')} />
+    <>
+      <ToastHost />
+      <FilePicker session={session} onOpened={() => setStatus('ready')} />
+    </>
   ) : (
     <p className="app-message">
       {status === 'syncing' ? '正在同步雲端檔案…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
