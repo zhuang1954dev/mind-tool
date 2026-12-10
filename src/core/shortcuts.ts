@@ -2,6 +2,7 @@
 export type ShortcutContext = 'node' | 'editing' | 'formula'
 
 export type ShortcutAction =
+  | 'startEditing'
   | 'addChild'
   | 'addSibling'
   | 'deleteNode'
@@ -34,6 +35,7 @@ export interface ShortcutDefinition {
  * Mod 代表 Ctrl 或 ⌘；按鍵名稱取自 KeyboardEvent.code（字母、數字去掉前綴）。
  */
 export const SHORTCUTS: ShortcutDefinition[] = [
+  { action: 'startEditing', context: 'node', label: '進入編輯', defaults: ['F2', 'Space'] },
   { action: 'addChild', context: 'node', label: '新增子節點', defaults: ['Tab'] },
   { action: 'addSibling', context: 'node', label: '新增同層節點', defaults: ['Enter'] },
   { action: 'deleteNode', context: 'node', label: '刪除節點', defaults: ['Delete', 'Backspace'] },

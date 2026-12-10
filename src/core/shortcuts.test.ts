@@ -26,9 +26,9 @@ const key = (code: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; a
 const defaults = DEFAULT_SHORTCUT_SETTINGS
 
 describe('快捷鍵', () => {
-  it('共 19 個動作，依情境分組', () => {
-    expect(SHORTCUTS).toHaveLength(19)
-    expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(13)
+  it('共 20 個動作，依情境分組', () => {
+    expect(SHORTCUTS).toHaveLength(20)
+    expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(14)
     expect(SHORTCUTS.filter((s) => s.context === 'editing')).toHaveLength(5)
     expect(SHORTCUTS.filter((s) => s.context === 'formula')).toHaveLength(1)
   })
@@ -44,6 +44,8 @@ describe('快捷鍵', () => {
 
   it('依情境比對預設按鍵', () => {
     expect(matchAction(defaults, 'node', 'Tab')).toBe('addChild')
+    expect(matchAction(defaults, 'node', 'F2')).toBe('startEditing')
+    expect(matchAction(defaults, 'node', 'Space')).toBe('startEditing')
     expect(matchAction(defaults, 'node', 'Backspace')).toBe('deleteNode')
     expect(matchAction(defaults, 'node', 'Mod+Shift+Z')).toBe('redo')
     expect(matchAction(defaults, 'editing', 'Tab')).toBe('indent')

@@ -49,6 +49,7 @@
 
 | 按鍵 | 動作 | 規格 |
 |---|---|---|
+| F2、空白鍵 | 進入編輯（游標在內容最後） | editing.md |
 | Tab | 新增子節點 | editing.md |
 | Enter | 新增同層節點 | editing.md |
 | Delete／Backspace | 刪除選取的節點 | editing.md |
