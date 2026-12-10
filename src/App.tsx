@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { MindMapCanvas } from './components/MindMapCanvas'
 import { useNodeClipboard } from './components/nodeClipboard'
@@ -8,6 +8,10 @@ import { CanvasTabs } from './components/CanvasTabs'
 import { Toolbar } from './components/Toolbar'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
 import { createFileSession, newFile } from './store/fileSession'
+import { createLastSessionRecorder } from './store/lastSessionRecorder'
+import type { RestoreNotice } from './store/restoreSession'
+import { RESTORE_NOTICE_TEXT, restoreLastSession } from './store/restoreSession'
+import type { ViewCenter } from './core/viewport'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage } from './storage/indexedDbStorage'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
@@ -24,21 +28,28 @@ type Status = 'syncing' | 'picking' | 'ready' | 'error'
 function Workspace({ uid }: { uid: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
+  const [local] = useState(() => createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`))
   const [engine] = useState(() =>
-    createSyncEngine(createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`), createFirestoreRemote(firestore, uid), {
+    createSyncEngine(local, createFirestoreRemote(firestore, uid), {
       onTooLarge: setTooLarge,
     }),
   )
   const [session] = useState(() => createFileSession(store, engine.storage))
+  const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [status, setStatus] = useState<Status>('syncing')
+  /** 還原的畫面位置，只用於還原時的畫布 */
+  const [restored, setRestored] = useState<{ key: string; view: ViewCenter } | null>(null)
+  const noticeRef = useRef<RestoreNotice | null>(null)
   const [cover, setCover] = useState(0)
   const editorState = useEditorState(store)
   const fileId = currentFile(editorState).id
   const { id: canvasId, layout } = currentCanvas(editorState)
+  const viewKey = `${fileId}:${canvasId}:${layout}`
+  if (restored && restored.key !== viewKey) setRestored(null)
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
   useNodeClipboard(store, imageIo)
 
-  /** 先確認可以使用本機儲存，再開始同步；首次同步結束（完成、離線、失敗或逾時）後選擇檔案 */
+  /** 先確認可以使用本機儲存，再開始同步；首次同步結束（完成、離線、失敗或逾時）後還原上次操作紀錄，沒有時選擇檔案 */
   useEffect(() => {
     let active = true
     let stop: (() => void) | undefined
@@ -46,7 +57,22 @@ function Workspace({ uid }: { uid: string }) {
       () => {
         if (!active) return
         stop = engine.connect(session)
-        void engine.firstSync().then(() => active && setStatus('picking'))
+        void engine
+          .firstSync()
+          .then(() => restoreLastSession(store, session, local))
+          .catch(() => null)
+          .then((result) => {
+            if (!active) return
+            if (!result) {
+              setStatus('picking')
+              return
+            }
+            const state = store.getState()
+            const canvas = currentCanvas(state)
+            setRestored({ key: `${currentFile(state).id}:${canvas.id}:${canvas.layout}`, view: result.view })
+            noticeRef.current = result.notice ?? null
+            setStatus('ready')
+          })
       },
       () => active && setStatus('error'),
     )
@@ -54,10 +80,24 @@ function Workspace({ uid }: { uid: string }) {
       active = false
       stop?.()
     }
-  }, [engine, session])
+  }, [engine, session, store, local])
 
   useEffect(() => {
-    const flush = () => void session.flush()
+    const notice = noticeRef.current
+    if (status !== 'ready' || !notice) return
+    noticeRef.current = null
+    window.alert(RESTORE_NOTICE_TEXT[notice])
+  }, [status])
+
+  useEffect(() => {
+    if (status === 'ready') return recorder.start()
+  }, [status, recorder])
+
+  useEffect(() => {
+    const flush = () => {
+      void session.flush()
+      void recorder.flush()
+    }
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flush()
     }
@@ -67,10 +107,10 @@ function Workspace({ uid }: { uid: string }) {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('pagehide', flush)
     }
-  }, [session])
+  }, [session, recorder])
 
   const signOut = async () => {
-    await session.flush()
+    await Promise.all([session.flush(), recorder.flush()])
     await signOutUser()
   }
 
@@ -85,11 +125,13 @@ function Workspace({ uid }: { uid: string }) {
       )}
       <main className="app-canvas">
         <MindMapCanvas
-          key={`${fileId}:${canvasId}:${layout}`}
+          key={viewKey}
           store={store}
           loadImage={session.loadImage}
           saveImage={session.saveImage}
           bottomInset={cover}
+          onViewChange={recorder.setView}
+          initialView={restored?.view}
         />
       </main>
     </>

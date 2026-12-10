@@ -155,4 +155,43 @@ describe('同步紀錄', () => {
     expect(await storage.listPendingAssets()).toEqual(['b'])
     expect(await storage.getAsset('c')).toBeDefined()
   })
+
+  it('上次操作紀錄：沒有時回傳 undefined，寫入後讀回最後一次寫入的內容', async () => {
+    const { storage } = setup()
+    expect(await storage.getLastSession()).toBeUndefined()
+    const first = { fileId: 'f1', canvasId: 'c1', selectedId: 'n1', center: { x: 10, y: -5 }, scale: 1.5 }
+    const second = { fileId: 'f2', canvasId: 'c2', selectedId: null, center: { x: 0, y: 0 }, scale: 1 }
+    await storage.saveLastSession(first)
+    expect(await storage.getLastSession()).toEqual(first)
+    await storage.saveLastSession(second)
+    expect(await storage.getLastSession()).toEqual(second)
+  })
+
+  it('既有的第 1 版資料庫升級後仍可讀取檔案與寫入上次操作紀錄', async () => {
+    const factory = new IDBFactory()
+    const v1 = factory.open('test', 1)
+    v1.onupgradeneeded = () => {
+      const db = v1.result
+      db.createObjectStore('files', { keyPath: 'id' })
+      db.createObjectStore('assets', { keyPath: 'id' }).createIndex('fileId', 'fileId')
+      db.createObjectStore('sync', { keyPath: 'fileId' })
+      db.createObjectStore('pendingAssets')
+    }
+    const file = sampleFile('主題', 100)
+    await new Promise<void>((resolve) => {
+      v1.onsuccess = () => {
+        const t = v1.result.transaction('files', 'readwrite')
+        t.objectStore('files').put(file)
+        t.oncomplete = () => {
+          v1.result.close()
+          resolve()
+        }
+      }
+    })
+    const storage = createIndexedDbStorage(factory, 'test')
+    expect(await storage.getFile(file.id)).toEqual(file)
+    const session = { fileId: file.id, canvasId: 'c', selectedId: null, center: { x: 1, y: 2 }, scale: 1 }
+    await storage.saveLastSession(session)
+    expect(await storage.getLastSession()).toEqual(session)
+  })
 })
