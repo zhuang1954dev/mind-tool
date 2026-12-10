@@ -1,4 +1,5 @@
 import type { MindFile } from '../core/model'
+import type { ShortcutSettings } from '../core/shortcuts'
 
 export interface FileSummary {
   id: string
@@ -37,6 +38,12 @@ export interface LastSession {
 export interface LastSessionStorage {
   getLastSession(): Promise<LastSession | undefined>
   saveLastSession(session: LastSession): Promise<void>
+}
+
+/** 快捷鍵設定 */
+export interface ShortcutSettingsStorage {
+  getShortcutSettings(): Promise<ShortcutSettings | undefined>
+  saveShortcutSettings(settings: ShortcutSettings): Promise<void>
 }
 
 export interface SyncRecord {

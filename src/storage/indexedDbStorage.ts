@@ -1,6 +1,16 @@
 import { sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
-import type { Asset, FileSummary, LastSession, LastSessionStorage, MindStorage, SyncRecord, SyncStorage } from './storage'
+import type { ShortcutSettings } from '../core/shortcuts'
+import type {
+  Asset,
+  FileSummary,
+  LastSession,
+  LastSessionStorage,
+  MindStorage,
+  ShortcutSettingsStorage,
+  SyncRecord,
+  SyncStorage,
+} from './storage'
 
 const DB_NAME = 'mind-tool-v4'
 const DB_VERSION = 2
@@ -11,6 +21,7 @@ const PENDING_ASSETS = 'pendingAssets'
 const BY_FILE = 'fileId'
 const META = 'meta'
 const LAST_SESSION = 'lastSession'
+const SHORTCUTS = 'shortcuts'
 
 function result<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -57,7 +68,7 @@ function removeFile(t: IDBTransaction, id: string) {
 export function createIndexedDbStorage(
   factory: IDBFactory = indexedDB,
   name: string = DB_NAME,
-): MindStorage & SyncStorage & LastSessionStorage {
+): MindStorage & SyncStorage & LastSessionStorage & ShortcutSettingsStorage {
   let database: Promise<IDBDatabase> | null = null
   const db = () => (database ??= openDatabase(factory, name))
 
@@ -125,5 +136,7 @@ export function createIndexedDbStorage(
     markAssetUploaded: (id) => write([PENDING_ASSETS], (t) => t.objectStore(PENDING_ASSETS).delete(id)),
     getLastSession: () => read<LastSession | undefined>(META, (s) => s.get(LAST_SESSION)),
     saveLastSession: (session) => write([META], (t) => t.objectStore(META).put(session, LAST_SESSION)),
+    getShortcutSettings: () => read<ShortcutSettings | undefined>(META, (s) => s.get(SHORTCUTS)),
+    saveShortcutSettings: (settings) => write([META], (t) => t.objectStore(META).put(settings, SHORTCUTS)),
   }
 }

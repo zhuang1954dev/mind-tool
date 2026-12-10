@@ -1,0 +1,215 @@
+/** 快捷鍵作用的情境：未編輯（已選取節點）、編輯中、公式面板 */
+export type ShortcutContext = 'node' | 'editing' | 'formula'
+
+export type ShortcutAction =
+  | 'addChild'
+  | 'addSibling'
+  | 'deleteNode'
+  | 'moveUp'
+  | 'moveDown'
+  | 'selectUp'
+  | 'selectDown'
+  | 'selectLeft'
+  | 'selectRight'
+  | 'toggleCollapsed'
+  | 'toggleAllCollapsed'
+  | 'undo'
+  | 'redo'
+  | 'finishEditing'
+  | 'newLine'
+  | 'indent'
+  | 'outdent'
+  | 'insertLink'
+  | 'addFormula'
+
+export interface ShortcutDefinition {
+  action: ShortcutAction
+  context: ShortcutContext
+  label: string
+  defaults: string[]
+}
+
+/**
+ * 按鍵組合字串：修飾鍵依 Mod、Alt、Shift 順序以 + 連接，最後是按鍵名稱，例如 `Mod+Shift+Z`。
+ * Mod 代表 Ctrl 或 ⌘；按鍵名稱取自 KeyboardEvent.code（字母、數字去掉前綴）。
+ */
+export const SHORTCUTS: ShortcutDefinition[] = [
+  { action: 'addChild', context: 'node', label: '新增子節點', defaults: ['Tab'] },
+  { action: 'addSibling', context: 'node', label: '新增同層節點', defaults: ['Enter'] },
+  { action: 'deleteNode', context: 'node', label: '刪除節點', defaults: ['Delete', 'Backspace'] },
+  { action: 'moveUp', context: 'node', label: '上移', defaults: ['Alt+ArrowUp'] },
+  { action: 'moveDown', context: 'node', label: '下移', defaults: ['Alt+ArrowDown'] },
+  { action: 'selectUp', context: 'node', label: '選取上方節點', defaults: ['ArrowUp'] },
+  { action: 'selectDown', context: 'node', label: '選取下方節點', defaults: ['ArrowDown'] },
+  { action: 'selectLeft', context: 'node', label: '選取左方節點', defaults: ['ArrowLeft'] },
+  { action: 'selectRight', context: 'node', label: '選取右方節點', defaults: ['ArrowRight'] },
+  { action: 'toggleCollapsed', context: 'node', label: '收合／展開', defaults: ['Mod+Slash'] },
+  { action: 'toggleAllCollapsed', context: 'node', label: '全部展開／全部收合', defaults: ['Mod+Alt+Slash'] },
+  { action: 'undo', context: 'node', label: '復原', defaults: ['Mod+Z'] },
+  { action: 'redo', context: 'node', label: '重做', defaults: ['Mod+Shift+Z'] },
+  { action: 'finishEditing', context: 'editing', label: '結束編輯', defaults: ['Mod+Enter'] },
+  { action: 'newLine', context: 'editing', label: '換行', defaults: ['Enter'] },
+  { action: 'indent', context: 'editing', label: '增加縮排', defaults: ['Tab'] },
+  { action: 'outdent', context: 'editing', label: '減少縮排', defaults: ['Shift+Tab'] },
+  { action: 'insertLink', context: 'editing', label: '插入連結', defaults: ['Mod+K'] },
+  { action: 'addFormula', context: 'formula', label: '加入公式', defaults: ['Mod+Enter'] },
+]
+
+export const CONTEXT_LABELS: Record<ShortcutContext, string> = {
+  node: '未編輯（已選取節點）',
+  editing: '編輯中',
+  formula: '公式面板',
+}
+
+/** 使用者的設定：只存改過的動作，其餘使用預設 */
+export interface ShortcutSettings {
+  bindings: Partial<Record<ShortcutAction, string[]>>
+  updatedAt: number
+}
+
+export const DEFAULT_SHORTCUT_SETTINGS: ShortcutSettings = { bindings: {}, updatedAt: 0 }
+
+export interface KeyInput {
+  code: string
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  shiftKey: boolean
+}
+
+const MODIFIER_CODES = new Set([
+  'ControlLeft',
+  'ControlRight',
+  'MetaLeft',
+  'MetaRight',
+  'AltLeft',
+  'AltRight',
+  'ShiftLeft',
+  'ShiftRight',
+  'CapsLock',
+  'Fn',
+])
+
+const RESERVED = new Set(['Mod+C', 'Mod+X', 'Mod+V'])
+
+/** 不會輸入字元的按鍵：編輯中與公式面板可以不加修飾鍵 */
+const NON_CHARACTER = /^(Enter|Tab|Backspace|Delete|Escape|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Insert|F\d{1,2})$/
+
+function keyName(code: string): string {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+  if (/^Digit\d$/.test(code)) return code.slice(5)
+  if (code === 'NumpadEnter') return 'Enter'
+  return code
+}
+
+/** 只按下修飾鍵或沒有 code 時回傳 null */
+export function comboFromEvent(e: KeyInput): string | null {
+  if (!e.code || MODIFIER_CODES.has(e.code)) return null
+  const parts: string[] = []
+  if (e.ctrlKey || e.metaKey) parts.push('Mod')
+  if (e.altKey) parts.push('Alt')
+  if (e.shiftKey) parts.push('Shift')
+  parts.push(keyName(e.code))
+  return parts.join('+')
+}
+
+export function definitionOf(action: ShortcutAction): ShortcutDefinition {
+  return SHORTCUTS.find((s) => s.action === action)!
+}
+
+export function bindingsOf(settings: ShortcutSettings, action: ShortcutAction): string[] {
+  return settings.bindings[action] ?? definitionOf(action).defaults
+}
+
+export function isCustomized(settings: ShortcutSettings, action: ShortcutAction): boolean {
+  const current = bindingsOf(settings, action)
+  const defaults = definitionOf(action).defaults
+  return current.length !== defaults.length || current.some((combo, i) => combo !== defaults[i])
+}
+
+/** 找出情境中綁定此按鍵組合的動作 */
+export function matchAction(settings: ShortcutSettings, context: ShortcutContext, combo: string | null): ShortcutAction | undefined {
+  if (combo === null) return undefined
+  return SHORTCUTS.find((s) => s.context === context && bindingsOf(settings, s.action).includes(combo))?.action
+}
+
+export type BindingCheck =
+  | { ok: true }
+  | { ok: false; reason: 'duplicate' | 'reserved' | 'typing' }
+  | { ok: false; reason: 'conflict'; action: ShortcutAction }
+
+export function checkBinding(settings: ShortcutSettings, action: ShortcutAction, combo: string): BindingCheck {
+  const { context } = definitionOf(action)
+  if (bindingsOf(settings, action).includes(combo)) return { ok: false, reason: 'duplicate' }
+  const key = combo.split('+').pop()!
+  if (RESERVED.has(combo) || key === 'Escape') return { ok: false, reason: 'reserved' }
+  const hasModifier = combo.startsWith('Mod+') || combo.includes('Alt+')
+  if (context !== 'node' && !hasModifier && !NON_CHARACTER.test(key)) return { ok: false, reason: 'typing' }
+  const other = matchAction(settings, context, combo)
+  if (other) return { ok: false, reason: 'conflict', action: other }
+  return { ok: true }
+}
+
+function withBindings(settings: ShortcutSettings, action: ShortcutAction, combos: string[], now: number): ShortcutSettings {
+  const bindings = { ...settings.bindings, [action]: combos }
+  const defaults = definitionOf(action).defaults
+  if (combos.length === defaults.length && combos.every((c, i) => c === defaults[i])) delete bindings[action]
+  return { bindings, updatedAt: now }
+}
+
+/** 驗證通過才加入；回傳新設定與驗證結果 */
+export function addBinding(
+  settings: ShortcutSettings,
+  action: ShortcutAction,
+  combo: string,
+  now: number,
+): { settings: ShortcutSettings; check: BindingCheck } {
+  const check = checkBinding(settings, action, combo)
+  if (!check.ok) return { settings, check }
+  return { settings: withBindings(settings, action, [...bindingsOf(settings, action), combo], now), check }
+}
+
+export function removeBinding(settings: ShortcutSettings, action: ShortcutAction, combo: string, now: number): ShortcutSettings {
+  const current = bindingsOf(settings, action)
+  if (!current.includes(combo)) return settings
+  return withBindings(settings, action, current.filter((c) => c !== combo), now)
+}
+
+export function resetAction(settings: ShortcutSettings, action: ShortcutAction, now: number): ShortcutSettings {
+  if (!(action in settings.bindings)) return settings
+  const bindings = { ...settings.bindings }
+  delete bindings[action]
+  return { bindings, updatedAt: now }
+}
+
+export function resetAll(now: number): ShortcutSettings {
+  return { bindings: {}, updatedAt: now }
+}
+
+const KEY_LABELS: Record<string, string> = {
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  Slash: '/',
+  Backslash: '\\',
+  Period: '.',
+  Comma: ',',
+  Semicolon: ';',
+  Quote: "'",
+  BracketLeft: '[',
+  BracketRight: ']',
+  Minus: '-',
+  Equal: '=',
+  Backquote: '`',
+  Space: '空白鍵',
+}
+
+/** 顯示用文字：mac 用 ⌘ ⌥ ⇧，其他平台用 Ctrl+Alt+Shift+ */
+export function formatCombo(combo: string, mac: boolean): string {
+  const parts = combo.split('+')
+  const key = parts.pop()!
+  const label = KEY_LABELS[key] ?? key
+  const names = parts.map((m) => (mac ? { Mod: '⌘', Alt: '⌥', Shift: '⇧' } : { Mod: 'Ctrl', Alt: 'Alt', Shift: 'Shift' })[m as 'Mod'])
+  return mac ? [...names, label].join('') : [...names, label].join('+')
+}
