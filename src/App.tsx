@@ -7,7 +7,7 @@ import { FilePicker } from './components/FilePicker'
 import { Icon } from './components/Icon'
 import { MarkdownPanel } from './components/MarkdownPanel'
 import { Sidebar } from './components/Sidebar'
-import { Toolbar } from './components/Toolbar'
+import { MobileHistory, Toolbar } from './components/Toolbar'
 import { ToastHost } from './components/ToastHost'
 import { showToast } from './components/toast'
 import { createEditorStore, currentCanvas, currentFile } from './store/editorStore'
@@ -158,7 +158,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
           <button
             type="button"
             aria-label="開啟側欄"
-            className="flex size-11 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent p-0 text-ink-soft"
+            className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-xl border-none bg-transparent p-0 text-icon"
             onClick={() => setDrawerOpen(true)}
           >
             <Icon name="menu" size={22} />
@@ -167,7 +167,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
             {currentFile(editorState).title}
             <span className="font-normal text-subtle">・{canvasTitle}</span>
           </div>
-          <span className="size-11 flex-none" />
+          <MobileHistory store={store} />
         </header>
       </div>
       {markdownOpen && <MarkdownPanel store={store} session={session} onClose={closeMarkdown} />}
