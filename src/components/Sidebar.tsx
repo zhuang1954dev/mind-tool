@@ -43,12 +43,13 @@ interface Props {
   onCloseDrawer: () => void
   onOpenMarkdown: () => void
   onOpenShortcuts: () => void
-  onSignOut: () => void
+  /** 帳號選單最後一項：登入時為登出，免登入時為使用 Google 登入 */
+  accountAction: { label: string; run: () => void }
 }
 
 /** 左側欄：檔案、畫布與帳號；桌面可收合，手機為抽屜 */
 export function Sidebar(props: Props) {
-  const { store, session, account, collapsed, onToggleCollapsed, drawerOpen, onCloseDrawer, onOpenMarkdown, onOpenShortcuts, onSignOut } =
+  const { store, session, account, collapsed, onToggleCollapsed, drawerOpen, onCloseDrawer, onOpenMarkdown, onOpenShortcuts, accountAction } =
     props
   const state = useEditorState(store)
   const file = currentFile(state)
@@ -280,7 +281,7 @@ export function Sidebar(props: Props) {
                   onOpenShortcuts()
                 },
               },
-              { label: '登出', run: onSignOut },
+              { label: accountAction.label, run: accountAction.run },
             ]}
           />
         </div>

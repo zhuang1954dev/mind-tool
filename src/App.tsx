@@ -24,6 +24,7 @@ import { RESTORE_NOTICE_TEXT, restoreLastSession } from './store/restoreSession'
 import type { ViewCenter } from './core/viewport'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage } from './storage/indexedDbStorage'
+import { createGuestModeStorage } from './storage/guestMode'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
 import { createFirestoreRemote, createFirestoreShortcutRemote } from './sync/firestoreRemote'
 import { connectShortcutSync } from './sync/shortcutSync'
@@ -34,17 +35,21 @@ import { useVisualViewport } from './components/useVisualViewport'
 /** syncing：首次同步中，禁止操作；picking：選擇檔案；ready：已開啟檔案 */
 type Status = 'syncing' | 'picking' | 'ready' | 'error'
 
-/** 登入後的工作區：本機快照依帳號分開，並與雲端同步 */
-function Workspace({ uid, account }: { uid: string; account: string }) {
+const guestMode = createGuestModeStorage()
+
+/** 工作區：本機快照依帳號分開，登入時與雲端同步；uid 為 null 表示免登入，只存本機 */
+function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
-  const [local] = useState(() => createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid}`))
+  const [local] = useState(() => createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid ?? 'guest'}`))
   const [engine] = useState(() =>
-    createSyncEngine(local, createFirestoreRemote(firestore, uid), {
-      onTooLarge: setTooLarge,
-    }),
+    uid
+      ? createSyncEngine(local, createFirestoreRemote(firestore, uid), {
+          onTooLarge: setTooLarge,
+        })
+      : null,
   )
-  const [session] = useState(() => createFileSession(store, engine.storage))
+  const [session] = useState(() => createFileSession(store, engine?.storage ?? local))
   const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [shortcuts] = useState(() => createShortcutStore(local))
   const [status, setStatus] = useState<Status>('syncing')
@@ -69,16 +74,15 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
   useNodeClipboard(store, imageIo)
 
-  /** 先確認可以使用本機儲存，再開始同步；首次同步結束（完成、離線、失敗或逾時）後還原上次操作紀錄，沒有時選擇檔案 */
+  /** 先確認可以使用本機儲存，再開始同步（免登入時不同步）；首次同步結束（完成、離線、失敗或逾時）後還原上次操作紀錄，沒有時選擇檔案 */
   useEffect(() => {
     let active = true
     let stop: (() => void) | undefined
     session.list().then(
       () => {
         if (!active) return
-        stop = engine.connect(session)
-        void engine
-          .firstSync()
+        stop = engine?.connect(session)
+        void (engine ? engine.firstSync() : Promise.resolve())
           .then(() => restoreLastSession(store, session, local))
           .catch(() => null)
           .then((result) => {
@@ -104,6 +108,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
 
   useEffect(() => {
     void shortcuts.load().catch(() => undefined)
+    if (!uid) return
     return connectShortcutSync(shortcuts, createFirestoreShortcutRemote(firestore, uid))
   }, [shortcuts, uid])
 
@@ -134,10 +139,15 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
     }
   }, [session, recorder])
 
-  const signOut = async () => {
-    await Promise.all([session.flush(), recorder.flush()])
-    await signOutUser()
-  }
+  const flushAll = () => Promise.all([session.flush(), recorder.flush()])
+  /** 免登入改用 Google 登入：在點擊當下開啟登入視窗（避免被瀏覽器擋下），同時寫入本機 */
+  const accountAction = uid
+    ? { label: '登出', run: () => void flushAll().then(signOutUser) }
+    : {
+        label: '使用 Google 登入',
+        run: () =>
+          void Promise.all([signIn(), flushAll()]).catch(() => showToast('登入失敗，請再試一次。')),
+      }
 
   return status === 'ready' ? (
     <ShortcutStoreContext value={shortcuts}>
@@ -151,7 +161,7 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
         onCloseDrawer={closeDrawer}
         onOpenMarkdown={() => setMarkdownOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        onSignOut={() => void signOut()}
+        accountAction={accountAction}
       />
       <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
         <Toolbar store={store} session={session} panel={panel} onPanelChange={setPanel} />
@@ -205,22 +215,41 @@ function Workspace({ uid, account }: { uid: string; account: string }) {
     </>
   ) : (
     <p className="m-auto p-4 text-center text-muted">
-      {status === 'syncing' ? '正在同步雲端檔案…' : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
+      {status === 'syncing' ? (uid ? '正在同步雲端檔案…' : '載入中…') : '無法開啟瀏覽器儲存空間，請確認瀏覽器允許網站儲存資料後重新整理。'}
     </p>
   )
 }
 
 function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
+  const [guest, setGuest] = useState(() => guestMode.isGuest())
   useVisualViewport()
-  useEffect(() => watchUser(setUser), [])
+  /** 登入後不再記住免登入，登出時回到登入畫面 */
+  useEffect(
+    () =>
+      watchUser((next) => {
+        if (next) {
+          guestMode.setGuest(false)
+          setGuest(false)
+        }
+        setUser(next)
+      }),
+    [],
+  )
+
+  const useGuest = () => {
+    guestMode.setGuest(true)
+    setGuest(true)
+  }
 
   return (
     <div className="fixed inset-x-0 top-[var(--app-top,0)] flex h-[var(--app-height,100%)]" style={{ fontFamily: FONT_FAMILY }}>
       {user === undefined ? (
         <p className="m-auto p-4 text-center text-muted">載入中…</p>
+      ) : user === null && guest ? (
+        <Workspace key="guest" uid={null} account="免登入" />
       ) : user === null ? (
-        <SignInScreen onSignIn={signIn} />
+        <SignInScreen onSignIn={signIn} onGuest={useGuest} />
       ) : (
         <Workspace key={user.uid} uid={user.uid} account={user.displayName ?? user.email ?? '我的帳號'} />
       )}
