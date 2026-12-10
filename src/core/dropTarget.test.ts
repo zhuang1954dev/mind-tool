@@ -84,14 +84,14 @@ describe('findDropTarget', () => {
       expect(findDropTarget(file, boxes, c, point, 32)?.position).toBe('child')
     })
 
-    it('節點上方或下方吸附：插到它的前面或後面', () => {
+    it('節點上方或下方吸附：也成為它的子節點', () => {
       const { file, boxes, a, c } = setup()
       const box = boxes[c]
       const below = { x: box.x + box.width / 2, y: box.y + box.height + 5 }
-      expect(findDropTarget(file, boxes, a, below, 32)).toMatchObject({ targetId: c, position: 'after' })
+      expect(findDropTarget(file, boxes, a, below, 32)).toMatchObject({ targetId: c, position: 'child', parentId: c })
       const top = boxes[a]
       const above = { x: top.x + top.width / 2, y: top.y - 5 }
-      expect(findDropTarget(file, boxes, c, above, 32)).toMatchObject({ targetId: a, position: 'before' })
+      expect(findDropTarget(file, boxes, c, above, 32)).toMatchObject({ targetId: a, position: 'child', parentId: a })
     })
 
     it('根節點外吸附：成為子節點', () => {

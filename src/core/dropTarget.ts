@@ -29,7 +29,7 @@ function distanceTo(box: NodeBox, point: Point): number {
   return Math.hypot(dx, dy)
 }
 
-/** snapDistance：指標不在節點上時，吸附此距離內最近的節點（與 point 同座標系） */
+/** snapDistance：指標不在節點上時，吸附此距離內最近的節點成為其子節點（與 point 同座標系） */
 export function findDropTarget(
   canvas: Canvas,
   boxes: Record<string, NodeBox>,
@@ -53,8 +53,9 @@ export function findDropTarget(
 
   const target = canvas.nodes[targetId]
   const ratio = (point.y - box.y) / box.height
+  const snapped = nearest > 0
   const position: DropPosition =
-    target.parentId === null || (ratio >= EDGE_RATIO && ratio <= 1 - EDGE_RATIO)
+    snapped || target.parentId === null || (ratio >= EDGE_RATIO && ratio <= 1 - EDGE_RATIO)
       ? 'child'
       : ratio < EDGE_RATIO
         ? 'before'
