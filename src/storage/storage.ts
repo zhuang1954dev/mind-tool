@@ -24,6 +24,21 @@ export interface MindStorage {
   getAsset(id: string): Promise<Asset | undefined>
 }
 
+/** 上次操作紀錄：只存在本機，不同步 */
+export interface LastSession {
+  fileId: string
+  canvasId: string
+  selectedId: string | null
+  /** 畫面中心對應的心智圖座標 */
+  center: { x: number; y: number }
+  scale: number
+}
+
+export interface LastSessionStorage {
+  getLastSession(): Promise<LastSession | undefined>
+  saveLastSession(session: LastSession): Promise<void>
+}
+
 export interface SyncRecord {
   fileId: string
   /** 上次同步時的版本；還沒同步過時沒有 */

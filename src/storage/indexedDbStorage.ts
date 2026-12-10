@@ -1,14 +1,16 @@
 import { sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
-import type { Asset, FileSummary, MindStorage, SyncRecord, SyncStorage } from './storage'
+import type { Asset, FileSummary, LastSession, LastSessionStorage, MindStorage, SyncRecord, SyncStorage } from './storage'
 
 const DB_NAME = 'mind-tool-v4'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const FILES = 'files'
 const ASSETS = 'assets'
 const SYNC = 'sync'
 const PENDING_ASSETS = 'pendingAssets'
 const BY_FILE = 'fileId'
+const META = 'meta'
+const LAST_SESSION = 'lastSession'
 
 function result<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -29,10 +31,12 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
   const request = factory.open(name, DB_VERSION)
   request.onupgradeneeded = () => {
     const db = request.result
-    db.createObjectStore(FILES, { keyPath: 'id' })
-    db.createObjectStore(ASSETS, { keyPath: 'id' }).createIndex(BY_FILE, BY_FILE)
-    db.createObjectStore(SYNC, { keyPath: 'fileId' })
-    db.createObjectStore(PENDING_ASSETS)
+    const missing = (store: string) => !db.objectStoreNames.contains(store)
+    if (missing(FILES)) db.createObjectStore(FILES, { keyPath: 'id' })
+    if (missing(ASSETS)) db.createObjectStore(ASSETS, { keyPath: 'id' }).createIndex(BY_FILE, BY_FILE)
+    if (missing(SYNC)) db.createObjectStore(SYNC, { keyPath: 'fileId' })
+    if (missing(PENDING_ASSETS)) db.createObjectStore(PENDING_ASSETS)
+    if (missing(META)) db.createObjectStore(META)
   }
   return result(request)
 }
@@ -53,7 +57,7 @@ function removeFile(t: IDBTransaction, id: string) {
 export function createIndexedDbStorage(
   factory: IDBFactory = indexedDB,
   name: string = DB_NAME,
-): MindStorage & SyncStorage {
+): MindStorage & SyncStorage & LastSessionStorage {
   let database: Promise<IDBDatabase> | null = null
   const db = () => (database ??= openDatabase(factory, name))
 
@@ -119,5 +123,7 @@ export function createIndexedDbStorage(
     saveSyncedAsset: (asset) => write([ASSETS], (t) => t.objectStore(ASSETS).put(asset)),
     listPendingAssets: async () => (await read<IDBValidKey[]>(PENDING_ASSETS, (s) => s.getAllKeys())) as string[],
     markAssetUploaded: (id) => write([PENDING_ASSETS], (t) => t.objectStore(PENDING_ASSETS).delete(id)),
+    getLastSession: () => read<LastSession | undefined>(META, (s) => s.get(LAST_SESSION)),
+    saveLastSession: (session) => write([META], (t) => t.objectStore(META).put(session, LAST_SESSION)),
   }
 }
