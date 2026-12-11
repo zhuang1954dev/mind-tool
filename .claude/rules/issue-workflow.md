@@ -104,3 +104,4 @@ task issue 內文：
 - 完成：所有 sub-issue 關閉後，以 completed 關閉需求 issue。
 - 中止：未完成的 sub-issue 與需求 issue 以 not planned 關閉，在需求 issue 留言中止原因。
 - 不修正：bug issue 加上 `wontfix`，以 not planned 關閉，留言原因。
+- 清理：issue 因 PR 合併而關閉後，不需確認，直接刪除對應的本機 worktree 與本機 branch；遠端 branch 不刪。
