@@ -127,9 +127,16 @@ interface Draft {
   children: Draft[]
 }
 
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/
-const LIST_ITEM = /^([ \t]*)[-*+](?:[ \t]+(.*?))?[ \t]*$/
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
+const LIST_ITEM = /^([ \t]*)[-*+](?:[ \t]+(.*))?$/
 const FENCE = /^[ \t]*(```|~~~)/
+
+/** 去掉行尾空白與 tab（不用 regex，避免長空白造成平方時間） */
+function trimBlankEnd(line = ''): string {
+  let end = line.length
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--
+  return line.slice(0, end)
+}
 
 /**
  * 完整 Markdown 轉回節點樹：第一個標題（或第一行）為根節點，其後的標題依層級成為子節點，
@@ -165,21 +172,21 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
     const heading = code ? null : HEADING.exec(raw)
     const item = heading || code ? null : LIST_ITEM.exec(raw)
     if (!root) {
-      root = { lines: [heading ? (heading[2] ?? '') : raw.trim()], children: [] }
+      root = { lines: [heading ? trimBlankEnd(heading[2]) : raw.trim()], children: [] }
       baseLevel = heading ? heading[1].length : 1
       stack = [{ draft: root, depth: 0 }]
       current = root
       continue
     }
     if (heading) {
-      headingDepth = attach(Math.max(1, heading[1].length - baseLevel), heading[2] ?? '')
+      headingDepth = attach(Math.max(1, heading[1].length - baseLevel), trimBlankEnd(heading[2]))
       listIndents = []
     } else if (item) {
       const indent = item[1].replace(/\t/g, INDENT).length
       while (listIndents.length > 0 && listIndents[listIndents.length - 1] >= indent) listIndents.pop()
       const level = listIndents.length
       listIndents.push(indent)
-      attach(headingDepth + 1 + level, item[2] ?? '')
+      attach(headingDepth + 1 + level, trimBlankEnd(item[2]))
     } else {
       current!.lines.push(code ? raw.trim() : unescapeLine(raw.trim()))
     }
