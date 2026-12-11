@@ -6,6 +6,7 @@
 
 ### 產品
 - 工具名稱為 Sprout，顯示在瀏覽器分頁標題、登入畫面標題、側欄標題
+- logo 為線稿芽圖形、主色 accent，顯示在瀏覽器分頁圖示、登入畫面標題旁、側欄標題旁
 - 個人使用的網頁版心智圖工具
 - 部署：GitHub repo `mind-tool`（Public），合併到 `main` 後由 GitHub Actions 測試、建置並部署到 GitHub Pages
 - 介面文字為繁體中文
