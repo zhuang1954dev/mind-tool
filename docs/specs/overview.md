@@ -5,7 +5,8 @@
 ## 規格
 
 ### 產品
-- 個人使用的網頁版心智圖工具（參考 XMind，精簡功能）
+- 工具名稱為 Sprout，顯示在瀏覽器分頁標題、登入畫面標題、側欄標題
+- 個人使用的網頁版心智圖工具
 - 部署：GitHub repo `mind-tool`（Public），合併到 `main` 後由 GitHub Actions 測試、建置並部署到 GitHub Pages
 - 介面文字為繁體中文
 

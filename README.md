@@ -1,6 +1,6 @@
-# mind-tool
+# Sprout
 
-個人使用的網頁版心智圖工具（參考 XMind，精簡功能），桌面與手機瀏覽器都能使用全部功能。
+個人使用的網頁版心智圖工具，桌面與手機瀏覽器都能使用全部功能。
 
 - 線上版本：https://zhuang1954dev.github.io/mind-tool/
 

@@ -23,7 +23,7 @@ export function SignInScreen({ onSignIn, onGuest }: Props) {
 
   return (
     <div className="m-auto flex flex-col items-center gap-4 p-4 text-center text-muted">
-      <h1 className="m-0 text-24 text-ink-soft">mind-tool</h1>
+      <h1 className="m-0 text-24 text-ink-soft">Sprout</h1>
       <button
         type="button"
         className="min-h-11 cursor-pointer rounded-md border border-line bg-white px-5 py-0 font-inherit text-16"

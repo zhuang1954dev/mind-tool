@@ -191,7 +191,7 @@ export function Sidebar(props: Props) {
         }`}
       >
         <div className="flex h-10 flex-none items-center justify-between pr-1 pl-2.5">
-          <span className="text-16 font-semibold">mind-tool</span>
+          <span className="text-16 font-semibold">Sprout</span>
           <button type="button" className={`${railButton} mobile:hidden`} aria-label="收合側欄" title="收合側欄" onClick={onToggleCollapsed}>
             <Icon name="sidebar" />
           </button>
