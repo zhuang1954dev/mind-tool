@@ -12,11 +12,15 @@ interface Placed {
 
 function flatten(root: ClipNode): Placed[] {
   const result: Placed[] = []
-  const walk = (tree: ClipNode, depth: number, path: string) => {
-    result.push({ tree, depth, path })
-    tree.children.forEach((child, i) => walk(child, depth + 1, `${path}/${i}`))
+  const stack: Placed[] = [{ tree: root, depth: 0, path: '0' }]
+  while (stack.length > 0) {
+    const item = stack.pop()!
+    result.push(item)
+    const { tree, depth, path } = item
+    for (let i = tree.children.length - 1; i >= 0; i--) {
+      stack.push({ tree: tree.children[i], depth: depth + 1, path: `${path}/${i}` })
+    }
   }
-  walk(root, 0, '0')
   return result
 }
 
@@ -30,14 +34,20 @@ const keyOf = (depth: number, node: Pick<ClipNode, 'content'>) =>
 export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.now()): Canvas {
   const oldPlaced = new Map<string, { node: MindNode; depth: number }>()
   const byKey = new Map<string, MindNode[]>()
-  const walkOld = (id: string, depth: number, path: string) => {
+  const seen = new Set<string>()
+  const oldStack = [{ id: canvas.rootId, depth: 0, path: '0' }]
+  while (oldStack.length > 0) {
+    const { id, depth, path } = oldStack.pop()!
+    if (seen.has(id)) continue
+    seen.add(id)
     const node = canvas.nodes[id]
     oldPlaced.set(path, { node, depth })
     const key = keyOf(depth, node)
     byKey.set(key, [...(byKey.get(key) ?? []), node])
-    node.children.forEach((child, i) => walkOld(child, depth + 1, `${path}/${i}`))
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      oldStack.push({ id: node.children[i], depth: depth + 1, path: `${path}/${i}` })
+    }
   }
-  walkOld(canvas.rootId, 0, '0')
 
   const placed = flatten(root)
   const matched = new Map<Placed, MindNode>()
@@ -62,7 +72,9 @@ export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.n
   const ids = new Map<ClipNode, string>(placed.map((item) => [item.tree, matched.get(item)?.id ?? createId()]))
   const nodes: Record<string, MindNode> = {}
   let changed = Object.keys(canvas.nodes).length !== placed.length
-  const build = (tree: ClipNode, parentId: string | null) => {
+  const buildStack: { tree: ClipNode; parentId: string | null }[] = [{ tree: root, parentId: null }]
+  while (buildStack.length > 0) {
+    const { tree, parentId } = buildStack.pop()!
     const id = ids.get(tree)!
     const old = canvas.nodes[id]
     const children = tree.children.map((child) => ids.get(child)!)
@@ -79,8 +91,7 @@ export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.n
     nodes[id] = same
       ? old
       : { id, parentId, children, content, collapsed, style: { ...(old?.style ?? {}) }, updatedAt: now }
-    tree.children.forEach((child) => build(child, id))
+    for (let i = tree.children.length - 1; i >= 0; i--) buildStack.push({ tree: tree.children[i], parentId: id })
   }
-  build(root, null)
   return changed ? { ...canvas, nodes, updatedAt: now } : canvas
 }

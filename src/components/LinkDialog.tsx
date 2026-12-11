@@ -5,6 +5,7 @@ import { plainText } from '../core/content'
 import { parseInline } from '../core/inlineMarks'
 import { canvasLinkUrl, normalizeUrl, parseCanvasLink } from '../core/linkSyntax'
 import type { Canvas, MindNode } from '../core/model'
+import { flattenNodes } from '../core/navigation'
 
 const fieldInput = 'min-h-9 rounded-sm border border-line px-2 py-1.5 font-inherit text-16 text-ink'
 const nodeOption =
@@ -29,18 +30,6 @@ interface Props {
 function nodeLabel(node: MindNode): string {
   const firstLine = plainText(node.content).split('\n')[0]
   return parseInline(firstLine).map((leaf) => leaf.text).join('').trim() || '（無文字）'
-}
-
-/** 畫布的節點依樹狀順序展開，附深度 */
-function flattenNodes(canvas: Canvas): { node: MindNode; depth: number }[] {
-  const result: { node: MindNode; depth: number }[] = []
-  const walk = (id: string, depth: number) => {
-    const node = canvas.nodes[id]
-    result.push({ node, depth })
-    node.children.forEach((child) => walk(child, depth + 1))
-  }
-  walk(canvas.rootId, 0)
-  return result
 }
 
 export function LinkDialog({

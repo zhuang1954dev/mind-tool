@@ -117,10 +117,21 @@ function assetCopier(fromFileId: string, toFileId: string, io: ImageIo) {
 
 export async function localizeTrees(payload: ClipPayload, fileId: string, io: ImageIo): Promise<ClipNode[]> {
   const copy = assetCopier(payload.fileId, fileId, io)
-  const walk = async (tree: ClipNode): Promise<ClipNode> => {
-    const children: ClipNode[] = []
-    for (const child of tree.children) children.push(await walk(child))
-    return { ...tree, content: await localizeContent(tree.content, copy), children }
+  const walk = async (root: ClipNode): Promise<ClipNode> => {
+    const stack: { tree: ClipNode; children: ClipNode[] }[] = [{ tree: root, children: [] }]
+    let result = root
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]
+      if (frame.children.length < frame.tree.children.length) {
+        stack.push({ tree: frame.tree.children[frame.children.length], children: [] })
+        continue
+      }
+      stack.pop()
+      const done = { ...frame.tree, content: await localizeContent(frame.tree.content, copy), children: frame.children }
+      if (stack.length > 0) stack[stack.length - 1].children.push(done)
+      else result = done
+    }
+    return result
   }
   if (payload.kind === 'content') {
     return [{ content: await localizeContent(payload.content, copy), style: {}, collapsed: false, children: [] }]
@@ -133,11 +144,12 @@ export async function localizeTrees(payload: ClipPayload, fileId: string, io: Im
 /** 貼到編輯器：分支依序展開，每個節點一行 */
 export async function localizePayloadContent(payload: ClipPayload, fileId: string, io: ImageIo): Promise<Segment[]> {
   const lines: Segment[][] = []
-  const walk = (tree: ClipNode) => {
+  const stack = (await localizeTrees(payload, fileId, io)).reverse()
+  while (stack.length > 0) {
+    const tree = stack.pop()!
     lines.push(tree.content)
-    tree.children.forEach(walk)
+    for (let i = tree.children.length - 1; i >= 0; i--) stack.push(tree.children[i])
   }
-  ;(await localizeTrees(payload, fileId, io)).forEach(walk)
   return normalizeContent(lines.flatMap((line, i) => (i === 0 ? line : [{ type: 'text', text: '\n' }, ...line])))
 }
 

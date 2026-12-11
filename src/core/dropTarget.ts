@@ -19,9 +19,16 @@ export interface DropOptions {
   leafReach: number
 }
 
-function subtreeOf(canvas: Canvas, id: string, set = new Set<string>()): Set<string> {
-  set.add(id)
-  for (const child of canvas.nodes[id].children) subtreeOf(canvas, child, set)
+function subtreeOf(canvas: Canvas, id: string): Set<string> {
+  const set = new Set<string>()
+  const stack = [id]
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    if (set.has(current)) continue
+    set.add(current)
+    const { children } = canvas.nodes[current]
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i])
+  }
   return set
 }
 
@@ -76,14 +83,18 @@ export function findDropTarget(
       let top = box.y
       let bottom = box.y + box.height
       let far = 0
-      const walk = (k: string) => {
+      const seen = new Set<string>()
+      const stack = [...kids]
+      while (stack.length > 0) {
+        const k = stack.pop()!
+        if (seen.has(k)) continue
+        seen.add(k)
         const b = boxes[k]
         top = Math.min(top, b.y)
         bottom = Math.max(bottom, b.y + b.height)
         far = Math.max(far, s === 'right' ? b.x + b.width - anchor : anchor - b.x)
-        for (const c of canvas.nodes[k].children) if (boxes[c] && !skip.has(c)) walk(c)
+        for (const c of canvas.nodes[k].children) if (boxes[c] && !skip.has(c)) stack.push(c)
       }
-      kids.forEach(walk)
       const dx = s === 'right' ? point.x - anchor : anchor - point.x
       const reach = kids.length > 0 ? far + margin : leafReach
       if (dx < 0 || dx > reach || point.y < top - margin || point.y > bottom + margin) continue

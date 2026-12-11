@@ -77,12 +77,17 @@ function isTree(nodes: Record<string, MindNode>, rootId: string): boolean {
   const root = nodes[rootId]
   if (!root || root.parentId !== null) return false
   const seen = new Set<string>()
-  const walk = (node: MindNode): boolean => {
+  const stack = [root]
+  while (stack.length > 0) {
+    const node = stack.pop()!
     if (seen.has(node.id)) return false
     seen.add(node.id)
-    return node.children.every((id) => nodes[id]?.parentId === node.id && walk(nodes[id]))
+    for (const id of node.children) {
+      if (nodes[id]?.parentId !== node.id) return false
+      stack.push(nodes[id])
+    }
   }
-  return walk(root) && seen.size === Object.keys(nodes).length
+  return seen.size === Object.keys(nodes).length
 }
 
 function isCanvas(value: unknown): value is Canvas {
