@@ -1,7 +1,23 @@
 import { mergeFile, sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
+import { sanitizeStyle } from '../core/nodeStyle'
+import { isMindFile } from '../export/jsonFile'
 import type { MindStorage, SyncStorage } from '../storage/storage'
 import type { RemoteChange, RemoteStore } from './remote'
+
+/** 驗證雲端檔案結構並只保留合法樣式；不符時回傳 undefined */
+const readRemoteFile = (value: unknown): MindFile | undefined =>
+  isMindFile(value)
+    ? {
+        ...value,
+        canvases: value.canvases.map((canvas) => ({
+          ...canvas,
+          nodes: Object.fromEntries(
+            Object.entries(canvas.nodes).map(([id, node]) => [id, { ...node, style: sanitizeStyle(node.style) }]),
+          ),
+        })),
+      }
+    : undefined
 
 /** 同步模組操作目前開啟檔案所需的介面（由 FileSession 提供） */
 export interface SyncTarget {
@@ -107,7 +123,8 @@ export function createSyncEngine(
     if (large) return
     const written = await remote.updateFile(id, (server) => {
       if (!server) return record.base ? undefined : file
-      return mergeFile(record.base, file, server)
+      const valid = readRemoteFile(server)
+      return valid ? mergeFile(record.base, file, valid) : file
     })
     if (!written) await removeLocal(id)
     else if (await absorb(written)) push()
@@ -200,14 +217,15 @@ export function createSyncEngine(
         let first = true
         stopWatch = remote.watchFiles(
           (received) => {
-            // 舊版格式（沒有畫布）的雲端檔案不讀取
-            const changes = received.filter(
-              (change) => change.type === 'deleted' || Array.isArray(change.file.canvases),
-            )
+            const changes = received.flatMap((change): RemoteChange[] => {
+              if (change.type === 'deleted') return [change]
+              const file = readRemoteFile(change.file)
+              return file ? [{ type: 'saved', file }] : []
+            })
             const initial = first
             first = false
             run(async () => {
-              if (initial) await receiveInitial(changes, synced)
+              if (initial) await receiveInitial(received, synced)
               for (const change of changes) {
                 if (change.type === 'deleted') await removeLocal(change.id)
                 else if (await absorb(change.file)) push()
