@@ -1,13 +1,14 @@
 import { mergeFile, sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
+import { fileWithinLimit } from '../core/nodeLimit'
 import { sanitizeStyle } from '../core/nodeStyle'
 import { isMindFile } from '../export/jsonFile'
 import type { MindStorage, SyncStorage } from '../storage/storage'
 import type { RemoteChange, RemoteStore } from './remote'
 
-/** 驗證雲端檔案結構並只保留合法樣式；不符時回傳 undefined */
+/** 驗證雲端檔案結構與節點上限並只保留合法樣式；不符時回傳 undefined */
 const readRemoteFile = (value: unknown): MindFile | undefined =>
-  isMindFile(value)
+  isMindFile(value) && fileWithinLimit(value)
     ? {
         ...value,
         canvases: value.canvases.map((canvas) => ({

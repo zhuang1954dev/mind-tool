@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createId } from '../core/id'
+import { fileWithinLimit, NODE_LIMIT_TEXT } from '../core/nodeLimit'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
@@ -112,6 +113,10 @@ export function Sidebar(props: Props) {
     const data = parseExport(await picked.text())
     if (!data) {
       showToast('無法匯入：檔案格式不正確')
+      return
+    }
+    if (!fileWithinLimit(data.file)) {
+      showToast(`無法匯入：${NODE_LIMIT_TEXT}`)
       return
     }
     try {

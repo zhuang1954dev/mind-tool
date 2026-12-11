@@ -3,6 +3,7 @@ import { decodePayload, encodePayload, extractTree, insertTrees } from '../core/
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
 import type { Canvas, MindFile, MindNode } from '../core/model'
+import { MAX_CANVAS_NODES } from '../core/nodeLimit'
 import { sanitizeStyle } from '../core/nodeStyle'
 import { replaceTree } from '../core/replaceTree'
 import { EXPORT_FORMAT, EXPORT_VERSION, isMindFile, parseExport, prepareImport } from './jsonFile'
@@ -36,7 +37,7 @@ function build(n: number, shape: Shape): Canvas {
   return { id: 'c', title: '畫布', rootId: 'n0', nodes, layout: 'logic', updatedAt: 1 }
 }
 
-const counts = Array.from({ length: 20 }, (_, i) => (i + 1) * 100)
+const counts = Array.from({ length: MAX_CANVAS_NODES / 100 }, (_, i) => (i + 1) * 100)
 const cases = (['wide', 'deep', 'mixed'] as Shape[]).flatMap((shape) => counts.map((n) => [shape, n] as const))
 
 describe('多節點情境（#150）', () => {
