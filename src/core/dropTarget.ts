@@ -32,6 +32,43 @@ function subtreeOf(canvas: Canvas, id: string): Set<string> {
   return set
 }
 
+interface Extent {
+  top: number
+  bottom: number
+  left: number
+  right: number
+}
+
+/** 每個節點連同可見、未拖曳的子孫所佔的範圍，由下往上一次算完 */
+function extentsOf(canvas: Canvas, boxes: Record<string, NodeBox>, skip: Set<string>): Map<string, Extent> {
+  const order: string[] = []
+  const seen = new Set<string>()
+  const stack = [canvas.rootId]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    if (seen.has(id) || !boxes[id] || skip.has(id)) continue
+    seen.add(id)
+    order.push(id)
+    for (const child of canvas.nodes[id].children) stack.push(child)
+  }
+  const extents = new Map<string, Extent>()
+  for (let i = order.length - 1; i >= 0; i--) {
+    const id = order[i]
+    const box = boxes[id]
+    const extent = { top: box.y, bottom: box.y + box.height, left: box.x, right: box.x + box.width }
+    for (const child of canvas.nodes[id].children) {
+      const sub = extents.get(child)
+      if (!sub) continue
+      extent.top = Math.min(extent.top, sub.top)
+      extent.bottom = Math.max(extent.bottom, sub.bottom)
+      extent.left = Math.min(extent.left, sub.left)
+      extent.right = Math.max(extent.right, sub.right)
+    }
+    extents.set(id, extent)
+  }
+  return extents
+}
+
 function contains(box: NodeBox, point: Point): boolean {
   return (
     point.x >= box.x &&
@@ -75,6 +112,7 @@ export function findDropTarget(
   // 指標在節點外：往子節點方向找最近、且指標高度在分支範圍內的節點
   if (parentId === null) {
     let best: { id: string; side: BranchSide; dx: number; dy: number } | null = null
+    const extents = extentsOf(canvas, boxes, skip)
     for (const [id, box] of Object.entries(boxes)) {
       if (skip.has(id)) continue
       const s = sideOf(id)
@@ -83,17 +121,12 @@ export function findDropTarget(
       let top = box.y
       let bottom = box.y + box.height
       let far = 0
-      const seen = new Set<string>()
-      const stack = [...kids]
-      while (stack.length > 0) {
-        const k = stack.pop()!
-        if (seen.has(k)) continue
-        seen.add(k)
-        const b = boxes[k]
-        top = Math.min(top, b.y)
-        bottom = Math.max(bottom, b.y + b.height)
-        far = Math.max(far, s === 'right' ? b.x + b.width - anchor : anchor - b.x)
-        for (const c of canvas.nodes[k].children) if (boxes[c] && !skip.has(c)) stack.push(c)
+      for (const k of kids) {
+        const sub = extents.get(k)
+        if (!sub) continue
+        top = Math.min(top, sub.top)
+        bottom = Math.max(bottom, sub.bottom)
+        far = Math.max(far, s === 'right' ? sub.right - anchor : anchor - sub.left)
       }
       const dx = s === 'right' ? point.x - anchor : anchor - point.x
       const reach = kids.length > 0 ? far + margin : leafReach

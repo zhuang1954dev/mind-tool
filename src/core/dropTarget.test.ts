@@ -133,6 +133,15 @@ describe('findDropTarget', () => {
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     expect(findDropTarget(file, boxes, 'n7999', point, options)).toMatchObject({ parentId: 'n7998' })
   }, 60_000)
+
+  it('10000 層單線節點鏈中指標在節點外時，在線性時間內找到放置位置（#150）', () => {
+    const { file, boxes } = chain(10000)
+    const box = boxes.n9998
+    const point = { x: box.x + box.width + 60, y: box.y + box.height / 2 }
+    const start = performance.now()
+    expect(findDropTarget(file, boxes, 'n9999', point, options)).toMatchObject({ parentId: 'n9998' })
+    expect(performance.now() - start).toBeLessThan(1000)
+  }, 60_000)
 })
 
 describe('循環資料（#140）', () => {
