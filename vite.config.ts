@@ -11,7 +11,7 @@ const CSP = [
   "img-src 'self' blob:",
   "font-src 'self' data:",
   'connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com',
-  'frame-src https://mind-tool-dfaa2.firebaseapp.com',
+  'frame-src https://sprout-e8f59.firebaseapp.com',
   "object-src 'none'",
   "base-uri 'self'",
 ].join('; ')
