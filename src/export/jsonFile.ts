@@ -96,7 +96,7 @@ function isCanvas(value: unknown): value is Canvas {
   )
 }
 
-function isMindFile(value: unknown): value is MindFile {
+export function isMindFile(value: unknown): value is MindFile {
   if (!isObject(value) || !Array.isArray(value.canvases) || value.canvases.length === 0) return false
   const ids = value.canvases.map((canvas) => (isObject(canvas) ? canvas.id : undefined))
   return (

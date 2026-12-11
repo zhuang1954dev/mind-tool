@@ -246,6 +246,25 @@ describe('syncEngine', () => {
     expect(await local.getFile('old')).toBeUndefined()
   })
 
+  it('雲端檔案的節點樣式只保留合法值', async () => {
+    const { remote, local, settle } = await setup()
+    const other = newFile(100)
+    const [canvas] = other.canvases
+    canvas.nodes[canvas.rootId].style = { background: 'url(https://example.com/t)', color: '#112233' } as never
+    remote.otherSave(other)
+    await settle()
+    const saved = await local.getFile(other.id)
+    expect(saved?.canvases[0].nodes[canvas.rootId].style).toEqual({ color: '#112233' })
+  })
+
+  it('結構不符的雲端檔案不讀取', async () => {
+    const { remote, local, settle } = await setup()
+    const broken = { ...newFile(100), canvases: [{ id: 'c', title: '畫布', rootId: 'r', nodes: 'x' }] }
+    remote.otherSave(broken as unknown as MindFile)
+    await settle()
+    expect(await local.getFile(broken.id)).toBeUndefined()
+  })
+
   it('圖片：本機新增的上傳，本機沒有的向雲端取得', async () => {
     const { remote, session, settle } = await setup()
     const id = await session.saveImage(new Blob(['本機圖']))
