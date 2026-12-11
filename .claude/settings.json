@@ -1,4 +1,12 @@
 {
+  "extraKnownMarketplaces": {
+    "claude-config": {
+      "source": { "source": "github", "repo": "zhuang1954dev/claude-config" }
+    }
+  },
+  "enabledPlugins": {
+    "dev-workflow@claude-config": true
+  },
   "hooks": {
     "PreToolUse": [
       {
