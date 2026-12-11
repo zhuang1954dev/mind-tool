@@ -44,8 +44,11 @@ export function contentToHtml(content: Segment[], { filler = false, formatted = 
           return formatted ? `<span class="mind-text">${inlineHtml(segment.text)}</span>` : escapeHtml(segment.text)
         case 'formula':
           return `<span class="inline-block leading-[normal] whitespace-nowrap" contenteditable="false" data-latex="${escapeHtml(segment.latex)}">${renderFormula(segment.latex)}</span>`
-        case 'image':
-          return `<span class="mind-image inline-block align-middle [&>img]:pointer-events-none [&>img]:block [&>img]:h-full [&>img]:w-full" contenteditable="false" data-asset-id="${escapeHtml(segment.assetId)}" data-width="${segment.width}" data-height="${segment.height}" style="width:${segment.width}px;height:${segment.height}px"></span>`
+        case 'image': {
+          const width = Number(segment.width)
+          const height = Number(segment.height)
+          return `<span class="mind-image inline-block align-middle [&>img]:pointer-events-none [&>img]:block [&>img]:h-full [&>img]:w-full" contenteditable="false" data-asset-id="${escapeHtml(segment.assetId)}" data-width="${width}" data-height="${height}" style="width:${width}px;height:${height}px"></span>`
+        }
       }
     })
     .join('')
