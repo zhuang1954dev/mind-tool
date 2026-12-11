@@ -148,3 +148,15 @@ describe('parseMarkdownDoc', () => {
     expect(parseMarkdownDoc('\n  \n', [])).toBeNull()
   })
 })
+
+describe('parseMarkdownDoc 長空白行效能（#33）', () => {
+  const spaces = ' '.repeat(100_000)
+  it.each([
+    ['標題', `# x${spaces}y`],
+    ['清單項目', `# 根\n- x${spaces}y`],
+  ])('%s中間夾大量空白時在線性時間內完成', (_, input) => {
+    const start = performance.now()
+    parseMarkdownDoc(input, [])
+    expect(performance.now() - start).toBeLessThan(1000)
+  }, 60_000)
+})
