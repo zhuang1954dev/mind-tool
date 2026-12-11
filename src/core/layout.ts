@@ -47,43 +47,43 @@ export function computeLayout(
   }
 
   const groupHeight = (ids: string[]): number =>
-    ids.reduce((sum, id) => sum + subtreeHeight(id), 0) + vGap * Math.max(0, ids.length - 1)
-
-  const subtreeHeight = (id: string): number => {
-    let height = heights.get(id)
-    if (height === undefined) {
-      height = Math.max(sizeOf(id).height, groupHeight(visibleChildren(id)))
-      heights.set(id, height)
-    }
-    return height
-  }
-
-  // anchorX: left edge for the right side, right edge for the left side
-  const placeGroup = (ids: string[], side: 'left' | 'right', anchorX: number, centerY: number) => {
-    let top = centerY - groupHeight(ids) / 2
-    for (const id of ids) {
-      const height = subtreeHeight(id)
-      placeNode(id, side, anchorX, top + height / 2)
-      top += height + vGap
-    }
-  }
-
-  const placeNode = (id: string, side: 'left' | 'right', anchorX: number, centerY: number) => {
-    const { width, height } = sizeOf(id)
-    const x = side === 'right' ? anchorX : anchorX - width
-    boxes[id] = { x, y: centerY - height / 2, width, height, side }
-    const childAnchor = side === 'right' ? x + width + hGap : x - hGap
-    placeGroup(visibleChildren(id), side, childAnchor, centerY)
-  }
+    ids.reduce((sum, id) => sum + heights.get(id)!, 0) + vGap * Math.max(0, ids.length - 1)
 
   const rootId = canvas.rootId
+  const order = [rootId]
+  for (let i = 0; i < order.length; i++) order.push(...visibleChildren(order[i]))
+  for (let i = order.length - 1; i >= 0; i--) {
+    const id = order[i]
+    heights.set(id, Math.max(sizeOf(id).height, groupHeight(visibleChildren(id))))
+  }
+
+  const pending: { id: string; side: 'left' | 'right'; anchorX: number; centerY: number }[] = []
+  // anchorX: left edge for the right side, right edge for the left side
+  const pushGroup = (ids: string[], side: 'left' | 'right', anchorX: number, centerY: number) => {
+    let top = centerY - groupHeight(ids) / 2
+    const group = ids.map((id) => {
+      const height = heights.get(id)!
+      const placement = { id, side, anchorX, centerY: top + height / 2 }
+      top += height + vGap
+      return placement
+    })
+    for (let i = group.length - 1; i >= 0; i--) pending.push(group[i])
+  }
+
   const root = sizeOf(rootId)
   boxes[rootId] = { x: -root.width / 2, y: -root.height / 2, ...root, side: 'root' }
 
   const children = visibleChildren(rootId)
   const rightCount = canvas.layout === 'mindmap' ? Math.ceil(children.length / 2) : children.length
-  placeGroup(children.slice(0, rightCount), 'right', root.width / 2 + hGap, 0)
-  placeGroup(children.slice(rightCount), 'left', -root.width / 2 - hGap, 0)
+  pushGroup(children.slice(rightCount), 'left', -root.width / 2 - hGap, 0)
+  pushGroup(children.slice(0, rightCount), 'right', root.width / 2 + hGap, 0)
+  while (pending.length > 0) {
+    const { id, side, anchorX, centerY } = pending.pop()!
+    const { width, height } = sizeOf(id)
+    const x = side === 'right' ? anchorX : anchorX - width
+    boxes[id] = { x, y: centerY - height / 2, width, height, side }
+    pushGroup(visibleChildren(id), side, side === 'right' ? x + width + hGap : x - hGap, centerY)
+  }
 
   return boxes
 }
