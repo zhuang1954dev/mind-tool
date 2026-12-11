@@ -277,6 +277,22 @@ describe('syncEngine', () => {
     expect(await local.getFile(other.id)).toBeUndefined()
   })
 
+  it('節點 ID 為 __proto__ 的雲端檔案不讀取 (#34)', async () => {
+    const { remote, local, settle } = await setup()
+    const file = newFile(100)
+    const [canvas] = file.canvases
+    const child = { ...canvas.nodes[canvas.rootId], id: '__proto__', parentId: canvas.rootId, children: [] }
+    const root = { ...canvas.nodes[canvas.rootId], children: ['__proto__'] }
+    // 計算屬性名稱才會建立名為 __proto__ 的自有屬性（與 JSON.parse 的結果相同）
+    const other: MindFile = { ...file, canvases: [{ ...canvas, nodes: { [root.id]: root, ['__proto__']: child } }] }
+    remote.otherSave(other)
+    await settle()
+    // 其他裝置再改一次檔名，觸發與本機版本合併
+    remote.otherSave({ ...other, title: '改名', updatedAt: 200 })
+    await settle()
+    expect(await local.getFile(other.id)).toBeUndefined()
+  })
+
   it('圖片：本機新增的上傳，本機沒有的向雲端取得', async () => {
     const { remote, session, settle } = await setup()
     const id = await session.saveImage(new Blob(['本機圖']))

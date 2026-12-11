@@ -83,6 +83,14 @@ describe('JSON 匯入', () => {
     expect(parseExport(broken((c) => first(c).nodes[first(c).rootId].children.push('missing')))).toBeNull()
     expect(parseExport(broken((c) => Object.assign(first(c).nodes[first(c).rootId], { content: [{ type: 'x' }] })))).toBeNull()
     expect(parseExport(broken((c) => Object.assign(c.assets, { a: 'http://example.com/a.png' })))).toBeNull()
+    // 節點 ID 與 Object.prototype 成員同名
+    for (const unsafe of ['__proto__', 'constructor']) {
+      expect(parseExport(broken((c) => {
+        const root = first(c).nodes[first(c).rootId]
+        root.children.push(unsafe)
+        Object.defineProperty(first(c).nodes, unsafe, { value: { ...root, id: unsafe, parentId: root.id, children: [] }, enumerable: true })
+      }))).toBeNull()
+    }
     // 沒有連到根節點的節點
     expect(
       parseExport(

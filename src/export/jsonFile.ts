@@ -54,8 +54,11 @@ export async function buildExport(
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const isSafeId = (id: string) => !(id in Object.prototype)
+
 function isNode(id: string, value: unknown): value is MindNode {
   return (
+    isSafeId(id) &&
     isObject(value) &&
     value.id === id &&
     (value.parentId === null || typeof value.parentId === 'string') &&
