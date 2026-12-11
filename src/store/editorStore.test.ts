@@ -435,3 +435,53 @@ describe('editorStore', () => {
   })
 })
 
+describe('節點上限（#150）', () => {
+  const tree = (children: ClipNode[] = []): ClipNode => ({
+    content: [{ type: 'text', text: '節點' }],
+    style: {},
+    collapsed: false,
+    children,
+  })
+
+  /** 根節點下掛 count - 1 個子節點，共 count 個節點 */
+  function sized(count: number) {
+    const onNodeLimit = vi.fn()
+    const store = createEditorStore(createFile('根'), { onNodeLimit })
+    const rootId = file(store).rootId
+    store.pasteChildren(rootId, Array.from({ length: count - 1 }, () => tree()))
+    store.select(file(store).nodes[rootId].children[0])
+    return { store, rootId, onNodeLimit, size: () => Object.keys(file(store).nodes).length }
+  }
+
+  it('1498 個節點時還能新增子節點與同層節點各一次，到 1500 後擋下並通知', () => {
+    const { store, onNodeLimit, size } = sized(1498)
+    store.addChild()
+    store.addSibling()
+    expect(size()).toBe(1500)
+    expect(onNodeLimit).not.toHaveBeenCalled()
+    store.addChild()
+    store.addSibling()
+    expect(size()).toBe(1500)
+    expect(onNodeLimit).toHaveBeenCalledTimes(2)
+  })
+
+  it('貼上後超過 1500 個節點：不貼上並通知', () => {
+    const { store, rootId, onNodeLimit, size } = sized(1400)
+    const past = store.getState().history.past.length
+    store.pasteChildren(rootId, [tree(Array.from({ length: 100 }, () => tree()))])
+    expect(size()).toBe(1400)
+    expect(store.getState().history.past).toHaveLength(past)
+    expect(onNodeLimit).toHaveBeenCalledTimes(1)
+    store.pasteChildren(rootId, [tree(Array.from({ length: 99 }, () => tree()))])
+    expect(size()).toBe(1500)
+  })
+
+  it('套用 Markdown 的節點樹超過 1500 個節點：不套用、回傳 false 並通知', () => {
+    const { store, onNodeLimit, size } = sized(10)
+    expect(store.replaceTree(tree(Array.from({ length: 1500 }, () => tree())))).toBe(false)
+    expect(size()).toBe(10)
+    expect(onNodeLimit).toHaveBeenCalledTimes(1)
+    expect(store.replaceTree(tree(Array.from({ length: 1499 }, () => tree())))).toBe(true)
+    expect(size()).toBe(1500)
+  })
+})

@@ -293,12 +293,15 @@ describe('syncEngine', () => {
     expect(await local.getFile(other.id)).toBeUndefined()
   })
 
-  it('10000 層單線節點鏈的雲端檔案也能讀入（#140）', async () => {
+  it.each([
+    [1500, 1500],
+    [1501, 0],
+  ])('%i 層單線節點鏈的雲端檔案：每張畫布上限 1500 個節點，超過不讀取（#140、#150）', async (count, read) => {
     const { remote, local, settle } = await setup()
     const other = newFile(100)
     const [canvas] = other.canvases
     let parent = canvas.nodes[canvas.rootId]
-    for (let i = 1; i < 10000; i++) {
+    for (let i = 1; i < count; i++) {
       const child = { ...parent, id: `n${i}`, parentId: parent.id, children: [] }
       parent.children = [child.id]
       canvas.nodes[child.id] = child
@@ -306,7 +309,7 @@ describe('syncEngine', () => {
     }
     remote.otherSave(other)
     await settle()
-    expect(Object.keys((await local.getFile(other.id))?.canvases[0].nodes ?? {})).toHaveLength(10000)
+    expect(Object.keys((await local.getFile(other.id))?.canvases[0].nodes ?? {})).toHaveLength(read)
   })
 
   it('圖片：本機新增的上傳，本機沒有的向雲端取得', async () => {
