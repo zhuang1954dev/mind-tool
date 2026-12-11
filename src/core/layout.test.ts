@@ -23,6 +23,16 @@ function centerY(box: { y: number; height: number }) {
   return box.y + box.height / 2
 }
 
+/** 根 → a → b，b 的子節點又指回 a（不合法的循環資料） */
+function cyclic(): Canvas {
+  let canvas: Canvas = createCanvas('畫布 1', '主題', 0)
+  const a = addChild(canvas, canvas.rootId, 0)
+  const b = addChild(a.canvas, a.nodeId!, 0)
+  canvas = b.canvas
+  const bNode = canvas.nodes[b.nodeId!]
+  return { ...canvas, nodes: { ...canvas.nodes, [bNode.id]: { ...bNode, children: [a.nodeId!] } } }
+}
+
 describe('computeLayout', () => {
   it('根節點中心在原點', () => {
     const file = createCanvas('畫布 1', '主題', 0)
@@ -122,5 +132,11 @@ describe('computeLayout', () => {
     const boxes = computeLayout(file, fixed, opts)
     expect(Object.keys(boxes)).toHaveLength(2000)
     expect(boxes[parentId]).toEqual({ x: -50 + 1999 * (W + 40), y: -10, width: W, height: H, side: 'right' })
+  })
+})
+
+describe('循環資料（#140）', () => {
+  it('排版時每個節點只放一次', () => {
+    expect(Object.keys(computeLayout(cyclic(), () => ({ width: 100, height: 20 })))).toHaveLength(3)
   })
 })

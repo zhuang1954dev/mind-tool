@@ -158,6 +158,20 @@ describe('JSON 匯入', () => {
     expect(canvas.nodes[canvas.rootId].style).toEqual({ color: '#e53e3e' })
   })
 
+  it('10000 層單線節點鏈也能匯入（#140）', async () => {
+    const file = createFile('深層', 100)
+    const [canvas] = file.canvases
+    let parent = canvas.nodes[canvas.rootId]
+    for (let i = 1; i < 10000; i++) {
+      const child = { ...parent, id: `n${i}`, parentId: parent.id, children: [] }
+      parent.children = [child.id]
+      canvas.nodes[child.id] = child
+      parent = child
+    }
+    const data = await buildExport(file, async () => undefined, 500)
+    expect(parseExport(JSON.stringify(data))).toEqual(data)
+  })
+
   it('data URL 還原為 Blob', async () => {
     const blob = new Blob([new Uint8Array([0, 1, 255])], { type: 'image/png' })
     const back = dataUrlToBlob(await blobToDataUrl(blob))

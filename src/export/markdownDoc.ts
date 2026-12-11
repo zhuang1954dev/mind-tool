@@ -75,7 +75,12 @@ export function toMarkdownDoc(
   }
 
   const blocks: { item: boolean; text: string }[] = []
-  const walk = (id: string, depth: number) => {
+  const seen = new Set<string>()
+  const stack = [{ id: canvas.rootId, depth: 0 }]
+  while (stack.length > 0) {
+    const { id, depth } = stack.pop()!
+    if (seen.has(id)) continue
+    seen.add(id)
     const node = canvas.nodes[id]
     const [text, ...rest] = linesOf(node.content)
     const first = anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
@@ -88,9 +93,8 @@ export function toMarkdownDoc(
       const item = `${indent}- ${first}`.trimEnd()
       blocks.push({ item: true, text: [item, ...body.map((line) => `${indent}${INDENT}${line}`)].join('\n') })
     }
-    node.children.forEach((child) => walk(child, depth + 1))
+    for (let i = node.children.length - 1; i >= 0; i--) stack.push({ id: node.children[i], depth: depth + 1 })
   }
-  walk(canvas.rootId, 0)
 
   let text = ''
   blocks.forEach((block, i) => {
@@ -193,13 +197,23 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
   }
   if (!root) return null
 
-  const build = (draft: Draft): ClipNode => {
+  const toClip = (draft: Draft): ClipNode => {
     const content: Segment[] = []
     draft.lines.forEach((line, i) => {
       if (i > 0) content.push({ type: 'text', text: '\n' })
       content.push(...lineContent(line, byPath))
     })
-    return { content: normalizeContent(content), style: {}, collapsed: false, children: draft.children.map(build) }
+    return { content: normalizeContent(content), style: {}, collapsed: false, children: [] }
   }
-  return build(root)
+  const tree = toClip(root)
+  const pending: [Draft, ClipNode][] = [[root, tree]]
+  while (pending.length > 0) {
+    const [draft, node] = pending.pop()!
+    for (const child of draft.children) {
+      const clip = toClip(child)
+      node.children.push(clip)
+      pending.push([child, clip])
+    }
+  }
+  return tree
 }
