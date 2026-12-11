@@ -23,7 +23,7 @@ import type { RestoreNotice } from './store/restoreSession'
 import { RESTORE_NOTICE_TEXT, restoreLastSession } from './store/restoreSession'
 import type { ViewCenter } from './core/viewport'
 import { useEditorState } from './store/useEditor'
-import { createIndexedDbStorage } from './storage/indexedDbStorage'
+import { createIndexedDbStorage, deleteIndexedDbStorage } from './storage/indexedDbStorage'
 import { createGuestModeStorage } from './storage/guestMode'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
 import { createFirestoreRemote, createFirestoreShortcutRemote } from './sync/firestoreRemote'
@@ -41,7 +41,8 @@ const guestMode = createGuestModeStorage()
 function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [store] = useState(() => createEditorStore(newFile()))
   const [tooLarge, setTooLarge] = useState<string[]>([])
-  const [local] = useState(() => createIndexedDbStorage(indexedDB, `mind-tool-v4-${uid ?? 'guest'}`))
+  const dbName = `mind-tool-v4-${uid ?? 'guest'}`
+  const [local] = useState(() => createIndexedDbStorage(indexedDB, dbName))
   const [engine] = useState(() =>
     uid
       ? createSyncEngine(local, createFirestoreRemote(firestore, uid), {
@@ -140,9 +141,19 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   }, [session, recorder])
 
   const flushAll = () => Promise.all([session.flush(), recorder.flush()])
+  /** 登出：等上傳（最多 5 秒），有未上傳的修改先詢問；登出後刪除這台裝置上該帳號的本機快照 */
+  const signOutAndClear = async () => {
+    await flushAll()
+    if (engine) await Promise.race([engine.idle(), new Promise((resolve) => setTimeout(resolve, 5000))])
+    const unsynced =
+      (await local.listSyncRecords()).some((record) => record.pending) || (await local.listPendingAssets()).length > 0
+    if (unsynced && !window.confirm('有修改尚未同步到雲端，登出後會從這台裝置刪除。仍要登出？')) return
+    await signOutUser()
+    await deleteIndexedDbStorage(indexedDB, dbName)
+  }
   /** 免登入改用 Google 登入：在點擊當下開啟登入視窗（避免被瀏覽器擋下），同時寫入本機 */
   const accountAction = uid
-    ? { label: '登出', run: () => void flushAll().then(signOutUser) }
+    ? { label: '登出', run: () => void signOutAndClear().catch(() => showToast('登出失敗，請再試一次。')) }
     : {
         label: '使用 Google 登入',
         run: () =>
