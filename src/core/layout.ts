@@ -50,11 +50,22 @@ export function computeLayout(
     ids.reduce((sum, id) => sum + heights.get(id)!, 0) + vGap * Math.max(0, ids.length - 1)
 
   const rootId = canvas.rootId
+  const kids = new Map<string, string[]>()
   const order = [rootId]
-  for (let i = 0; i < order.length; i++) order.push(...visibleChildren(order[i]))
+  const seen = new Set(order)
+  for (let i = 0; i < order.length; i++) {
+    const list: string[] = []
+    for (const id of visibleChildren(order[i])) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      list.push(id)
+    }
+    kids.set(order[i], list)
+    order.push(...list)
+  }
   for (let i = order.length - 1; i >= 0; i--) {
     const id = order[i]
-    heights.set(id, Math.max(sizeOf(id).height, groupHeight(visibleChildren(id))))
+    heights.set(id, Math.max(sizeOf(id).height, groupHeight(kids.get(id)!)))
   }
 
   const pending: { id: string; side: 'left' | 'right'; anchorX: number; centerY: number }[] = []
@@ -73,7 +84,7 @@ export function computeLayout(
   const root = sizeOf(rootId)
   boxes[rootId] = { x: -root.width / 2, y: -root.height / 2, ...root, side: 'root' }
 
-  const children = visibleChildren(rootId)
+  const children = kids.get(rootId)!
   const rightCount = canvas.layout === 'mindmap' ? Math.ceil(children.length / 2) : children.length
   pushGroup(children.slice(rightCount), 'left', -root.width / 2 - hGap, 0)
   pushGroup(children.slice(0, rightCount), 'right', root.width / 2 + hGap, 0)
@@ -82,7 +93,7 @@ export function computeLayout(
     const { width, height } = sizeOf(id)
     const x = side === 'right' ? anchorX : anchorX - width
     boxes[id] = { x, y: centerY - height / 2, width, height, side }
-    pushGroup(visibleChildren(id), side, side === 'right' ? x + width + hGap : x - hGap, centerY)
+    pushGroup(kids.get(id)!, side, side === 'right' ? x + width + hGap : x - hGap, centerY)
   }
 
   return boxes

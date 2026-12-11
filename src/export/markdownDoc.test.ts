@@ -32,6 +32,16 @@ function chain(depth: number): Spec {
 
 const image = (assetId: string, width = 40, height = 20): Segment => ({ type: 'image', assetId, width, height })
 
+/** 根 → a → b，b 的子節點又指回 a（不合法的循環資料） */
+function cyclic(): Canvas {
+  let canvas: Canvas = createCanvas('畫布 1', '主題', 0)
+  const a = addChild(canvas, canvas.rootId, 0)
+  const b = addChild(a.canvas, a.nodeId!, 0)
+  canvas = b.canvas
+  const bNode = canvas.nodes[b.nodeId!]
+  return { ...canvas, nodes: { ...canvas.nodes, [bNode.id]: { ...bNode, children: [a.nodeId!] } } }
+}
+
 describe('toMarkdownDoc', () => {
   it('標題層級、段落、公式、錢號、圖片路徑', () => {
     const file = build([
@@ -159,4 +169,38 @@ describe('parseMarkdownDoc 長空白行效能（#33）', () => {
     parseMarkdownDoc(input, [])
     expect(performance.now() - start).toBeLessThan(1000)
   }, 60_000)
+})
+
+describe('深層節點（#140）', () => {
+  it('5000 層單線節點鏈也能轉成 Markdown', () => {
+    const canvas = createCanvas('畫布 1', 'n0', 0)
+    let parent = canvas.nodes[canvas.rootId]
+    for (let i = 1; i < 5000; i++) {
+      const child = { ...parent, id: `n${i}`, parentId: parent.id, children: [], content: [text(`n${i}`)] }
+      parent.children = [child.id]
+      canvas.nodes[child.id] = child
+      parent = child
+    }
+    const lines = toMarkdownDoc(canvas).text.split('\n').filter((line) => line !== '')
+    expect(lines).toHaveLength(5000)
+    expect(lines[4999]).toBe(`${'  '.repeat(4999 - 6)}- n4999`)
+  })
+
+  it('6000 層的 Markdown 也能轉回節點樹', () => {
+    const lines = Array.from({ length: 6000 }, (_, i) => (i < 6 ? `${'#'.repeat(i + 1)} n${i}` : `${' '.repeat(i - 6)}- n${i}`))
+    let tree = parseMarkdownDoc(lines.join('\n'), [])!
+    let depth = 1
+    while (tree.children.length > 0) {
+      tree = tree.children[0]
+      depth++
+    }
+    expect(depth).toBe(6000)
+    expect(tree.content).toEqual([text('n5999')])
+  })
+})
+
+describe('循環資料（#140）', () => {
+  it('轉成 Markdown 時每個節點只走一次', () => {
+    expect(toMarkdownDoc(cyclic()).text.match(/^#+/gm)).toHaveLength(3)
+  })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode } from './clipboardTree'
 import { extractTree } from './clipboardTree'
+import type { Canvas } from './model'
 import { addChild, createCanvas, setCollapsed, setStyle, updateContent } from './operations'
 import { replaceTree } from './replaceTree'
 
@@ -31,6 +32,29 @@ const shape = (file: ReturnType<typeof sample>['file']) => {
     tree.children.map(show),
   ]
   return show(extractTree(file, file.rootId)!)
+}
+
+/** n 層單線節點鏈（#140） */
+function chain(n: number) {
+  const canvas = createCanvas('畫布 1', 'n0', 0)
+  let parent = canvas.nodes[canvas.rootId]
+  for (let i = 1; i < n; i++) {
+    const child = { ...parent, id: `n${i}`, parentId: parent.id, children: [], content: [{ type: 'text' as const, text: `n${i}` }] }
+    parent.children = [child.id]
+    canvas.nodes[child.id] = child
+    parent = child
+  }
+  return { canvas, last: parent.id }
+}
+
+/** 根 → a → b，b 的子節點又指回 a（不合法的循環資料） */
+function cyclic(): Canvas {
+  let canvas: Canvas = createCanvas('畫布 1', '主題', 0)
+  const a = addChild(canvas, canvas.rootId, 0)
+  const b = addChild(a.canvas, a.nodeId!, 0)
+  canvas = b.canvas
+  const bNode = canvas.nodes[b.nodeId!]
+  return { ...canvas, nodes: { ...canvas.nodes, [bNode.id]: { ...bNode, children: [a.nodeId!] } } }
 }
 
 describe('replaceTree', () => {
@@ -64,5 +88,23 @@ describe('replaceTree', () => {
     expect(next.nodes[a1]).toBeUndefined()
     expect(next.nodes[b]).toBeUndefined()
     expect(Object.keys(next.nodes)).toHaveLength(2)
+  })
+
+  it('5000 層單線節點鏈也能套用，沿用原節點（#140）', () => {
+    const { canvas, last } = chain(5000)
+    let tree = node('改')
+    for (let i = 4998; i >= 0; i--) tree = node(`n${i}`, [tree])
+    const next = replaceTree(canvas, tree, 200)
+    expect(Object.keys(next.nodes)).toHaveLength(5000)
+    expect(next.nodes[last].content).toEqual([{ type: 'text', text: '改' }])
+    expect(next.nodes.n4998).toBe(canvas.nodes.n4998)
+  })
+})
+
+describe('循環資料（#140）', () => {
+  it('套用時每個舊節點只走一次', () => {
+    const canvas = cyclic()
+    const result = replaceTree(canvas, node('根', [node('甲')]), 100)
+    expect(Object.keys(result.nodes)).toHaveLength(2)
   })
 })

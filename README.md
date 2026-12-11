@@ -1,8 +1,8 @@
-# mind-tool
+# Sprout
 
-個人使用的網頁版心智圖工具（參考 XMind，精簡功能），桌面與手機瀏覽器都能使用全部功能。
+個人使用的網頁版心智圖工具，桌面與手機瀏覽器都能使用全部功能。
 
-- 線上版本：https://zhuang1954dev.github.io/mind-tool/
+- 線上版本：https://zhuang1954dev.github.io/sprout/
 
 ## 功能
 
@@ -221,7 +221,7 @@
 ## 開發
 
 - 安裝：`npm install`
-- 開發：`npm run dev`，開啟 http://localhost:5173/mind-tool/
+- 開發：`npm run dev`，開啟 http://localhost:5173/sprout/
 - 測試：`npm test`
 - 檢查：`npm run lint`
 - 建置：`npm run build`

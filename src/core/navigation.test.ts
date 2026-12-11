@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeLayout } from './layout'
 import type { Canvas } from './model'
-import { findNeighbor } from './navigation'
+import { findNeighbor, flattenNodes } from './navigation'
 import { addChild, createCanvas, setCollapsed } from './operations'
 
 const measure = () => ({ width: 100, height: 20 })
@@ -22,6 +22,16 @@ function setup() {
   const r1b = add(r1)
   const l1a = add(l1)
   return { file, root, r1, r2, l1, r1a, r1b, l1a }
+}
+
+/** 根 → a → b，b 的子節點又指回 a（不合法的循環資料） */
+function cyclic(): Canvas {
+  let canvas: Canvas = createCanvas('畫布 1', '主題', 0)
+  const a = addChild(canvas, canvas.rootId, 0)
+  const b = addChild(a.canvas, a.nodeId!, 0)
+  canvas = b.canvas
+  const bNode = canvas.nodes[b.nodeId!]
+  return { ...canvas, nodes: { ...canvas.nodes, [bNode.id]: { ...bNode, children: [a.nodeId!] } } }
 }
 
 describe('findNeighbor', () => {
@@ -70,5 +80,40 @@ describe('findNeighbor', () => {
     const { file } = setup()
     const boxes = computeLayout(file, measure)
     expect(findNeighbor(file, boxes, 'missing', 'up')).toBeNull()
+  })
+})
+
+describe('flattenNodes', () => {
+  it('依樹狀順序展開，附深度', () => {
+    const { file, root, r1, r2, l1, r1a, r1b, l1a } = setup()
+    expect(flattenNodes(file).map(({ node, depth }) => [node.id, depth])).toEqual([
+      [root, 0],
+      [r1, 1],
+      [r1a, 2],
+      [r1b, 2],
+      [r2, 1],
+      [l1, 1],
+      [l1a, 2],
+    ])
+  })
+
+  it('10000 層單線節點鏈也能展開（#140）', () => {
+    const file = createCanvas('畫布 1', '主題', 0)
+    let parent = file.nodes[file.rootId]
+    for (let i = 1; i < 10000; i++) {
+      const child = { ...parent, id: `n${i}`, parentId: parent.id, children: [] }
+      parent.children = [child.id]
+      file.nodes[child.id] = child
+      parent = child
+    }
+    const list = flattenNodes(file)
+    expect(list).toHaveLength(10000)
+    expect(list[9999]).toEqual({ node: file.nodes.n9999, depth: 9999 })
+  })
+})
+
+describe('循環資料（#140）', () => {
+  it('展開節點時每個節點只走一次', () => {
+    expect(flattenNodes(cyclic()).map((item) => item.depth)).toEqual([0, 1, 2])
   })
 })

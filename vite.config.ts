@@ -12,7 +12,7 @@ const CSP = [
   "img-src 'self' blob:",
   "font-src 'self' data:",
   'connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com',
-  'frame-src https://mind-tool-dfaa2.firebaseapp.com',
+  'frame-src https://sprout-e8f59.firebaseapp.com',
   "object-src 'none'",
   "base-uri 'self'",
 ].join('; ')
@@ -27,7 +27,7 @@ const csp = (): Plugin => ({
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: '/mind-tool/',
+  base: '/sprout/',
   plugins: [
     react(),
     tailwindcss(),
@@ -36,8 +36,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: '心智圖',
-        short_name: '心智圖',
+        name: 'Sprout',
+        short_name: 'Sprout',
         lang: 'zh-Hant',
         display: 'standalone',
         background_color: '#ffffff',

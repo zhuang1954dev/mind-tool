@@ -3,6 +3,7 @@ import { insertTrees } from '../core/clipboardTree'
 import { replaceTree } from '../core/replaceTree'
 import type { Canvas, Layout, MindFile, NodeStyle, Segment } from '../core/model'
 import type { CanvasTarget } from '../core/linkSyntax'
+import { canvasWithinLimit } from '../core/nodeLimit'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
@@ -34,8 +35,8 @@ export interface EditorStore {
   deleteSelected(): void
   /** 貼上分支為 parentId 的子節點並選取第一個 */
   pasteChildren(parentId: string, trees: ClipNode[]): void
-  /** 以新的節點樹取代目前畫布（一步復原） */
-  replaceTree(root: ClipNode): void
+  /** 以新的節點樹取代目前畫布（一步復原）；超過節點上限時不套用並回傳 false */
+  replaceTree(root: ClipNode): boolean
   updateContent(id: string, content: Segment[]): void
   moveNode(id: string, parentId: string, index: number): void
   /** 選取節點與同層的前一個（-1）或後一個（1）交換位置 */
@@ -121,7 +122,12 @@ function keepSelection(canvas: Canvas, selectedId: string | null): string {
   return selectedId && isVisible(canvas, selectedId) ? selectedId : canvas.rootId
 }
 
-export function createEditorStore(file: MindFile): EditorStore {
+export interface EditorStoreOptions {
+  /** 修改會讓畫布超過節點上限而被擋下時通知 */
+  onNodeLimit?: () => void
+}
+
+export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOptions = {}): EditorStore {
   let state: EditorState = {
     history: history.createHistory(file),
     canvasId: file.canvases[0].id,
@@ -149,9 +155,15 @@ export function createEditorStore(file: MindFile): EditorStore {
   const canvas = () => currentCanvas(state)
 
   /** 套用目前畫布的修改；畫布沒變時不新增紀錄 */
-  const applyCanvas = (next: Canvas, selectedId = state.selectedId, editingId: string | null = null) => {
-    if (next === canvas()) return
+  const applyCanvas = (next: Canvas, selectedId = state.selectedId, editingId: string | null = null): boolean => {
+    const current = canvas()
+    if (next === current) return true
+    if (!canvasWithinLimit(next) && Object.keys(next.nodes).length > Object.keys(current.nodes).length) {
+      onNodeLimit?.()
+      return false
+    }
     apply(ops.replaceCanvas(currentFile(state), next), selectedId, editingId)
+    return true
   }
 
   const stopEditing = () => {
@@ -205,7 +217,7 @@ export function createEditorStore(file: MindFile): EditorStore {
     },
     replaceTree(root) {
       const next = replaceTree(canvas(), root)
-      applyCanvas(next, state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId)
+      return applyCanvas(next, state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId)
     },
     updateContent(id, content) {
       const next = ops.updateContent(canvas(), id, content)

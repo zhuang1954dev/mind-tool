@@ -21,6 +21,7 @@ import { createShortcutStore } from './store/shortcutStore'
 import { ShortcutStoreContext } from './components/shortcutKeys'
 import type { RestoreNotice } from './store/restoreSession'
 import { RESTORE_NOTICE_TEXT, restoreLastSession } from './store/restoreSession'
+import { NODE_LIMIT_TEXT } from './core/nodeLimit'
 import type { ViewCenter } from './core/viewport'
 import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage, deleteIndexedDbStorage } from './storage/indexedDbStorage'
@@ -39,9 +40,9 @@ const guestMode = createGuestModeStorage()
 
 /** 工作區：本機快照依帳號分開，登入時與雲端同步；uid 為 null 表示免登入，只存本機 */
 function Workspace({ uid, account }: { uid: string | null; account: string }) {
-  const [store] = useState(() => createEditorStore(newFile()))
+  const [store] = useState(() => createEditorStore(newFile(), { onNodeLimit: () => showToast(NODE_LIMIT_TEXT) }))
   const [tooLarge, setTooLarge] = useState<string[]>([])
-  const dbName = `mind-tool-v4-${uid ?? 'guest'}`
+  const dbName = `sprout-${uid ?? 'guest'}`
   const [local] = useState(() => createIndexedDbStorage(indexedDB, dbName))
   const [engine] = useState(() =>
     uid

@@ -3,7 +3,7 @@ import { remapCanvasLinks } from '../core/linkSyntax'
 import type { Canvas, MindFile, MindNode, Segment } from '../core/model'
 import { sanitizeStyle } from '../core/nodeStyle'
 
-export const EXPORT_FORMAT = 'mind-tool'
+export const EXPORT_FORMAT = 'sprout'
 export const EXPORT_VERSION = 2
 
 /** 匯出的 JSON：檔案本身與以 data URL 內嵌的圖片 */
@@ -77,12 +77,17 @@ function isTree(nodes: Record<string, MindNode>, rootId: string): boolean {
   const root = nodes[rootId]
   if (!root || root.parentId !== null) return false
   const seen = new Set<string>()
-  const walk = (node: MindNode): boolean => {
+  const stack = [root]
+  while (stack.length > 0) {
+    const node = stack.pop()!
     if (seen.has(node.id)) return false
     seen.add(node.id)
-    return node.children.every((id) => nodes[id]?.parentId === node.id && walk(nodes[id]))
+    for (const id of node.children) {
+      if (nodes[id]?.parentId !== node.id) return false
+      stack.push(nodes[id])
+    }
   }
-  return walk(root) && seen.size === Object.keys(nodes).length
+  return seen.size === Object.keys(nodes).length
 }
 
 function isCanvas(value: unknown): value is Canvas {

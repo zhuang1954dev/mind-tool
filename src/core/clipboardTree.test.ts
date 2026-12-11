@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode, ClipPayload } from './clipboardTree'
 import { decodePayload, encodePayload, extractTree, insertTrees, outlineText, outlineTrees } from './clipboardTree'
-import type { Segment } from './model'
+import type { Canvas, Segment } from './model'
 import { addChild, createCanvas, setStyle, updateContent } from './operations'
 
 const T0 = 1000
@@ -22,6 +22,45 @@ function sample() {
   const { canvas: f2, nodeId: b } = addChild(f1, a!, T0)
   const f3 = updateContent(updateContent(f2, a!, [text('A '), formula], T0), b!, [image], T0)
   return { file: setStyle(f3, a!, { color: '#e53e3e' }, T0), a: a!, b: b! }
+}
+
+/** n 層單線節點鏈（#140） */
+function chain(n: number) {
+  const canvas = createCanvas('畫布 1', 'n0', 0)
+  let parent = canvas.nodes[canvas.rootId]
+  for (let i = 1; i < n; i++) {
+    const child = { ...parent, id: `n${i}`, parentId: parent.id, children: [], content: [{ type: 'text' as const, text: `n${i}` }] }
+    parent.children = [child.id]
+    canvas.nodes[child.id] = child
+    parent = child
+  }
+  return { canvas, last: parent.id }
+}
+
+/** n 層單線分支（#140） */
+function chainTree(n: number): ClipNode {
+  let tree = leaf([text(`${n - 1}`)])
+  for (let i = n - 2; i >= 0; i--) tree = leaf([text(`${i}`)], [tree])
+  return tree
+}
+
+function depthOf(tree: ClipNode): number {
+  let depth = 1
+  while (tree.children.length > 0) {
+    tree = tree.children[0]
+    depth++
+  }
+  return depth
+}
+
+/** 根 → a → b，b 的子節點又指回 a（不合法的循環資料） */
+function cyclic(): Canvas {
+  let canvas: Canvas = createCanvas('畫布 1', '主題', 0)
+  const a = addChild(canvas, canvas.rootId, 0)
+  const b = addChild(a.canvas, a.nodeId!, 0)
+  canvas = b.canvas
+  const bNode = canvas.nodes[b.nodeId!]
+  return { ...canvas, nodes: { ...canvas.nodes, [bNode.id]: { ...bNode, children: [a.nodeId!] } } }
 }
 
 describe('clipboardTree', () => {
@@ -88,6 +127,41 @@ describe('clipboardTree', () => {
     expect(decodePayload(encodePayload(content))).toEqual(content)
     expect(decodePayload('not json')).toBeNull()
     expect(decodePayload('{"app":"other","version":1}')).toBeNull()
-    expect(decodePayload(JSON.stringify({ app: 'mind-tool', version: 1, kind: 'content', fileId: 'f', content: [{ type: 'x' }] }))).toBeNull()
+    expect(decodePayload(JSON.stringify({ app: 'sprout', version: 1, kind: 'content', fileId: 'f', content: [{ type: 'x' }] }))).toBeNull()
+  })
+
+  it('10000 層的分支也能取出（#140）', () => {
+    const { canvas } = chain(10000)
+    expect(depthOf(extractTree(canvas, canvas.rootId)!)).toBe(10000)
+  })
+
+  it('10000 層的分支也能貼上（#140）', () => {
+    const canvas = createCanvas('畫布 1', '根', T0)
+    const { canvas: next, ids } = insertTrees(canvas, canvas.rootId, [chainTree(10000)], T1)
+    expect(Object.keys(next.nodes)).toHaveLength(10001)
+    expect(depthOf(extractTree(next, ids[0])!)).toBe(10000)
+  })
+
+  it('10000 層的分支也能轉成大綱文字（#140）', () => {
+    const lines = outlineText([chainTree(10000)]).split('\n')
+    expect(lines).toHaveLength(10000)
+    expect(lines[9999]).toBe('\t'.repeat(9999) + '9999')
+  })
+
+  it('10000 層的分支也能從剪貼簿解析（#140）', () => {
+    const node = '{"content":[{"type":"text","text":"x"}],"style":{},"collapsed":false,"children":['
+    const json = `{"app":"sprout","version":1,"kind":"nodes","fileId":"f","trees":[${node.repeat(10000)}${']}'.repeat(10000)}]}`
+    const payload = decodePayload(json)
+    expect(payload?.kind === 'nodes' && depthOf(payload.trees[0])).toBe(10000)
+  })
+})
+
+describe('循環資料（#140）', () => {
+  it('取出分支時每個節點只走一次', () => {
+    const canvas = cyclic()
+    const tree = extractTree(canvas, canvas.rootId)!
+    expect(tree.children).toHaveLength(1)
+    expect(tree.children[0].children).toHaveLength(1)
+    expect(tree.children[0].children[0].children).toHaveLength(0)
   })
 })

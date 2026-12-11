@@ -79,8 +79,7 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
       setStatus('內容是空的，無法套用')
       return
     }
-    store.replaceTree(tree)
-    onClose()
+    if (store.replaceTree(tree)) onClose()
   }
 
   const exportZip = async () => {

@@ -17,14 +17,25 @@ export type ClipPayload =
   | { kind: 'content'; fileId: string; content: Segment[] }
 
 export function extractTree(canvas: Canvas, nodeId: string): ClipNode | null {
-  const node = canvas.nodes[nodeId]
-  if (!node) return null
-  return {
-    content: node.content,
-    style: node.style,
-    collapsed: node.collapsed,
-    children: node.children.map((id) => extractTree(canvas, id)!),
+  const clip = (id: string): ClipNode | null => {
+    const node = canvas.nodes[id]
+    return node ? { content: node.content, style: node.style, collapsed: node.collapsed, children: [] } : null
   }
+  const root = clip(nodeId)
+  if (!root) return null
+  const seen = new Set([nodeId])
+  const stack: [string, ClipNode][] = [[nodeId, root]]
+  while (stack.length > 0) {
+    const [id, tree] = stack.pop()!
+    for (const childId of canvas.nodes[id].children) {
+      if (seen.has(childId)) continue
+      seen.add(childId)
+      const child = clip(childId)
+      tree.children.push(child!)
+      if (child) stack.push([childId, child])
+    }
+  }
+  return root
 }
 
 /** 把分支加到 parentId 最後面（展開 parent），回傳新檔案與新增的頂層節點 ID */
@@ -37,7 +48,10 @@ export function insertTrees(
   const parent = canvas.nodes[parentId]
   if (!parent || trees.length === 0) return { canvas, ids: [] }
   const nodes = { ...canvas.nodes }
-  const build = (tree: ClipNode, parent: string): string => {
+  const ids: string[] = []
+  const stack = trees.map((tree) => ({ tree, parentId, siblings: ids })).reverse()
+  while (stack.length > 0) {
+    const { tree, parentId: parent, siblings } = stack.pop()!
     const id = createId()
     const node: MindNode = {
       id,
@@ -49,10 +63,11 @@ export function insertTrees(
       updatedAt: now,
     }
     nodes[id] = node
-    node.children = tree.children.map((child) => build(child, id))
-    return id
+    siblings.push(id)
+    for (let i = tree.children.length - 1; i >= 0; i--) {
+      stack.push({ tree: tree.children[i], parentId: id, siblings: node.children })
+    }
   }
-  const ids = trees.map((tree) => build(tree, parentId))
   nodes[parentId] = { ...parent, collapsed: false, children: [...parent.children, ...ids], updatedAt: now }
   return { canvas: { ...canvas, nodes, updatedAt: now }, ids }
 }
@@ -60,11 +75,12 @@ export function insertTrees(
 /** 縮排大綱文字：一個節點一行，子節點多一個 tab；節點內換行改為空白 */
 export function outlineText(trees: ClipNode[]): string {
   const lines: string[] = []
-  const walk = (tree: ClipNode, depth: number) => {
+  const stack = trees.map((tree) => ({ tree, depth: 0 })).reverse()
+  while (stack.length > 0) {
+    const { tree, depth } = stack.pop()!
     lines.push('\t'.repeat(depth) + plainText(tree.content).replace(/\n/g, ' '))
-    tree.children.forEach((child) => walk(child, depth + 1))
+    for (let i = tree.children.length - 1; i >= 0; i--) stack.push({ tree: tree.children[i], depth: depth + 1 })
   }
-  trees.forEach((tree) => walk(tree, 0))
   return lines.join('\n')
 }
 
@@ -137,19 +153,26 @@ export function isSegment(value: unknown): value is Segment {
 }
 
 function isClipNode(value: unknown): value is ClipNode {
-  return (
-    isObject(value) &&
-    Array.isArray(value.content) &&
-    value.content.every(isSegment) &&
-    isObject(value.style) &&
-    typeof value.collapsed === 'boolean' &&
-    Array.isArray(value.children) &&
-    value.children.every(isClipNode)
-  )
+  const stack = [value]
+  while (stack.length > 0) {
+    const item = stack.pop()
+    if (
+      !isObject(item) ||
+      !Array.isArray(item.content) ||
+      !item.content.every(isSegment) ||
+      !isObject(item.style) ||
+      typeof item.collapsed !== 'boolean' ||
+      !Array.isArray(item.children)
+    ) {
+      return false
+    }
+    for (const child of item.children) stack.push(child)
+  }
+  return true
 }
 
 export function encodePayload(payload: ClipPayload): string {
-  return JSON.stringify({ app: 'mind-tool', version: 1, ...payload })
+  return JSON.stringify({ app: 'sprout', version: 1, ...payload })
 }
 
 /** 解析本工具剪貼簿格式；格式不符時回傳 null */
@@ -160,7 +183,7 @@ export function decodePayload(json: string): ClipPayload | null {
   } catch {
     return null
   }
-  if (!isObject(value) || value.app !== 'mind-tool' || value.version !== 1 || typeof value.fileId !== 'string') {
+  if (!isObject(value) || value.app !== 'sprout' || value.version !== 1 || typeof value.fileId !== 'string') {
     return null
   }
   if (value.kind === 'nodes' && Array.isArray(value.trees) && value.trees.every(isClipNode)) {
