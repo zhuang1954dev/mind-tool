@@ -49,7 +49,15 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
     if (missing(PENDING_ASSETS)) db.createObjectStore(PENDING_ASSETS)
     if (missing(META)) db.createObjectStore(META)
   }
-  return result(request)
+  return result(request).then((db) => {
+    db.onversionchange = () => db.close()
+    return db
+  })
+}
+
+/** 刪除整個本機快照（登出時清除該帳號的資料） */
+export function deleteIndexedDbStorage(factory: IDBFactory, name: string): Promise<void> {
+  return result(factory.deleteDatabase(name)).then(() => undefined)
 }
 
 /** 刪除檔案與它的圖片（含待上傳紀錄） */
