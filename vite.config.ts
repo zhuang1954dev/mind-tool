@@ -26,7 +26,7 @@ const csp = (): Plugin => ({
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: '/mind-tool/',
+  base: '/sprout/',
   plugins: [react(), tailwindcss(), csp()],
   test: {
     environment: 'node',
