@@ -110,4 +110,17 @@ describe('computeLayout', () => {
     expect(boxes[ids[0]].x).toBe(90)
     expect(boxes[ids[1]].y - boxes[ids[0]].y).toBe(H + 12)
   })
+
+  it('2000 層單線節點鏈也能排版（#133）', () => {
+    let file: Canvas = { ...createCanvas('畫布 1', '主題', 0), layout: 'logic' }
+    let parentId = file.rootId
+    for (let i = 1; i < 2000; i++) {
+      const r = addChild(file, parentId, 0)
+      file = r.canvas
+      parentId = r.nodeId!
+    }
+    const boxes = computeLayout(file, fixed, opts)
+    expect(Object.keys(boxes)).toHaveLength(2000)
+    expect(boxes[parentId]).toEqual({ x: -50 + 1999 * (W + 40), y: -10, width: W, height: H, side: 'right' })
+  })
 })
