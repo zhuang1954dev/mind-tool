@@ -265,6 +265,18 @@ describe('syncEngine', () => {
     expect(await local.getFile(broken.id)).toBeUndefined()
   })
 
+  it('圖片寬高不是數字的雲端檔案不讀取 (#35)', async () => {
+    const { remote, local, settle } = await setup()
+    const other = newFile(100)
+    const [canvas] = other.canvases
+    canvas.nodes[canvas.rootId].content = [
+      { type: 'image', assetId: 'a', width: '1"><img src=x onerror=alert(1)>', height: 20 } as never,
+    ]
+    remote.otherSave(other)
+    await settle()
+    expect(await local.getFile(other.id)).toBeUndefined()
+  })
+
   it('圖片：本機新增的上傳，本機沒有的向雲端取得', async () => {
     const { remote, session, settle } = await setup()
     const id = await session.saveImage(new Blob(['本機圖']))
