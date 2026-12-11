@@ -42,7 +42,7 @@ const guestMode = createGuestModeStorage()
 function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [store] = useState(() => createEditorStore(newFile(), { onNodeLimit: () => showToast(NODE_LIMIT_TEXT) }))
   const [tooLarge, setTooLarge] = useState<string[]>([])
-  const dbName = `mind-tool-v4-${uid ?? 'guest'}`
+  const dbName = `sprout-${uid ?? 'guest'}`
   const [local] = useState(() => createIndexedDbStorage(indexedDB, dbName))
   const [engine] = useState(() =>
     uid

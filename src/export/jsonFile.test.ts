@@ -36,7 +36,7 @@ describe('JSON 匯出', () => {
     const blobs: Record<string, Blob> = { a: new Blob(['A'], { type: 'image/png' }) }
     const result = await buildExport(file, async (id) => blobs[id], 500)
     expect(result).toEqual({
-      format: 'mind-tool',
+      format: 'sprout',
       version: 2,
       exportedAt: 500,
       file,

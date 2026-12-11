@@ -12,7 +12,7 @@ import type {
   SyncStorage,
 } from './storage'
 
-const DB_NAME = 'mind-tool-v4'
+const DB_NAME = 'sprout'
 const DB_VERSION = 2
 const FILES = 'files'
 const ASSETS = 'assets'

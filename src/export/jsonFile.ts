@@ -3,7 +3,7 @@ import { remapCanvasLinks } from '../core/linkSyntax'
 import type { Canvas, MindFile, MindNode, Segment } from '../core/model'
 import { sanitizeStyle } from '../core/nodeStyle'
 
-export const EXPORT_FORMAT = 'mind-tool'
+export const EXPORT_FORMAT = 'sprout'
 export const EXPORT_VERSION = 2
 
 /** 匯出的 JSON：檔案本身與以 data URL 內嵌的圖片 */

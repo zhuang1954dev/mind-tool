@@ -127,7 +127,7 @@ describe('clipboardTree', () => {
     expect(decodePayload(encodePayload(content))).toEqual(content)
     expect(decodePayload('not json')).toBeNull()
     expect(decodePayload('{"app":"other","version":1}')).toBeNull()
-    expect(decodePayload(JSON.stringify({ app: 'mind-tool', version: 1, kind: 'content', fileId: 'f', content: [{ type: 'x' }] }))).toBeNull()
+    expect(decodePayload(JSON.stringify({ app: 'sprout', version: 1, kind: 'content', fileId: 'f', content: [{ type: 'x' }] }))).toBeNull()
   })
 
   it('10000 層的分支也能取出（#140）', () => {
@@ -150,7 +150,7 @@ describe('clipboardTree', () => {
 
   it('10000 層的分支也能從剪貼簿解析（#140）', () => {
     const node = '{"content":[{"type":"text","text":"x"}],"style":{},"collapsed":false,"children":['
-    const json = `{"app":"mind-tool","version":1,"kind":"nodes","fileId":"f","trees":[${node.repeat(10000)}${']}'.repeat(10000)}]}`
+    const json = `{"app":"sprout","version":1,"kind":"nodes","fileId":"f","trees":[${node.repeat(10000)}${']}'.repeat(10000)}]}`
     const payload = decodePayload(json)
     expect(payload?.kind === 'nodes' && depthOf(payload.trees[0])).toBe(10000)
   })

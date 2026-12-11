@@ -1,4 +1,4 @@
-const KEY = 'mind-tool-guest'
+const KEY = 'sprout-guest'
 
 /** 記住這台裝置是否選擇免登入使用 */
 export interface GuestModeStorage {

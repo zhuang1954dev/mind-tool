@@ -172,7 +172,7 @@ function isClipNode(value: unknown): value is ClipNode {
 }
 
 export function encodePayload(payload: ClipPayload): string {
-  return JSON.stringify({ app: 'mind-tool', version: 1, ...payload })
+  return JSON.stringify({ app: 'sprout', version: 1, ...payload })
 }
 
 /** 解析本工具剪貼簿格式；格式不符時回傳 null */
@@ -183,7 +183,7 @@ export function decodePayload(json: string): ClipPayload | null {
   } catch {
     return null
   }
-  if (!isObject(value) || value.app !== 'mind-tool' || value.version !== 1 || typeof value.fileId !== 'string') {
+  if (!isObject(value) || value.app !== 'sprout' || value.version !== 1 || typeof value.fileId !== 'string') {
     return null
   }
   if (value.kind === 'nodes' && Array.isArray(value.trees) && value.trees.every(isClipNode)) {
