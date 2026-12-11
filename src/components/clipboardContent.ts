@@ -7,7 +7,7 @@ import type { LoadImage } from './imageUrl'
 
 const TEX = 'annotation[encoding="application/x-tex"]'
 const BLOCK = /^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|PRE|UL|OL|TABLE|SECTION|ARTICLE)$/
-const PAYLOAD_ATTR = 'data-mind-tool'
+const PAYLOAD_ATTR = 'data-sprout'
 
 /** 剪貼簿內容（文字、HTML、圖片） */
 export interface ClipData {

@@ -25,7 +25,7 @@ async function attackerRead(factory: IDBFactory, name: string): Promise<unknown[
 describe('deleteIndexedDbStorage', () => {
   it('連線開著時也能刪除，之後同 origin 其他 script 讀不到內容 (#30)', async () => {
     const factory = new IDBFactory()
-    const name = 'mind-tool-v4-uid-1'
+    const name = 'sprout-uid-1'
     const storage = createIndexedDbStorage(factory, name)
     await storage.saveFile(createFile('機密心智圖', 100))
     expect(await attackerRead(factory, name)).toHaveLength(1)
