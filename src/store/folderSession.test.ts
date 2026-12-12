@@ -17,7 +17,7 @@ function setup() {
 }
 
 describe('folderSession', () => {
-  it('新增、改名、設定底色與釘選', async () => {
+  it('新增、改名、設定顏色與釘選', async () => {
     const { folders } = setup()
     const folder = await folders.create()
     expect(folder.name).toBe('未命名資料夾')
@@ -53,6 +53,33 @@ describe('folderSession', () => {
     await folders.remove(folder.id, true)
     expect(await storage.getFile(inside.id)).toBeUndefined()
     expect(currentFile(store.getState()).id).toBe(other.id)
+  })
+
+  it('多個檔案一次移到資料夾與移出，更新時間不變；已在目標中的檔案不變', async () => {
+    const { storage, files, folders } = setup()
+    const folder = await folders.create()
+    const a = newFile(100)
+    const b = moveFileToFolder(newFile(200), folder.id, 300)
+    await storage.saveFile(a)
+    await storage.saveFile(b)
+    await files.create()
+    await folders.moveFiles([a.id, b.id], folder.id)
+    expect(await storage.getFile(a.id)).toMatchObject({ folderId: folder.id, updatedAt: 100 })
+    expect(await storage.getFile(b.id)).toEqual(b)
+    await folders.moveFiles([a.id, b.id], undefined)
+    expect((await storage.getFile(a.id))?.folderId).toBeUndefined()
+    expect((await storage.getFile(b.id))?.updatedAt).toBe(200)
+  })
+
+  it('匯入資料夾：建立新資料夾，檔案放入並保留釘選，不開啟', async () => {
+    const { storage, store, files, folders } = setup()
+    await files.create()
+    const openId = currentFile(store.getState()).id
+    const a = newFile(100)
+    const folder = await folders.importFolder('工作', '#00ff00', [{ file: a, pinned: true, assets: [] }])
+    expect(folder).toMatchObject({ name: '工作', color: '#00ff00' })
+    expect(await storage.getFile(a.id)).toMatchObject({ folderId: folder.id, pinned: true, updatedAt: 100 })
+    expect(currentFile(store.getState()).id).toBe(openId)
   })
 
   it('釘選目前開啟的檔案：存檔後保留，更新時間不變', async () => {

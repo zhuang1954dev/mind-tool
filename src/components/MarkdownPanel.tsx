@@ -7,7 +7,7 @@ import { exportFileName } from '../export/fileName'
 import type { DocImage } from '../export/markdownDoc'
 import { imageAssetIds } from '../export/jsonFile'
 import type { CanvasDoc } from '../export/markdownCanvases'
-import { restoreCanvasLinks, toMarkdownExport } from '../export/markdownCanvases'
+import { restoreCanvasLinks, toMarkdownExport, imageExtension } from '../export/markdownCanvases'
 import { parseMarkdownDoc } from '../export/markdownDoc'
 import { createZip } from '../export/zip'
 import { panelBackdrop, panelButton, panelHeader, panelHeading } from './ui'
@@ -18,13 +18,6 @@ interface Props {
   onClose: () => void
 }
 
-const EXTENSIONS: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/svg+xml': 'svg',
-}
 
 /** 檢視、複製、編輯後套用目前畫布的完整 Markdown，或匯出為 zip（每個畫布一個 md＋images/） */
 export function MarkdownPanel({ store, session, onClose }: Props) {
@@ -42,7 +35,7 @@ export function MarkdownPanel({ store, session, onClose }: Props) {
     ).then((types) => {
       if (!active) return
       const typeOf = new Map(types)
-      const exported = toMarkdownExport(file, (id) => EXTENSIONS[typeOf.get(id) ?? ''] ?? 'png')
+      const exported = toMarkdownExport(file, (id) => imageExtension(typeOf.get(id) ?? ''))
       setText(exported.docs.find((doc) => doc.canvasId === canvas.id)?.text ?? '')
       setDocs(exported.docs)
       setImages(exported.images)

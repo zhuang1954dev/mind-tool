@@ -63,6 +63,13 @@ describe('JSON 匯入', () => {
     return buildExport(sampleFile(), async (id) => blobs[id], 500)
   }
 
+  it('匯入的檔案不放資料夾、不釘選', async () => {
+    const data = await exported()
+    const organized = { ...data, file: { ...data.file, folderId: 'f1', pinned: true, organizedAt: 600 } }
+    const { file } = prepareImport(organized, () => 'x' + Math.random(), 900)
+    expect('folderId' in file || 'pinned' in file || 'organizedAt' in file).toBe(false)
+  })
+
   it('匯出再解析，內容完全一致', async () => {
     const data = await exported()
     expect(parseExport(JSON.stringify(data))).toEqual(data)

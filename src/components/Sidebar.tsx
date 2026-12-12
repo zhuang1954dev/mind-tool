@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { arrangeFiles } from '../core/fileList'
 import { createId } from '../core/id'
 import { fileWithinLimit, NODE_LIMIT_TEXT } from '../core/nodeLimit'
 import type { EditorStore } from '../store/editorStore'
@@ -7,22 +8,24 @@ import { currentCanvas, currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import type { FolderSession } from '../store/folderSession'
 import { useEditorState } from '../store/useEditor'
-import type { Folder } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { FileSummary } from '../storage/storage'
 import { createFolderExpandedStorage } from '../storage/folderExpanded'
 import { downloadBlob } from '../export/download'
 import { exportFileName } from '../export/fileName'
+import { buildFolderMarkdownEntries, buildFolderZipEntries, parseFolderZip } from '../export/folderZip'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
+import { createZip, readZip } from '../export/zip'
 import { addCanvas, deleteCanvas, renameCanvas, switchCanvas } from './canvasActions'
 import { commitEditing } from './editorBridge'
 import { FileList } from './FileList'
-import { DeleteFolderDialog, FolderColorDialog } from './FolderDialogs'
+import { DeleteFolderDialog, FolderColorDialog, MoveToFolderDialog } from './FolderDialogs'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
 import type { IconName } from './Icon'
 import { ItemMenu } from './ItemMenu'
 import { showToast } from './toast'
-import { rowButton, rowClass } from './ui'
+import { panelButton, rowButton, rowClass } from './ui'
 
 /** 背景同步可能新增或刪除其他檔案，側欄開著時定期重新讀取清單 */
 const LIST_REFRESH_INTERVAL = 10_000
@@ -64,6 +67,10 @@ export function Sidebar(props: Props) {
   const [colorFor, setColorFor] = useState<Folder | null>(null)
   const [preview, setPreview] = useState<{ id: string; color: string | undefined } | undefined>()
   const [deleting, setDeleting] = useState<{ folder: Folder; count: number } | null>(null)
+  /** 選取模式中勾選的檔案；null 為不在選取模式 */
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  /** 要移到資料夾的檔案；只有一個時記下它目前的資料夾 */
+  const [moving, setMoving] = useState<{ ids: string[]; current?: string | null } | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(async () => {
@@ -122,8 +129,61 @@ export function Sidebar(props: Props) {
     }
   }
 
+  /** 下載資料夾 zip：markdown 為 true 時每個檔案一個子資料夾的 Markdown，否則每個檔案一個 JSON */
+  const exportFolderZip = async (folder: Folder, markdown: boolean) => {
+    commitEditing()
+    try {
+      const members = (await session.list()).filter((item) => item.folderId === folder.id)
+      const contents: MindFile[] = []
+      for (const item of members) {
+        const content = await session.read(item.id)
+        if (content) contents.push(content)
+      }
+      const entries = markdown
+        ? await buildFolderMarkdownEntries(contents, session.loadImage)
+        : await buildFolderZipEntries(folder, contents, session.loadImage)
+      downloadBlob(exportFileName(folder.name, 'zip'), new Blob([createZip(entries)], { type: 'application/zip' }))
+    } catch {
+      showToast('匯出失敗，請再試一次。')
+    }
+  }
+
+  const importFolderZip = async (picked: File) => {
+    const entries = await readZip(new Uint8Array(await picked.arrayBuffer()))
+    const parsed = entries ? parseFolderZip(entries) : ({ ok: false, reason: 'format' } as const)
+    if (!parsed.ok) {
+      showToast(parsed.reason === 'limit' ? `無法匯入：${NODE_LIMIT_TEXT}` : '無法匯入：檔案格式不正確')
+      return
+    }
+    try {
+      const { name, color, files: exported } = parsed.folder
+      const folder = await folderSession.importFolder(
+        name,
+        color,
+        exported.map((data) => {
+          const { file: imported, assets } = prepareImport(data, createId)
+          return {
+            file: imported,
+            pinned: data.file.pinned === true,
+            assets: assets.map(({ id, dataUrl }) => ({ id, blob: dataUrlToBlob(dataUrl) })),
+          }
+        }),
+      )
+      const next = new Set(expanded).add(folder.id)
+      expandedStorage.set(next)
+      setExpanded(next)
+      await refresh()
+    } catch {
+      showToast('匯入失敗，請再試一次。')
+    }
+  }
+
   const importJson = async (picked: File | undefined) => {
     if (!picked) return
+    if (/\.zip$/i.test(picked.name) || picked.type === 'application/zip') {
+      await importFolderZip(picked)
+      return
+    }
     const data = parseExport(await picked.text())
     if (!data) {
       showToast('無法匯入：檔案格式不正確')
@@ -189,8 +249,37 @@ export function Sidebar(props: Props) {
       await refresh()
     })()
 
+  const folderIds = new Set(folders.map((folder) => folder.id))
+  const toggleSelect = (id: string) => {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelected(next)
+  }
+
+  const moveFiles = async (folderId: string | undefined) => {
+    if (!moving) return
+    const { ids } = moving
+    setMoving(null)
+    commitEditing()
+    await folderSession.moveFiles(ids, folderId)
+    if (selected) setSelected(null)
+    await refresh()
+  }
+
+  const moveDropped = async (id: string, folderId: string | undefined) => {
+    commitEditing()
+    await folderSession.moveFiles([id], folderId)
+    await refresh()
+  }
+
   const fileMenu = (item: FileSummary) => [
     { label: '重新命名', run: () => void renameFile(item) },
+    {
+      label: '移到資料夾',
+      run: () =>
+        setMoving({ ids: [item.id], current: item.folderId !== undefined && folderIds.has(item.folderId) ? item.folderId : null }),
+    },
     {
       label: item.pinned ? '取消釘選' : '釘選',
       run: run(() => folderSession.setFilePinned(item.id, !item.pinned)),
@@ -201,8 +290,10 @@ export function Sidebar(props: Props) {
 
   const folderMenu = (folder: Folder, count: number) => [
     { label: '重新命名', run: () => void renameFolder(folder) },
-    { label: '底色', run: () => setColorFor(folder) },
+    { label: '顏色', run: () => setColorFor(folder) },
     { label: folder.pinned ? '取消釘選' : '釘選', run: run(() => folderSession.setPinned(folder.id, !folder.pinned)) },
+    { label: '匯出 zip', run: () => void exportFolderZip(folder, false) },
+    { label: '匯出 Markdown zip', run: () => void exportFolderZip(folder, true) },
     { label: '刪除', danger: true, run: () => setDeleting({ folder, count }) },
   ]
 
@@ -271,7 +362,7 @@ export function Sidebar(props: Props) {
         <input
           ref={importInput}
           type="file"
-          accept=".json,application/json"
+          accept=".json,application/json,.zip,application/zip"
           hidden
           onChange={(e) => {
             void importJson(e.target.files?.[0])
@@ -315,20 +406,43 @@ export function Sidebar(props: Props) {
               </button>
             </>,
           )}
-          {section(
-            '最近檔案',
-            <FileList
-              files={files}
-              folders={folders}
-              currentId={file.id}
-              expanded={expanded}
-              preview={preview}
-              onToggle={toggleFolder}
-              onOpen={(id) => void done(() => session.open(id))()}
-              fileMenu={fileMenu}
-              folderMenu={folderMenu}
-            />,
+          <div className="mt-3.5 mb-1 flex items-center gap-1 pr-1 pl-2.5">
+            <span className="min-w-0 flex-1 truncate text-12 text-subtle">最近檔案</span>
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border-none bg-transparent px-2 py-0.5 font-inherit text-12 text-accent hover:bg-sidebar-hover mobile:min-h-9 mobile:text-14"
+              onClick={() => setSelected(selected ? null : new Set())}
+            >
+              {selected ? '完成' : '選取'}
+            </button>
+          </div>
+          {selected && (
+            <div className="mb-1 flex items-center gap-1.5 px-2.5">
+              <span className="min-w-0 flex-1 text-13 text-muted">已選 {selected.size} 個</span>
+              <button
+                type="button"
+                className={panelButton}
+                disabled={selected.size === 0}
+                onClick={() => setMoving({ ids: [...selected] })}
+              >
+                移到資料夾
+              </button>
+            </div>
           )}
+          <FileList
+            files={files}
+            folders={folders}
+            currentId={file.id}
+            expanded={expanded}
+            preview={preview}
+            onToggle={toggleFolder}
+            onOpen={(id) => void done(() => session.open(id))()}
+            fileMenu={fileMenu}
+            folderMenu={folderMenu}
+            selected={selected ?? undefined}
+            onSelect={toggleSelect}
+            onDropFile={(id, folderId) => void moveDropped(id, folderId)}
+          />
         </div>
         <div className="flex flex-none items-center gap-2.5 border-t border-t-line-soft pt-2 pl-1.5">
           {avatar}
@@ -368,6 +482,15 @@ export function Sidebar(props: Props) {
             setColorFor(null)
             setPreview(undefined)
           }}
+        />
+      )}
+      {moving && (
+        <MoveToFolderDialog
+          count={moving.ids.length}
+          folders={arrangeFiles([], folders).folders.map((group) => group.folder)}
+          current={moving.current}
+          onMove={(folderId) => void moveFiles(folderId)}
+          onClose={() => setMoving(null)}
         />
       )}
       {deleting && (

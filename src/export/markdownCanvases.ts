@@ -4,6 +4,17 @@ import { exportFileName } from './fileName'
 import type { DocImage } from './markdownDoc'
 import { toMarkdownDoc } from './markdownDoc'
 
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+}
+
+/** 圖片檔的副檔名；不認得的類型用 png */
+export const imageExtension = (type: string): string => EXTENSIONS[type] ?? 'png'
+
 /** 一個畫布的 Markdown 檔 */
 export interface CanvasDoc {
   canvasId: string

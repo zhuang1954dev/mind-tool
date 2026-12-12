@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ColorPicker } from './ColorPicker'
+import { Icon } from './Icon'
 import { usePalette } from './paletteContext'
 import { panelButton } from './ui'
 
@@ -33,7 +34,7 @@ function SidebarDialog({ label, onClose, children }: { label: string; onClose: (
   )
 }
 
-/** 資料夾底色：選色方式同節點樣式，「預設」為清除底色；調整中即時預覽 */
+/** 資料夾顏色（只套用在圖示）：選色方式同節點樣式，「預設」為清除顏色；調整中即時預覽 */
 export function FolderColorDialog({
   name,
   color,
@@ -50,11 +51,11 @@ export function FolderColorDialog({
   const palette = usePalette()
   const [value, setValue] = useState(color)
   return (
-    <SidebarDialog label={`「${name}」的底色`} onClose={onClose}>
+    <SidebarDialog label={`「${name}」的顏色`} onClose={onClose}>
       <ColorPicker
         value={value}
-        presets={palette.light}
-        fallback="#ffffff"
+        presets={palette.dark}
+        fallback="#1a202c"
         disabled={false}
         onPreview={onPreview}
         onChange={(next) => {
@@ -97,6 +98,55 @@ export function DeleteFolderDialog({
         </button>
         <button type="button" className={`${panelButton} text-danger!`} onClick={() => onDelete(true)}>
           全部刪除
+        </button>
+      </div>
+    </SidebarDialog>
+  )
+}
+
+const choiceButton =
+  'flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md border-none bg-transparent px-2.5 text-left font-inherit text-14 text-ink hover:enabled:bg-hover disabled:cursor-default disabled:text-faint mobile:min-h-11 mobile:text-15'
+
+/** 移到資料夾：選擇目標資料夾或「不放資料夾」；current 為檔案目前所在（只移動一個檔案時停用該項） */
+export function MoveToFolderDialog({
+  count,
+  folders,
+  current,
+  onMove,
+  onClose,
+}: {
+  count: number
+  folders: { id: string; name: string; color?: string }[]
+  /** 只移動一個檔案時為它目前的資料夾（null 為不放資料夾）；多個檔案時為 undefined */
+  current?: string | null
+  onMove: (folderId: string | undefined) => void
+  onClose: () => void
+}) {
+  return (
+    <SidebarDialog label={count === 1 ? '移到資料夾' : `把 ${count} 個檔案移到資料夾`} onClose={onClose}>
+      <div className="flex max-h-[60vh] flex-col overflow-y-auto">
+        <button type="button" className={choiceButton} disabled={current === null} onClick={() => onMove(undefined)}>
+          <Icon name="file" size={18} />
+          不放資料夾
+        </button>
+        {folders.map((folder) => (
+          <button
+            key={folder.id}
+            type="button"
+            className={choiceButton}
+            disabled={current === folder.id}
+            onClick={() => onMove(folder.id)}
+          >
+            <span className="flex" style={folder.color ? { color: folder.color } : undefined}>
+              <Icon name="folder" size={18} />
+            </span>
+            <span className="truncate">{folder.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex justify-end">
+        <button type="button" className={panelButton} onClick={onClose}>
+          取消
         </button>
       </div>
     </SidebarDialog>

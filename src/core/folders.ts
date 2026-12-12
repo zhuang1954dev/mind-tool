@@ -12,7 +12,7 @@ export function renameFolder(folder: Folder, name: string, now: number): Folder 
   return { ...folder, name, updatedAt: now }
 }
 
-/** color 為 undefined 時清除底色 */
+/** color 為 undefined 時清除顏色 */
 export function setFolderColor(folder: Folder, color: string | undefined, now: number): Folder {
   const next: Folder = { ...folder, updatedAt: now }
   if (color === undefined) delete next.color
@@ -48,7 +48,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const isSafeId = (value: unknown): value is string => typeof value === 'string' && value !== '' && !(value in Object.prototype)
 
-/** 驗證雲端或匯入的資料夾；不正確的底色、釘選值移除，結構不符時回傳 undefined */
+/** 驗證雲端或匯入的資料夾；不正確的顏色、釘選值移除，結構不符時回傳 undefined */
 export function readFolder(value: unknown): Folder | undefined {
   if (!isObject(value) || !isSafeId(value.id) || typeof value.name !== 'string') return undefined
   if (typeof value.createdAt !== 'number' || typeof value.updatedAt !== 'number') return undefined
@@ -78,7 +78,7 @@ export function sameFolder(a: Folder, b: Folder): boolean {
   )
 }
 
-/** 兩邊都有的資料夾：只有一邊改過取那邊，都改過取修改時間較晚者（名稱、底色、釘選一起） */
+/** 兩邊都有的資料夾：只有一邊改過取那邊，都改過取修改時間較晚者（名稱、顏色、釘選一起） */
 export function mergeFolder(base: Folder | undefined, local: Folder, remote: Folder): Folder {
   if (base) {
     if (local.updatedAt === base.updatedAt) return remote
