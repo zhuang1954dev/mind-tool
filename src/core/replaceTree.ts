@@ -2,6 +2,7 @@ import type { ClipNode } from './clipboardTree'
 import { contentEquals, normalizeContent } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode } from './model'
+import { removeDanglingRelations } from './relations'
 
 interface Placed {
   tree: ClipNode
@@ -29,7 +30,8 @@ const keyOf = (depth: number, node: Pick<ClipNode, 'content'>) =>
 
 /**
  * 以新的節點樹取代整個檔案。根節點沿用原根節點；其他節點先對應同層級、同內容的舊節點，
- * 再對應同位置的舊節點，沿用其 ID、樣式與收合狀態；對應不到的為新節點。沒有變化時回傳原檔案
+ * 再對應同位置的舊節點，沿用其 ID、樣式與收合狀態；對應不到的為新節點。
+ * 兩端節點都還在的關聯線保留，其餘刪除。沒有變化時回傳原檔案
  */
 export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.now()): Canvas {
   const oldPlaced = new Map<string, { node: MindNode; depth: number }>()
@@ -93,5 +95,6 @@ export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.n
       : { id, parentId, children, content, collapsed, style: { ...(old?.style ?? {}) }, updatedAt: now }
     for (let i = tree.children.length - 1; i >= 0; i--) buildStack.push({ tree: tree.children[i], parentId: id })
   }
-  return changed ? { ...canvas, nodes, updatedAt: now } : canvas
+  // 兩端節點都還在的關聯線保留，其餘刪除
+  return changed ? removeDanglingRelations({ ...canvas, nodes, updatedAt: now }, now) : canvas
 }

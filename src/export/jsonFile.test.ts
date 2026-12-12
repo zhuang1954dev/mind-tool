@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addCanvas, addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
+import { addRelation, relationsOf, updateRelation } from '../core/relations'
 import { exportFileName } from './fileName'
 import { blobToDataUrl, buildExport, dataUrlToBlob, imageAssetIds, parseExport, prepareImport } from './jsonFile'
 
@@ -156,6 +157,43 @@ describe('JSON 匯入', () => {
     const result = prepareImport(data, () => crypto.randomUUID(), 900)
     const canvas = result.file.canvases[0]
     expect(canvas.nodes[canvas.rootId].style).toEqual({ color: '#e53e3e' })
+  })
+
+  it('關聯線：匯出後再匯入，兩端改指向新節點，樣式與把手保留', async () => {
+    const file = sampleFile()
+    const canvas = file.canvases[0]
+    const childId = canvas.nodes[canvas.rootId].children[0]
+    const { canvas: linked, relationId } = addRelation(canvas, canvas.rootId, childId, 100)
+    const styled = updateRelation(linked, relationId!, { label: '依據', targetControl: { x: 5, y: -5 }, labelPosition: 0.3, style: { color: '#e53e3e', lineStyle: 'dotted' } }, 100)
+    const data = parseExport(JSON.stringify(await buildExport(replaceCanvas(file, styled), async () => undefined, 500)))!
+    expect(data).not.toBeNull()
+    const result = prepareImport(data, () => crypto.randomUUID(), 900)
+    const imported = result.file.canvases[0]
+    const [relation] = Object.values(relationsOf(imported))
+    expect(relation.id).not.toBe(relationId)
+    expect(relation.sourceId).toBe(imported.rootId)
+    expect(relation.targetId).toBe(imported.nodes[imported.rootId].children[0])
+    expect(relation).toMatchObject({ label: '依據', targetControl: { x: 5, y: -5 }, labelPosition: 0.3, style: { color: '#e53e3e', lineStyle: 'dotted' } })
+  })
+
+  it('關聯線格式不符時整份不匯入；樣式值不合法時只捨棄該值', async () => {
+    const file = sampleFile()
+    const canvas = file.canvases[0]
+    const childId = canvas.nodes[canvas.rootId].children[0]
+    const { canvas: linked, relationId } = addRelation(canvas, canvas.rootId, childId, 100)
+    const data = await buildExport(replaceCanvas(file, linked), async () => undefined, 500)
+    const variant = (change: (relation: Record<string, unknown>) => void) => {
+      const copy = structuredClone(data)
+      change(copy.file.canvases[0].relations![relationId!] as unknown as Record<string, unknown>)
+      return JSON.stringify(copy)
+    }
+    expect(parseExport(variant((r) => (r.targetId = 'missing')))).toBeNull()
+    expect(parseExport(variant((r) => (r.targetId = r.sourceId)))).toBeNull()
+    expect(parseExport(variant((r) => (r.id = 'other')))).toBeNull()
+    expect(parseExport(variant((r) => delete r.label))).toBeNull()
+    const loose = parseExport(variant((r) => (r.style = { color: 'url(x)', arrow: 'both' })))!
+    const [relation] = Object.values(relationsOf(prepareImport(loose, () => crypto.randomUUID(), 900).file.canvases[0]))
+    expect(relation.style).toEqual({ arrow: 'both' })
   })
 
   it('10000 層單線節點鏈也能匯入（#140）', async () => {

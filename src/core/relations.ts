@@ -1,5 +1,7 @@
+import { isColor } from './color'
 import { createId } from './id'
-import type { Canvas, Relation } from './model'
+import type { ArrowDirection, BorderStyle, Canvas, Point, Relation, RelationStyle } from './model'
+import { BORDER_STYLES } from './nodeStyle'
 
 const EMPTY: Record<string, Relation> = {}
 
@@ -64,4 +66,61 @@ export function updateRelation(
   }
   if (!changed) return canvas
   return withRelations(canvas, { ...relationsOf(canvas), [relationId]: { ...(next as unknown as Relation), updatedAt: now } }, now)
+}
+
+const ARROWS: readonly ArrowDirection[] = ['none', 'target', 'source', 'both']
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isPoint = (value: unknown): value is Point =>
+  isObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
+
+/** 只保留合法的樣式欄位；不合法的欄位捨棄（回到預設樣式） */
+export function sanitizeRelationStyle(value: unknown): RelationStyle {
+  if (!isObject(value)) return {}
+  const style: RelationStyle = {}
+  if (isColor(value.color)) style.color = value.color
+  if (ARROWS.includes(value.arrow as ArrowDirection)) style.arrow = value.arrow as ArrowDirection
+  if (BORDER_STYLES.includes(value.lineStyle as BorderStyle)) style.lineStyle = value.lineStyle as BorderStyle
+  return style
+}
+
+/** 關聯線中可以隨線複製的欄位（不含 ID、兩端與修改時間） */
+export type RelationBody = Pick<Relation, 'sourceControl' | 'targetControl' | 'label' | 'labelPosition' | 'style'>
+
+/** 檢查並整理關聯線的內容；必要欄位不對時回傳 null，選填欄位不對時捨棄該欄位 */
+export function parseRelationBody(value: unknown): RelationBody | null {
+  if (!isObject(value) || typeof value.label !== 'string') return null
+  const body: RelationBody = { label: value.label, style: sanitizeRelationStyle(value.style) }
+  if (isPoint(value.sourceControl)) body.sourceControl = { x: value.sourceControl.x, y: value.sourceControl.y }
+  if (isPoint(value.targetControl)) body.targetControl = { x: value.targetControl.x, y: value.targetControl.y }
+  const position = value.labelPosition
+  if (typeof position === 'number' && position >= 0 && position <= 1) body.labelPosition = position
+  return body
+}
+
+/**
+ * 檢查檔案中的關聯線：ID 與鍵相同且不是程式保留名稱（例如 `__proto__`）、
+ * 兩端是畫布中不同的節點、有標籤文字與修改時間
+ */
+export function isRelation(id: string, value: unknown, nodes: Record<string, unknown>): value is Relation {
+  return (
+    !(id in Object.prototype) &&
+    isObject(value) &&
+    value.id === id &&
+    typeof value.sourceId === 'string' &&
+    typeof value.targetId === 'string' &&
+    value.sourceId !== value.targetId &&
+    Object.hasOwn(nodes, value.sourceId) &&
+    Object.hasOwn(nodes, value.targetId) &&
+    typeof value.label === 'string' &&
+    typeof value.updatedAt === 'number'
+  )
+}
+
+/** 整理關聯線的選填欄位（樣式、把手、標籤位置），捨棄不合法的值 */
+export function sanitizeRelation(relation: Relation): Relation {
+  const { id, sourceId, targetId, updatedAt } = relation
+  return { id, sourceId, targetId, updatedAt, ...parseRelationBody(relation)! }
 }

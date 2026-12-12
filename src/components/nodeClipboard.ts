@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import type { ClipNode } from '../core/clipboardTree'
-import { extractTree, outlineText, outlineTrees } from '../core/clipboardTree'
+import type { ClipNode, ClipRelation } from '../core/clipboardTree'
+import { extractRelations, extractTree, outlineText, outlineTrees } from '../core/clipboardTree'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ClipData, ImageIo } from './clipboardContent'
@@ -15,7 +15,8 @@ export function selectedClipData(store: EditorStore): ClipData | null {
   const tree = state.selectedId ? extractTree(currentCanvas(state), state.selectedId) : null
   if (!tree) return null
   const text = outlineText([tree])
-  return { text, html: payloadHtml({ kind: 'nodes', fileId: file.id, trees: [tree] }, text) }
+  const relations = extractRelations(currentCanvas(state), [tree])
+  return { text, html: payloadHtml({ kind: 'nodes', fileId: file.id, trees: [tree], relations }, text) }
 }
 
 /** 剪下：根節點只複製不刪除 */
@@ -33,13 +34,16 @@ export async function pasteAsChildren(store: EditorStore, io: ImageIo, data: Cli
   const fileId = currentFile(state).id
   const payload = readPayload(data.html)
   let trees: ClipNode[]
-  if (payload) trees = await localizeTrees(payload, fileId, io)
-  else if (data.image) {
+  let relations: ClipRelation[] = []
+  if (payload) {
+    trees = await localizeTrees(payload, fileId, io)
+    if (payload.kind === 'nodes') relations = payload.relations ?? []
+  } else if (data.image) {
     trees = [{ content: [await storeImage(io.save, data.image)], style: {}, collapsed: false, children: [] }]
   } else trees = outlineTrees(textSegments(data.html, data.text))
   // 讀取期間換了檔案或刪掉節點時不貼上
   if (currentFile(store.getState()).id !== fileId) return
-  store.pasteChildren(parentId, trees)
+  store.pasteChildren(parentId, trees, relations)
 }
 
 function hasTextSelection(): boolean {

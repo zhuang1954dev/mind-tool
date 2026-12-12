@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mergeCanvas, mergeFile, sameFile } from './mergeFile'
+import { addRelation, deleteRelation, relationsOf, updateRelation } from './relations'
 import type { Canvas, MindFile } from './model'
 import {
   addCanvas,
@@ -177,5 +178,56 @@ describe('sameFile', () => {
     expect(sameFile(file, reordered)).toBe(true)
     expect(sameFile(file, withNodes({ ...canvas.nodes, [x]: { ...canvas.nodes[x], style: { color: undefined } } }))).toBe(true)
     expect(sameFile(file, replaceCanvas(file, updateContent(canvas, x, text('改'), 200)))).toBe(false)
+  })
+})
+
+describe('關聯線合併（#176）', () => {
+  const link = (canvas: Canvas, from: string, to: string, now: number) => {
+    const result = addRelation(canvas, from, to, now)
+    return { canvas: result.canvas, id: result.relationId! }
+  }
+
+  it('兩邊各新增不同的線：都保留', () => {
+    const { base, x, y, z } = setup()
+    const local = link(base, x, z, 200)
+    const remote = link(base, y, z, 300)
+    const merged = mergeCanvas(base, local.canvas, remote.canvas)
+    expect(Object.keys(relationsOf(merged)).sort()).toEqual([local.id, remote.id].sort())
+  })
+
+  it('兩邊都改同一條線：以修改時間較晚的為準', () => {
+    const { base: start, x, z } = setup()
+    const { canvas: base, id } = link(start, x, z, 150)
+    const local = updateRelation(base, id, { label: '本機' }, 300)
+    const remote = updateRelation(base, id, { sourceControl: { x: 1, y: 1 } }, 200)
+    const merged = mergeCanvas(base, local, remote)
+    expect(relationsOf(merged)[id]).toMatchObject({ label: '本機' })
+    expect(relationsOf(merged)[id].sourceControl).toBeUndefined()
+  })
+
+  it('只有一邊改過：取改過的那邊', () => {
+    const { base: start, x, z } = setup()
+    const { canvas: base, id } = link(start, x, z, 150)
+    const remote = updateRelation(base, id, { label: '雲端' }, 100)
+    expect(relationsOf(mergeCanvas(base, base, remote))[id].label).toBe('雲端')
+  })
+
+  it('一邊刪除、一邊修改同一條線：保留修改的線；另一邊沒改過時刪除', () => {
+    const { base: start, x, z } = setup()
+    const { canvas: base, id } = link(start, x, z, 150)
+    const deleted = deleteRelation(base, id, 200)
+    const edited = updateRelation(base, id, { label: '改' }, 300)
+    expect(relationsOf(mergeCanvas(base, deleted, edited))[id].label).toBe('改')
+    expect(relationsOf(mergeCanvas(base, deleted, base))[id]).toBeUndefined()
+  })
+
+  it('一邊刪除節點 X、另一邊新增從 X 連出的線：X 仍被刪除，線也刪除', () => {
+    const { base, x, z } = setup()
+    const local = deleteNode(base, z, 200)
+    const remote = link(base, x, z, 300)
+    const merged = mergeCanvas(base, local, remote.canvas)
+    expect(merged.nodes[z]).toBeUndefined()
+    expect(relationsOf(merged)).toEqual({})
+    expectConsistent(merged)
   })
 })

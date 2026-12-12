@@ -1,4 +1,4 @@
-import type { ClipNode } from '../core/clipboardTree'
+import type { ClipNode, ClipRelation } from '../core/clipboardTree'
 import { insertTrees } from '../core/clipboardTree'
 import { replaceTree } from '../core/replaceTree'
 import type { Canvas, Layout, MindFile, NodeStyle, Segment } from '../core/model'
@@ -51,7 +51,7 @@ export interface EditorStore {
   /** 預覽關聯線的修改（例如拖曳選色器），不新增復原紀錄；之後的 updateRelation 以預覽前為基準 */
   previewRelation(id: string, patch: RelationPatch): void
   /** 貼上分支為 parentId 的子節點並選取第一個 */
-  pasteChildren(parentId: string, trees: ClipNode[]): void
+  pasteChildren(parentId: string, trees: ClipNode[], relations?: ClipRelation[]): void
   /** 以新的節點樹取代目前畫布（一步復原）；超過節點上限時不套用並回傳 false */
   replaceTree(root: ClipNode): boolean
   updateContent(id: string, content: Segment[]): void
@@ -299,8 +299,8 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       if (!selectedId || selectedId === current.rootId || !current.nodes[selectedId]) return
       applyCanvas(ops.deleteNode(current, selectedId), nextSelectionAfterDelete(current, selectedId))
     },
-    pasteChildren(parentId, trees) {
-      const { canvas: next, ids } = insertTrees(canvas(), parentId, trees)
+    pasteChildren(parentId, trees, relations = []) {
+      const { canvas: next, ids } = insertTrees(canvas(), parentId, trees, Date.now(), relations)
       if (ids.length > 0) applyCanvas(next, ids[0])
     },
     replaceTree(root) {

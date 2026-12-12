@@ -1,7 +1,8 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MindFile } from '../core/model'
-import { replaceCanvas, updateContent } from '../core/operations'
+import { addChild, replaceCanvas, updateContent } from '../core/operations'
+import { addRelation, relationsOf } from '../core/relations'
 import { createIndexedDbStorage } from '../storage/indexedDbStorage'
 import type { Asset } from '../storage/storage'
 import { createEditorStore, currentFile } from '../store/editorStore'
@@ -255,6 +256,27 @@ describe('syncEngine', () => {
     await settle()
     const saved = await local.getFile(other.id)
     expect(saved?.canvases[0].nodes[canvas.rootId].style).toEqual({ color: '#112233' })
+  })
+
+  it('雲端檔案的關聯線樣式只保留合法值；ID 為 __proto__ 的關聯線讓整份檔案不讀取', async () => {
+    const { remote, local, settle } = await setup()
+    const base = newFile(100)
+    const [canvas] = base.canvases
+    const child = addChild(canvas, canvas.rootId, 100)
+    const linked = addRelation(child.canvas, canvas.rootId, child.nodeId!, 100)
+    const relation = { ...relationsOf(linked.canvas)[linked.relationId!], style: { color: 'url(x)', arrow: 'both' } as never }
+    const good: MindFile = { ...base, canvases: [{ ...linked.canvas, relations: { [relation.id]: relation } }] }
+    remote.otherSave(good)
+    await settle()
+    const saved = await local.getFile(good.id)
+    expect(relationsOf(saved!.canvases[0])[relation.id].style).toEqual({ arrow: 'both' })
+
+    const bad = newFile(100)
+    const badChild = addChild(bad.canvases[0], bad.canvases[0].rootId, 100)
+    const proto = { ...relation, id: '__proto__', sourceId: bad.canvases[0].rootId, targetId: badChild.nodeId! }
+    remote.otherSave({ ...bad, canvases: [{ ...badChild.canvas, relations: { ['__proto__']: proto } }] })
+    await settle()
+    expect(await local.getFile(bad.id)).toBeUndefined()
   })
 
   it('結構不符的雲端檔案不讀取', async () => {
