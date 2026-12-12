@@ -112,6 +112,24 @@ export interface MindFile {
   canvases: Canvas[]
   /** 標籤清單，以 ID 為鍵；沒有標籤時可省略 */
   tags?: Record<string, Tag>
+  /** 所屬資料夾 ID；不放資料夾時省略 */
+  folderId?: string
+  /** 釘選；沒有釘選時省略 */
+  pinned?: boolean
+  /** 所屬資料夾或釘選最後修改的時間（不影響 updatedAt）；沒改過時省略 */
+  organizedAt?: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** 資料夾：只有一層，只放檔案；檔案以 folderId 指向資料夾 */
+export interface Folder {
+  id: string
+  name: string
+  /** 底色；沒有底色時省略 */
+  color?: string
+  /** 釘選；沒有釘選時省略 */
+  pinned?: boolean
   createdAt: number
   updatedAt: number
 }

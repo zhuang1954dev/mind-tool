@@ -1,10 +1,11 @@
 import { sameFile } from '../core/mergeFile'
-import type { MindFile } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { Palette } from '../core/palette'
 import type { ShortcutSettings } from '../core/shortcuts'
 import type {
   Asset,
   FileSummary,
+  FolderStorage,
   LastSession,
   LastSessionStorage,
   MindStorage,
@@ -15,8 +16,9 @@ import type {
 } from './storage'
 
 const DB_NAME = 'sprout'
-const DB_VERSION = 2
+const DB_VERSION = 3
 const FILES = 'files'
+const FOLDERS = 'folders'
 const ASSETS = 'assets'
 const SYNC = 'sync'
 const PENDING_ASSETS = 'pendingAssets'
@@ -51,6 +53,7 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
     if (missing(SYNC)) db.createObjectStore(SYNC, { keyPath: 'fileId' })
     if (missing(PENDING_ASSETS)) db.createObjectStore(PENDING_ASSETS)
     if (missing(META)) db.createObjectStore(META)
+    if (missing(FOLDERS)) db.createObjectStore(FOLDERS, { keyPath: 'id' })
   }
   return result(request).then((db) => {
     db.onversionchange = () => db.close()
@@ -79,7 +82,7 @@ function removeFile(t: IDBTransaction, id: string) {
 export function createIndexedDbStorage(
   factory: IDBFactory = indexedDB,
   name: string = DB_NAME,
-): MindStorage & SyncStorage & LastSessionStorage & ShortcutSettingsStorage & PaletteStorage {
+): MindStorage & FolderStorage & SyncStorage & LastSessionStorage & ShortcutSettingsStorage & PaletteStorage {
   let database: Promise<IDBDatabase> | null = null
   const db = () => (database ??= openDatabase(factory, name))
 
@@ -99,7 +102,12 @@ export function createIndexedDbStorage(
     async listFiles(): Promise<FileSummary[]> {
       const files = await read<MindFile[]>(FILES, (s) => s.getAll())
       return files
-        .map(({ id, title, updatedAt }) => ({ id, title, updatedAt }))
+        .map(({ id, title, updatedAt, folderId, pinned }) => {
+          const summary: FileSummary = { id, title, updatedAt }
+          if (folderId !== undefined) summary.folderId = folderId
+          if (pinned) summary.pinned = true
+          return summary
+        })
         .sort((a, b) => b.updatedAt - a.updatedAt)
     },
     getFile: (id) => read<MindFile | undefined>(FILES, (s) => s.get(id)),
@@ -122,6 +130,9 @@ export function createIndexedDbStorage(
           else sync.delete(id)
         }
       }),
+    listFolders: () => read<Folder[]>(FOLDERS, (s) => s.getAll()),
+    saveFolder: (folder) => write([FOLDERS], (t) => t.objectStore(FOLDERS).put(folder)),
+    deleteFolder: (id) => write([FOLDERS], (t) => t.objectStore(FOLDERS).delete(id)),
     saveAsset: (asset) =>
       write([ASSETS, PENDING_ASSETS], (t) => {
         t.objectStore(ASSETS).put(asset)

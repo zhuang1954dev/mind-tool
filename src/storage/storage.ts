@@ -1,4 +1,4 @@
-import type { MindFile } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { Palette } from '../core/palette'
 import type { ShortcutSettings } from '../core/shortcuts'
 
@@ -6,6 +6,8 @@ export interface FileSummary {
   id: string
   title: string
   updatedAt: number
+  folderId?: string
+  pinned?: boolean
 }
 
 export interface Asset {
@@ -24,6 +26,13 @@ export interface MindStorage {
   deleteFile(id: string): Promise<void>
   saveAsset(asset: Asset): Promise<void>
   getAsset(id: string): Promise<Asset | undefined>
+}
+
+/** 資料夾 */
+export interface FolderStorage {
+  listFolders(): Promise<Folder[]>
+  saveFolder(folder: Folder): Promise<void>
+  deleteFolder(id: string): Promise<void>
 }
 
 /** 上次操作紀錄：只存在本機，不同步 */
