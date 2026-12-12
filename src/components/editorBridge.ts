@@ -2,17 +2,21 @@ import type { IndentDirection } from '../core/lineIndent'
 import type { Segment } from '../core/model'
 import type { ShortcutAction } from '../core/shortcuts'
 
-/** 編輯中的節點編輯器，供工具列、畫布與編輯面板結束編輯或執行編輯中的動作 */
-export interface ActiveEditor {
-  commit(): void
+/** 可以輸入的編輯器（節點或編輯面板）；縮排、連結、行內格式與插入作用在最後取得焦點的那一個 */
+export interface InputEditor {
   indent(direction: IndentDirection): void
   openLink(): void
+  wrap?(marker: string): void
+  insertContent?(content: Segment[]): void
+  focus?(): void
+}
+
+/** 編輯中的節點編輯器，供工具列、畫布與編輯面板結束編輯或執行編輯中的動作 */
+export interface ActiveEditor extends InputEditor {
+  commit(): void
   /** 執行快捷鍵設定「編輯中」情境的動作（例如結束編輯後新增子節點） */
   run?(action: ShortcutAction): void
 }
-
-/** 可以輸入的編輯器（節點或編輯面板），縮排與連結作用在最後取得焦點的那一個 */
-type InputEditor = Pick<ActiveEditor, 'indent' | 'openLink'>
 
 let active: ActiveEditor | null = null
 let focused: InputEditor | null = null
@@ -33,6 +37,11 @@ export function focusEditor(editor: InputEditor): () => void {
   }
 }
 
+/** 最後取得焦點的編輯器；沒有時為節點編輯器 */
+export function inputEditor(): InputEditor | null {
+  return focused ?? active
+}
+
 export function commitEditing() {
   active?.commit()
 }
@@ -42,11 +51,11 @@ export function runEditingAction(action: ShortcutAction) {
 }
 
 export function indentEditing(direction: IndentDirection) {
-  ;(focused ?? active)?.indent(direction)
+  inputEditor()?.indent(direction)
 }
 
 export function openLinkEditing() {
-  ;(focused ?? active)?.openLink()
+  inputEditor()?.openLink()
 }
 
 /** 編輯中的內容：節點與編輯面板輸入時互相同步；source 為送出的編輯器 */

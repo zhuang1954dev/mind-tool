@@ -203,8 +203,8 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
       onDrop={(e) => e.preventDefault()}
       onFocus={() => focusEditor(actions)}
       onBlur={(e) => {
-        // 焦點移到編輯面板不算結束編輯
-        if (!isInEditPanel(e.relatedTarget)) actions.commit()
+        // 焦點移到編輯面板、切換到其他視窗（例如選擇圖片檔案）不算結束編輯
+        if (!isInEditPanel(e.relatedTarget) && document.hasFocus()) actions.commit()
       }}
     />
     {link && (

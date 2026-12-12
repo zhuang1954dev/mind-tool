@@ -19,6 +19,9 @@ interface Props {
   children: ReactNode
 }
 
+/** 可以輸入的元素：點擊時照常取得焦點 */
+const TEXT_INPUT = 'input, textarea, [contenteditable="true"]'
+
 const BOTTOM_SHEET =
   'mobile:absolute mobile:inset-x-0 mobile:bottom-0 mobile:z-21 mobile:max-h-[calc(var(--app-height,100vh)*0.6)] mobile:rounded-t-xl mobile:shadow-panel-up'
 const FULL_SCREEN = 'mobile:fixed mobile:inset-x-0 mobile:top-[var(--app-top,0)] mobile:z-25 mobile:h-[var(--app-height,100vh)]'
@@ -30,7 +33,7 @@ export function SidePanel({ title, onClose, ref, fullScreenOnMobile = false, hea
       ref={ref}
       aria-label={title}
       data-panel={panel}
-      onMouseDown={keepFocus ? (e) => !(e.target as Element).closest('[contenteditable="true"]') && e.preventDefault() : undefined}
+      onMouseDown={keepFocus ? (e) => !(e.target as Element).closest(TEXT_INPUT) && e.preventDefault() : undefined}
       className={`flex min-h-0 w-full flex-1 flex-col border-l border-l-line-soft bg-white not-first:border-t not-first:border-t-line-soft mobile:w-auto mobile:border-l-0 ${
         desktopOnly ? 'mobile:hidden' : fullScreenOnMobile ? FULL_SCREEN : BOTTOM_SHEET
       }`}

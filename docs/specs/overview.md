@@ -72,7 +72,7 @@
 | Ctrl/⌘+K（編輯中） | 插入或修改連結 | content.md |
 | Esc（拖曳中）* | 取消拖曳 | editing.md |
 | Esc（連線模式中）* | 取消連線 | relations.md |
-| Ctrl/⌘+Enter（公式面板） | 加入公式 | content.md |
+| Ctrl/⌘+Enter（公式面板、編輯面板的公式視窗） | 加入公式 | content.md、edit-panel.md |
 
 ## 不包含
 
