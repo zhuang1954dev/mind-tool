@@ -27,6 +27,11 @@ export function nextTagColor(file: MindFile, colors: readonly string[]): string 
   return colors[Object.keys(tagsOf(file)).length % colors.length]
 }
 
+/** 節點貼著的標籤（依加入順序）；清單中已不存在的略過 */
+export function nodeTags(all: Record<string, Tag> | undefined, node: MindNode): Tag[] {
+  return (node.tags ?? []).flatMap((id) => (all?.[id] ? [all[id]] : []))
+}
+
 /** 依名稱排序的標籤清單 */
 export function sortedTags(file: MindFile): Tag[] {
   return Object.values(tagsOf(file)).sort((a, b) => a.name.localeCompare(b.name))

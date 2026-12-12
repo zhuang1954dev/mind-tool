@@ -19,6 +19,7 @@ import { SideResizer } from './components/SideResizer'
 import { useSideWidth } from './components/useSideWidth'
 import { NotePanel } from './components/NotePanel'
 import { StylePanel } from './components/StylePanel'
+import { TagPanel } from './components/TagPanel'
 import { MobileHistory, Toolbar, type Panel } from './components/Toolbar'
 import { ToastHost } from './components/ToastHost'
 import { showToast } from './components/toast'
@@ -271,6 +272,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
                   />
                 )}
                 {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
+                {panel === 'tag' && <TagPanel store={store} onClose={closePanel} onCoverChange={setCover} />}
               </div>
             )}
           </div>
