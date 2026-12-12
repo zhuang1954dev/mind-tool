@@ -28,7 +28,7 @@ export interface MindStorage {
   getAsset(id: string): Promise<Asset | undefined>
 }
 
-/** 資料夾 */
+/** 資料夾；同步版本中 saveFolder 記為待上傳，deleteFolder 留下待送出的刪除 */
 export interface FolderStorage {
   listFolders(): Promise<Folder[]>
   saveFolder(folder: Folder): Promise<void>
@@ -84,4 +84,23 @@ export interface SyncStorage {
   /** 還沒上傳的圖片 ID */
   listPendingAssets(): Promise<string[]>
   markAssetUploaded(id: string): Promise<void>
+}
+
+export interface FolderSyncRecord {
+  folderId: string
+  /** 上次同步時的版本；還沒同步過時沒有 */
+  base?: Folder
+  /** 有還沒上傳的修改 */
+  pending: boolean
+  /** 本機已刪除，還沒通知雲端 */
+  deleted: boolean
+}
+
+/** 資料夾同步使用 */
+export interface FolderSyncStorage {
+  listFolderSyncRecords(): Promise<FolderSyncRecord[]>
+  /** 記錄上次同步的版本；本機資料夾與它相同時不再待上傳 */
+  markFolderSynced(folder: Folder): Promise<void>
+  /** 移除資料夾與它的同步紀錄（雲端已刪除，或本機的刪除已送出） */
+  forgetFolder(id: string): Promise<void>
 }

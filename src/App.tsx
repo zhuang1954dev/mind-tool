@@ -38,7 +38,13 @@ import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage, deleteIndexedDbStorage } from './storage/indexedDbStorage'
 import { createGuestModeStorage } from './storage/guestMode'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
-import { createFirestorePaletteRemote, createFirestoreRemote, createFirestoreShortcutRemote } from './sync/firestoreRemote'
+import {
+  createFirestoreFolderRemote,
+  createFirestorePaletteRemote,
+  createFirestoreRemote,
+  createFirestoreShortcutRemote,
+} from './sync/firestoreRemote'
+import { createFolderSync } from './sync/folderSync'
 import { connectSettingsSync } from './sync/settingsSync'
 import { parsePalette } from './core/palette'
 import { createPaletteStore } from './store/paletteStore'
@@ -72,6 +78,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
         })
       : null,
   )
+  const [folderSync] = useState(() => (uid ? createFolderSync(local, createFirestoreFolderRemote(firestore, uid)) : null))
   const [session] = useState(() => createFileSession(store, engine?.storage ?? local))
   const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [shortcuts] = useState(() => createShortcutStore(local))
@@ -171,6 +178,8 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
     }
   }, [engine, session, store, local])
 
+  useEffect(() => folderSync?.connect(), [folderSync])
+
   useEffect(() => {
     void shortcuts.load().catch(() => undefined)
     if (!uid) return
@@ -214,9 +223,12 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   /** 登出：等上傳（最多 5 秒），有未上傳的修改先詢問；登出後刪除這台裝置上該帳號的本機快照 */
   const signOutAndClear = async () => {
     await flushAll()
-    if (engine) await Promise.race([engine.idle(), new Promise((resolve) => setTimeout(resolve, 5000))])
+    const idle = Promise.all([engine?.idle(), folderSync?.idle()])
+    if (engine) await Promise.race([idle, new Promise((resolve) => setTimeout(resolve, 5000))])
     const unsynced =
-      (await local.listSyncRecords()).some((record) => record.pending) || (await local.listPendingAssets()).length > 0
+      (await local.listSyncRecords()).some((record) => record.pending) ||
+      (await local.listPendingAssets()).length > 0 ||
+      (await local.listFolderSyncRecords()).some((record) => record.pending)
     if (unsynced && !window.confirm('有修改尚未同步到雲端，登出後會從這台裝置刪除。仍要登出？')) return
     await signOutUser()
     await deleteIndexedDbStorage(indexedDB, dbName)

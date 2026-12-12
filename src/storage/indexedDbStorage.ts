@@ -1,3 +1,4 @@
+import { sameFolder } from '../core/folders'
 import { sameFile } from '../core/mergeFile'
 import type { Folder, MindFile } from '../core/model'
 import type { Palette } from '../core/palette'
@@ -6,6 +7,8 @@ import type {
   Asset,
   FileSummary,
   FolderStorage,
+  FolderSyncRecord,
+  FolderSyncStorage,
   LastSession,
   LastSessionStorage,
   MindStorage,
@@ -16,9 +19,10 @@ import type {
 } from './storage'
 
 const DB_NAME = 'sprout'
-const DB_VERSION = 3
+const DB_VERSION = 4
 const FILES = 'files'
 const FOLDERS = 'folders'
+const FOLDER_SYNC = 'folderSync'
 const ASSETS = 'assets'
 const SYNC = 'sync'
 const PENDING_ASSETS = 'pendingAssets'
@@ -54,6 +58,7 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
     if (missing(PENDING_ASSETS)) db.createObjectStore(PENDING_ASSETS)
     if (missing(META)) db.createObjectStore(META)
     if (missing(FOLDERS)) db.createObjectStore(FOLDERS, { keyPath: 'id' })
+    if (missing(FOLDER_SYNC)) db.createObjectStore(FOLDER_SYNC, { keyPath: 'folderId' })
   }
   return result(request).then((db) => {
     db.onversionchange = () => db.close()
@@ -82,7 +87,7 @@ function removeFile(t: IDBTransaction, id: string) {
 export function createIndexedDbStorage(
   factory: IDBFactory = indexedDB,
   name: string = DB_NAME,
-): MindStorage & FolderStorage & SyncStorage & LastSessionStorage & ShortcutSettingsStorage & PaletteStorage {
+): MindStorage & FolderStorage & FolderSyncStorage & SyncStorage & LastSessionStorage & ShortcutSettingsStorage & PaletteStorage {
   let database: Promise<IDBDatabase> | null = null
   const db = () => (database ??= openDatabase(factory, name))
 
@@ -131,8 +136,39 @@ export function createIndexedDbStorage(
         }
       }),
     listFolders: () => read<Folder[]>(FOLDERS, (s) => s.getAll()),
-    saveFolder: (folder) => write([FOLDERS], (t) => t.objectStore(FOLDERS).put(folder)),
-    deleteFolder: (id) => write([FOLDERS], (t) => t.objectStore(FOLDERS).delete(id)),
+    saveFolder: (folder) =>
+      write([FOLDERS, FOLDER_SYNC], (t) => {
+        t.objectStore(FOLDERS).put(folder)
+        const sync = t.objectStore(FOLDER_SYNC)
+        sync.get(folder.id).onsuccess = (e) => {
+          const record = (e.target as IDBRequest<FolderSyncRecord | undefined>).result
+          sync.put({ folderId: folder.id, base: record?.base, pending: true, deleted: false })
+        }
+      }),
+    deleteFolder: (id) =>
+      write([FOLDERS, FOLDER_SYNC], (t) => {
+        t.objectStore(FOLDERS).delete(id)
+        const sync = t.objectStore(FOLDER_SYNC)
+        sync.get(id).onsuccess = (e) => {
+          const record = (e.target as IDBRequest<FolderSyncRecord | undefined>).result
+          if (record?.base) sync.put({ ...record, pending: true, deleted: true })
+          else sync.delete(id)
+        }
+      }),
+    listFolderSyncRecords: () => read<FolderSyncRecord[]>(FOLDER_SYNC, (s) => s.getAll()),
+    markFolderSynced: (base) =>
+      write([FOLDERS, FOLDER_SYNC], (t) => {
+        t.objectStore(FOLDERS).get(base.id).onsuccess = (e) => {
+          const folder = (e.target as IDBRequest<Folder | undefined>).result
+          const pending = folder !== undefined && !sameFolder(folder, base)
+          t.objectStore(FOLDER_SYNC).put({ folderId: base.id, base, pending, deleted: false })
+        }
+      }),
+    forgetFolder: (id) =>
+      write([FOLDERS, FOLDER_SYNC], (t) => {
+        t.objectStore(FOLDERS).delete(id)
+        t.objectStore(FOLDER_SYNC).delete(id)
+      }),
     saveAsset: (asset) =>
       write([ASSETS, PENDING_ASSETS], (t) => {
         t.objectStore(ASSETS).put(asset)

@@ -1,3 +1,4 @@
+import { mergeOrganization } from './folders'
 import type { Canvas, MindFile, MindNode, Relation, Tag } from './model'
 import { relationsOf, removeDanglingRelations } from './relations'
 
@@ -184,6 +185,13 @@ export function mergeFile(base: MindFile | undefined, local: MindFile, remote: M
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
   }
   delete merged.tags
+  delete merged.folderId
+  delete merged.pinned
+  delete merged.organizedAt
+  const { folderId, pinned, organizedAt } = mergeOrganization(base, local, remote)
+  if (folderId !== undefined) merged.folderId = folderId
+  if (pinned) merged.pinned = true
+  if (organizedAt !== undefined) merged.organizedAt = organizedAt
   const tags = mergeTags(base, local, remote, mergedCanvases)
   if (Object.keys(tags).length > 0) merged.tags = tags
   return merged

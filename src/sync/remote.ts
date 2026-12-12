@@ -1,4 +1,4 @@
-import type { MindFile } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { ShortcutSettings } from '../core/shortcuts'
 import type { Asset } from '../storage/storage'
 
@@ -33,4 +33,16 @@ export interface ShortcutRemote {
   watchShortcutSettings(onChange: (settings: unknown) => void, onError: (error: Error) => void): () => void
   /** 以交易更新：update 收到雲端目前的內容，回傳要寫入的設定（undefined 表示不寫入）；離線時失敗 */
   updateShortcutSettings(update: (current: unknown) => ShortcutSettings | undefined): Promise<void>
+}
+
+/** 雲端的資料夾變動；saved 的內容尚未驗證 */
+export type FolderChange = { type: 'saved'; id: string; folder: unknown } | { type: 'deleted'; id: string }
+
+/** 雲端資料夾存取（資料夾同步使用） */
+export interface FolderRemote {
+  /** 監聽雲端資料夾：第一次回呼包含全部資料夾，之後只有變動；回傳取消監聽的函式 */
+  watchFolders(onChange: (changes: FolderChange[]) => void, onError: (error: Error) => void): () => void
+  /** 以交易更新資料夾：update 收到雲端目前的內容，回傳要寫入的版本（undefined 表示不寫入）；回傳寫入的版本，離線時失敗 */
+  updateFolder(id: string, update: (current: unknown) => Folder | undefined): Promise<Folder | undefined>
+  deleteFolder(id: string): Promise<void>
 }
