@@ -7,6 +7,8 @@ export interface AvailableActions {
   addChild: boolean
   addSibling: boolean
   delete: boolean
+  addRelation: boolean
+  connecting: boolean
   moveUp: boolean
   moveDown: boolean
   toggleCollapse: boolean
@@ -26,7 +28,9 @@ export function getAvailableActions(state: EditorState): AvailableActions {
   return {
     addChild: node !== undefined,
     addSibling: nonRoot,
-    delete: nonRoot,
+    delete: nonRoot || state.selectedRelationId !== null,
+    addRelation: node !== undefined && Object.keys(file.nodes).length > 1,
+    connecting: state.connecting,
     moveUp: index > 0,
     moveDown: index >= 0 && index < siblings.length - 1,
     toggleCollapse: nonRoot && node.children.length > 0,

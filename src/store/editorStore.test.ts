@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { addChild, createFile, replaceCanvas } from '../core/operations'
 import type { ClipNode } from '../core/clipboardTree'
 import { createEditorStore, currentCanvas, currentFile } from './editorStore'
+import { relationsOf } from '../core/relations'
 
 function setup() {
   const base = createFile('主題')
@@ -238,6 +239,62 @@ describe('editorStore', () => {
     expect(file(store).nodes[a].style.color).toBe('#e53e3e')
     store.undo()
     expect(file(store).nodes[a].style.color).toBeUndefined()
+  })
+
+  it('連線模式：點其他節點建立關聯線並選取它，可以一步復原', () => {
+    const { store, a, b } = setup()
+    store.select(a)
+    store.startConnecting()
+    expect(store.getState().connecting).toBe(true)
+    store.connectTo(a)
+    expect(store.getState().connecting).toBe(true)
+    expect(relationsOf(file(store))).toEqual({})
+    store.connectTo(b)
+    const [relation] = Object.values(relationsOf(file(store)))
+    expect(relation).toMatchObject({ sourceId: a, targetId: b })
+    expect(store.getState()).toMatchObject({ connecting: false, selectedId: null, selectedRelationId: relation.id })
+    store.undo()
+    expect(relationsOf(file(store))).toEqual({})
+    expect(store.getState().selectedRelationId).toBeNull()
+  })
+
+  it('取消連線模式不建立；沒有選取節點時不能進入', () => {
+    const { store, a } = setup()
+    store.select(null)
+    store.startConnecting()
+    expect(store.getState().connecting).toBe(false)
+    store.select(a)
+    store.startConnecting()
+    store.cancelConnecting()
+    expect(store.getState().connecting).toBe(false)
+    expect(store.getState().history.past).toHaveLength(0)
+  })
+
+  it('選取關聯線後刪除；選取節點會取消選取線', () => {
+    const { store, a, b } = setup()
+    store.select(a)
+    store.startConnecting()
+    store.connectTo(b)
+    const id = store.getState().selectedRelationId!
+    store.select(b)
+    expect(store.getState().selectedRelationId).toBeNull()
+    store.selectRelation(id)
+    expect(store.getState().selectedId).toBeNull()
+    store.deleteSelected()
+    expect(relationsOf(file(store))).toEqual({})
+    expect(file(store).nodes[a]).toBeDefined()
+  })
+
+  it('刪除節點時連到它的關聯線一起刪除，復原時一起恢復', () => {
+    const { store, a, b } = setup()
+    store.select(a)
+    store.startConnecting()
+    store.connectTo(b)
+    store.select(a)
+    store.deleteSelected()
+    expect(relationsOf(file(store))).toEqual({})
+    store.undo()
+    expect(Object.keys(relationsOf(file(store)))).toHaveLength(1)
   })
 
   it('previewStyle 立即更新畫面但不新增復原紀錄；setStyle 以預覽前為基準算一步', () => {

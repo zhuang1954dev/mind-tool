@@ -16,6 +16,9 @@ const SELECT_DIRECTIONS: Partial<Record<ShortcutAction, Direction>> = {
   selectRight: 'right',
 }
 
+/** 選取關聯線時有作用的動作 */
+const RELATION_ACTIONS = new Set<ShortcutAction>(['deleteNode', 'toggleAllCollapsed', 'undo', 'redo'])
+
 export function isTextInput(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, [contenteditable="true"]') !== null
 }
@@ -41,7 +44,21 @@ export function useShortcuts(
       const state = store.getState()
       if (state.editingId !== null) return
       const action = matchAction(shortcuts.getState(), 'node', comboFromEvent(e))
+      if (state.connecting) {
+        // 連線模式中只接受 Esc（取消）與復原／重做
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          store.cancelConnecting()
+        } else if (action === 'undo' || action === 'redo') {
+          e.preventDefault()
+          store.cancelConnecting()
+          if (action === 'undo') store.undo()
+          else store.redo()
+        }
+        return
+      }
       if (!action) return
+      if (state.selectedRelationId !== null && !RELATION_ACTIONS.has(action)) return
       e.preventDefault()
 
       const direction = SELECT_DIRECTIONS[action]
@@ -82,6 +99,9 @@ export function useShortcuts(
         }
         case 'toggleAllCollapsed':
           store.setAllCollapsed(!canSetAllCollapsed(currentCanvas(state), false))
+          break
+        case 'addRelation':
+          store.startConnecting()
           break
         case 'undo':
           store.undo()

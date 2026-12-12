@@ -1,3 +1,4 @@
+import { removeDanglingRelations } from './relations'
 import { contentEquals, normalizeContent, textContent } from './content'
 import { createId } from './id'
 import type { Canvas, Layout, MindFile, MindNode, NodeStyle, Segment } from './model'
@@ -157,7 +158,7 @@ export function deleteNode(
     children: parent.children.filter((id) => id !== nodeId),
     updatedAt: now,
   }
-  return withNodes(canvas, nodes, now)
+  return removeDanglingRelations(withNodes(canvas, nodes, now), now)
 }
 
 export function updateContent(

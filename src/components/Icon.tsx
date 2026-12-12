@@ -29,6 +29,7 @@ const PATHS = {
   zoomOut: 'M5 12h14',
   close: 'M6 6l12 12 M18 6L6 18',
   center: 'M12 3v4 M12 17v4 M3 12h4 M17 12h4 M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+  relation: 'M5 19C5 11 10 6 19 6 M15 3l4 3-4 3 M3 19h4',
   layout: 'M4 12h5 M9 12C12 12 12 6 15 6h5 M9 12C12 12 12 18 15 18h5',
 } as const
 

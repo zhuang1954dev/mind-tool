@@ -48,12 +48,44 @@ export interface MindNode {
   updatedAt: number
 }
 
+export interface Point {
+  x: number
+  y: number
+}
+
+/** 關聯線箭頭：無、指向目標、指向起點、雙向 */
+export type ArrowDirection = 'none' | 'target' | 'source' | 'both'
+
+export interface RelationStyle {
+  color?: string
+  arrow?: ArrowDirection
+  lineStyle?: BorderStyle
+}
+
+/** 同一張畫布上連接兩個節點的關聯線，和父子關係無關 */
+export interface Relation {
+  id: string
+  sourceId: string
+  targetId: string
+  /** 起點、終點把手相對於該端節點中心的位置；沒有時為自動弧線 */
+  sourceControl?: Point
+  targetControl?: Point
+  /** 線上的文字；空字串為沒有標籤 */
+  label: string
+  /** 標籤在線上的位置：0 為起點、1 為終點；沒有時在中間 */
+  labelPosition?: number
+  style: RelationStyle
+  updatedAt: number
+}
+
 /** 一張獨立的心智圖 */
 export interface Canvas {
   id: string
   title: string
   rootId: string
   nodes: Record<string, MindNode>
+  /** 關聯線，以 ID 為鍵；沒有關聯線時可省略 */
+  relations?: Record<string, Relation>
   layout: Layout
   updatedAt: number
 }
