@@ -10,7 +10,7 @@ import type { Rect, RelationCurve } from '../core/relationPath'
 import { arrowPath, controlFrom, curvePath, nearestT, pointAt, relationCurve } from '../core/relationPath'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
-import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
+import { centerAt, centerOn, easeViewport, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
 import { Icon } from './Icon'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
@@ -55,6 +55,8 @@ interface DropState {
 const CLICK_TOLERANCE = 3
 const DOUBLE_TAP_MS = 300
 const VISIBLE_MARGIN = 16
+/** 置中動畫的時間 */
+const CENTER_ANIMATION_MS = 200
 const CONTROLS_RESERVE = 56
 /** 按一下縮小／放大的倍率 */
 const ZOOM_STEP = 1.25
@@ -150,6 +152,22 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const gestureRef = useRef<Gesture | null>(null)
   const lastTapRef = useRef<{ id: string; time: number } | null>(null)
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 })
+  const viewportRef = useRef(viewport)
+  useLayoutEffect(() => {
+    viewportRef.current = viewport
+  })
+  const animationRef = useRef<number | null>(null)
+  const timerRef = useRef<number | null>(null)
+  /** 最近一次點選節點的時間 */
+  const clickSelectRef = useRef(-Infinity)
+  /** 停止置中動畫（含等待中的置中） */
+  const stopAnimation = useCallback(() => {
+    if (animationRef.current !== null) cancelAnimationFrame(animationRef.current)
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    animationRef.current = null
+    timerRef.current = null
+  }, [])
+  useEffect(() => stopAnimation, [stopAnimation])
   const [panning, setPanning] = useState(false)
   const [drop, setDrop] = useState<DropState | null>(null)
   /** session：每次進入編輯遞增，同一個節點重新進入編輯時也重建編輯器 */
@@ -196,6 +214,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       const gesture = gestureRef.current
       if (gesture?.kind !== 'drag' || gesture.pointerId !== pointerId || gesture.active) return
       gesture.active = true
+      stopAnimation()
       lastTapRef.current = null
       containerRef.current?.setPointerCapture(pointerId)
       navigator.vibrate?.(30)
@@ -265,14 +284,16 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const center = useCallback(() => {
     const el = containerRef.current
     if (!el) return
+    stopAnimation()
     setViewport((v) => ({ ...v, x: el.clientWidth / 2, y: el.clientHeight / 2 }))
-  }, [])
+  }, [stopAnimation])
 
   const percent = Math.round(viewport.scale * 100)
 
   const zoomStep = (factor: number) => {
     const el = containerRef.current
     if (!el) return
+    stopAnimation()
     setViewport((v) => zoomAt(v, factor, { x: el.clientWidth / 2, y: el.clientHeight / 2 }))
   }
 
@@ -301,6 +322,21 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     if (size.width > 0) onViewChange?.(viewCenter(viewport, size))
   }, [viewport, size, onViewChange])
 
+  /** 可見區域：扣掉手機底部面板與鍵盤 */
+  const visible: ViewSize = { width: size.width, height: Math.max(0, size.height - bottomInset) }
+  const [centerRequest, setCenterRequest] = useState<{ box: Rect; visible: ViewSize; selecting: boolean; editing: boolean } | null>(null)
+
+  // 選取或編輯的節點改變、可見區域改變時置中（進入編輯時縮放設為 100%）；掛載時只記下目前狀態，保留還原的畫面位置
+  const currentId = editingId ?? selectedId
+  const currentBox = currentId ? boxes[currentId] : undefined
+  const currentKey =
+    currentBox && size.width > 0 ? `${currentId}:${editingId ? 'edit' : 'select'}:${size.width}x${size.height}:${bottomInset}` : null
+  const [centeredKey, setCenteredKey] = useState<string | null | undefined>(undefined)
+  if (size.width > 0 && currentKey !== centeredKey) {
+    setCenteredKey(currentKey)
+    if (currentBox && centeredKey !== undefined) setCenterRequest({ box: currentBox, visible, selecting: !editingId, editing: !!editingId })
+  }
+
   // 跳轉連結後把目標節點移到畫面中央
   const { focusId } = state
   const focusRelation = focusId && !boxes[focusId] ? relationsOf(canvas)[focusId] : undefined
@@ -316,50 +352,55 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   if (focusId === null && centeredFocus !== null) setCenteredFocus(null)
   if (focusId !== null && focusId !== centeredFocus && focusBox && size.width > 0) {
     setCenteredFocus(focusId)
-    setViewport((v) => ({
-      ...v,
-      x: size.width / 2 - (focusBox.x + focusBox.width / 2) * v.scale,
-      y: size.height / 2 - (focusBox.y + focusBox.height / 2) * v.scale,
-    }))
+    setCenterRequest({ box: focusBox, visible, selecting: false, editing: false })
   }
   useEffect(() => {
     if (centeredFocus !== null) store.clearFocus()
   }, [centeredFocus, store])
 
-  // 進入編輯時把節點以 100% 放到畫面中央；手機鍵盤改變畫面大小時重新置中
-  const editBox = editingId ? boxes[editingId] : undefined
-  const editCenterKey =
-    editBox && size.width > 0 ? `${editingId}:${size.width}x${size.height}:${bottomInset}` : null
-  const [editCenteredKey, setEditCenteredKey] = useState<string | null>(null)
-  if (editCenterKey !== editCenteredKey) {
-    setEditCenteredKey(editCenterKey)
-    if (editBox) {
-      const visible = { width: size.width, height: size.height - bottomInset }
-      setViewport(centerOn(editBox, visible, 1))
+  // 點選節點後等雙擊的時間過去才置中，避免第二下點到移走的位置
+  useEffect(() => {
+    if (!centerRequest) return
+    stopAnimation()
+    const run = () => {
+      const from = viewportRef.current
+      const to = centerRequest.editing
+        ? centerOn(centerRequest.box, centerRequest.visible, 1)
+        : centerAt(from, centerRequest.box, centerRequest.visible)
+      const start = performance.now()
+      const step = (now: number) => {
+        const progress = (now - start) / CENTER_ANIMATION_MS
+        setViewport(easeViewport(from, to, progress))
+        animationRef.current = progress < 1 ? requestAnimationFrame(step) : null
+      }
+      animationRef.current = requestAnimationFrame(step)
     }
-  }
+    const wait = centerRequest.selecting ? Math.max(0, clickSelectRef.current + DOUBLE_TAP_MS - performance.now()) : 0
+    if (wait > 0) {
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null
+        run()
+      }, wait)
+    } else run()
+  }, [centerRequest, stopAnimation])
 
-  // 手機面板開著時，選取的關聯線（兩端節點的範圍）也移到面板上方
+  // 手機面板開著時，選取的關聯線（兩端節點的範圍）移到面板上方
   const revealRelation = !editingId && bottomInset > 0 && selectedRelationId ? relationsOf(canvas)[selectedRelationId] : undefined
   const revealEnds = revealRelation ? [boxes[revealRelation.sourceId], boxes[revealRelation.targetId]] : []
-  const revealId = editingId ?? (bottomInset > 0 ? (selectedRelationId ?? selectedId) : null)
-  const revealBox: Rect | undefined = revealRelation
-    ? revealEnds[0] && revealEnds[1]
+  const revealBox: Rect | undefined =
+    revealRelation && revealEnds[0] && revealEnds[1]
       ? curveBounds(revealEnds[0], revealEnds[1], relationCurve(revealEnds[0], revealEnds[1], revealRelation))
-      : undefined
-    : revealId
-      ? boxes[revealId]
       : undefined
   const revealKey =
     revealBox && size.width > 0
-      ? `${revealId}:${revealBox.y}:${revealBox.height}:${size.width}x${size.height}:${bottomInset}`
+      ? `${selectedRelationId}:${revealBox.y}:${revealBox.height}:${size.width}x${size.height}:${bottomInset}`
       : null
   const [revealedKey, setRevealedKey] = useState<string | null>(null)
   if (revealKey !== revealedKey) {
     setRevealedKey(revealKey)
     if (revealBox) {
-      const visible = { width: size.width, height: size.height - Math.max(CONTROLS_RESERVE, bottomInset) }
-      setViewport((v) => ensureVisible(v, revealBox, visible, VISIBLE_MARGIN))
+      const reveal = { width: size.width, height: size.height - Math.max(CONTROLS_RESERVE, bottomInset) }
+      setViewport((v) => ensureVisible(v, revealBox, reveal, VISIBLE_MARGIN))
     }
   }
 
@@ -368,6 +409,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      stopAnimation()
       const rect = el.getBoundingClientRect()
       const point = { x: e.clientX - rect.left, y: e.clientY - rect.top }
       setViewport((v) => zoomAt(v, Math.exp(-e.deltaY * 0.0015), point))
@@ -379,7 +421,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('gesturestart', preventGesture)
     }
-  }, [])
+  }, [stopAnimation])
 
   const localPoint = (e: ReactPointerEvent): Point => {
     const rect = containerRef.current!.getBoundingClientRect()
@@ -441,10 +483,12 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       if (e.pointerType === 'touch') startLongPress(e.pointerId)
     } else if (pointers.size === 2) {
       cancelLongPress()
+      stopAnimation()
       gestureRef.current = { kind: 'pinch', origin: viewport, from: firstTwoPointers() }
       setPanning(false)
     } else if (pointers.size === 1 && !target.closest('.mind-node')) {
       e.currentTarget.setPointerCapture(e.pointerId)
+      stopAnimation()
       gestureRef.current = {
         kind: 'pan',
         pointerId: e.pointerId,
@@ -501,6 +545,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           return
         }
         gesture.active = true
+        stopAnimation()
         e.currentTarget.setPointerCapture(e.pointerId)
       }
       const base = drop ?? startDrop(gesture)
@@ -588,6 +633,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     }
     if (store.getState().editingId === id) return
     commitEditing()
+    clickSelectRef.current = e.timeStamp
     store.select(id)
     const target = e.target as Element
     const assetId = target.closest<HTMLElement>('.mind-image')?.dataset.assetId
