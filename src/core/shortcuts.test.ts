@@ -27,9 +27,9 @@ const key = (code: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; a
 const defaults = DEFAULT_SHORTCUT_SETTINGS
 
 describe('快捷鍵', () => {
-  it('共 25 個動作，依情境分組', () => {
-    expect(SHORTCUTS).toHaveLength(25)
-    expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(15)
+  it('共 26 個動作，依情境分組', () => {
+    expect(SHORTCUTS).toHaveLength(26)
+    expect(SHORTCUTS.filter((s) => s.context === 'node')).toHaveLength(16)
     expect(SHORTCUTS.filter((s) => s.context === 'editing')).toHaveLength(9)
     expect(SHORTCUTS.filter((s) => s.context === 'formula')).toHaveLength(1)
   })

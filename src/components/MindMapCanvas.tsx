@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, Dispatch, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, SetStateAction } from 'react'
 import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
@@ -14,7 +14,11 @@ import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewp
 import { Icon } from './Icon'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
-import { nodeTags } from '../core/tags'
+import { nodeTags, sortedTags } from '../core/tags'
+import { isSearchActive, searchCanvas } from '../core/search'
+import { SearchBar } from './SearchBar'
+import type { SearchState } from './searchState'
+import { CLOSED_SEARCH } from './searchState'
 import { TagChips } from './TagChips'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing, registerEditAtEnd } from './editorBridge'
@@ -29,6 +33,7 @@ import type { LoadImage } from './imageUrl'
 import { NodeContent } from './NodeContent'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
+import { useShortcutKeys, withKey } from './shortcutKeys'
 
 type Gesture =
   | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
@@ -117,15 +122,29 @@ interface Props {
   initialView?: ViewCenter
   /** 點節點或關聯線的備註圖示時開啟備註面板 */
   onOpenNote?: () => void
+  search: SearchState
+  onSearchChange: Dispatch<SetStateAction<SearchState>>
 }
 
-export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange, initialView, onOpenNote }: Props) {
+export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange, initialView, onOpenNote, search, onSearchChange }: Props) {
   const state = useEditorState(store)
   const canvas = currentCanvas(state)
   const fileTags = currentFile(state).tags
   const tagsOfNode = (node: MindNode) => nodeTags(fileTags, node)
   const measure = useNodeMeasure(fileTags)
   const boxes = useMemo(() => computeLayout(canvas, measure), [canvas, measure])
+  const searching = isSearchActive(search.query)
+  // 搜尋結果依全部展開時的版面排序
+  const hits = useMemo(() => {
+    if (!searching) return []
+    const nodes = Object.fromEntries(Object.entries(canvas.nodes).map(([id, node]) => [id, node.collapsed ? { ...node, collapsed: false } : node]))
+    return searchCanvas(canvas, search.query, computeLayout({ ...canvas, nodes }, measure))
+  }, [canvas, measure, search.query, searching])
+  const hitIds = useMemo(() => new Set(hits.map((hit) => hit.id)), [hits])
+  const hitIndex = hits.findIndex((hit) => hit.id === search.currentId)
+  const dimmed = (id: string) => searching && !hitIds.has(id)
+  const currentHit = hitIndex >= 0 ? search.currentId : null
+  const searchTitle = withKey('搜尋', useShortcutKeys(), 'search')
   const containerRef = useRef<HTMLDivElement>(null)
   const pointersRef = useRef(new Map<number, Point>())
   const gestureRef = useRef<Gesture | null>(null)
@@ -228,7 +247,18 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     store.selectRelation(id)
   }
 
-  useShortcuts(store, boxes, startEditingAtEnd, startLabelEditing)
+  const openSearch = useCallback(
+    () => onSearchChange((prev) => ({ ...prev, open: true, focusRequest: prev.focusRequest + 1 })),
+    [onSearchChange],
+  )
+  const jumpSearch = (offset: 1 | -1) => {
+    if (hits.length === 0) return
+    const next = hitIndex < 0 ? (offset > 0 ? 0 : hits.length - 1) : (hitIndex + offset + hits.length) % hits.length
+    onSearchChange((prev) => ({ ...prev, currentId: hits[next].id }))
+    store.reveal(hits[next])
+  }
+
+  useShortcuts(store, boxes, startEditingAtEnd, startLabelEditing, openSearch)
   // 頂端列加入公式、圖片時以同樣方式進入編輯
   useEffect(() => registerEditAtEnd(startEditingAtEnd))
 
@@ -273,7 +303,15 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
 
   // 跳轉連結後把目標節點移到畫面中央
   const { focusId } = state
-  const focusBox = focusId ? boxes[focusId] : undefined
+  const focusRelation = focusId && !boxes[focusId] ? relationsOf(canvas)[focusId] : undefined
+  const focusEnds = focusRelation ? [boxes[focusRelation.sourceId], boxes[focusRelation.targetId]] : []
+  const focusPoint =
+    focusRelation && focusEnds[0] && focusEnds[1]
+      ? pointAt(relationCurve(focusEnds[0], focusEnds[1], focusRelation), focusRelation.labelPosition ?? 0.5)
+      : undefined
+  const focusBox: Rect | undefined = focusId
+    ? (boxes[focusId] ?? (focusPoint ? { ...focusPoint, width: 0, height: 0 } : undefined))
+    : undefined
   const [centeredFocus, setCenteredFocus] = useState<string | null>(null)
   if (focusId === null && centeredFocus !== null) setCenteredFocus(null)
   if (focusId !== null && focusId !== centeredFocus && focusBox && size.width > 0) {
@@ -577,14 +615,18 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     return `mind-node absolute box-border cursor-default px-3 py-1.5 text-center whitespace-pre [&_.mind-image]:cursor-zoom-in ${border} ${borderColor} ${background} ${radius} ${color}`
   }
 
-  const nodeState = (id: string) =>
+  const nodeState = (id: string) => nodeOutline(id) + (dimmed(id) && drop?.nodeId !== id ? ' opacity-30' : '')
+
+  const nodeOutline = (id: string) =>
     drop?.target?.parentId === id
       ? ' outline-2 outline-offset-3 outline-dashed outline-accent'
       : drop?.nodeId === id
         ? ' opacity-50 outline-2 outline-offset-2 outline-dashed outline-muted'
-        : id === selectedId
-          ? ' outline-2 outline-offset-2 outline-accent'
-          : ''
+        : id === currentHit
+          ? ' outline-3 outline-offset-2 outline-warn-line'
+          : id === selectedId
+            ? ' outline-2 outline-offset-2 outline-accent'
+            : ''
 
   const nodeStyle = (id: string, x: number, y: number) => {
     const node = canvas.nodes[id]
@@ -644,7 +686,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         const fill = color ? '' : selected ? 'fill-accent' : 'fill-muted'
         const dash = DASH[lineStyle]
         return (
-          <g key={relation.id} data-relation-id={relation.id}>
+          <g key={relation.id} data-relation-id={relation.id} className={dimmed(relation.id) ? 'opacity-30' : undefined}>
             <path
               className={`fill-none ${stroke} ${selected ? 'stroke-3' : 'stroke-2'}`}
               style={{ stroke: color, strokeDasharray: dash, strokeLinecap: lineStyle === 'dotted' ? 'round' : undefined }}
@@ -691,7 +733,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             data-relation-id={relation.id}
             className={`mind-relation-label absolute -translate-1/2 cursor-pointer rounded-sm bg-surface px-1 text-center text-13 leading-5 whitespace-pre ${
               relation.id === selectedRelationId ? 'text-accent-strong' : 'text-muted'
-            }`}
+            }${relation.id === currentHit ? ' outline-3 outline-offset-1 outline-warn-line' : dimmed(relation.id) ? ' opacity-30' : ''}`}
             style={{ left: at.x, top: at.y }}
             onDoubleClick={() => {
               if (!store.getState().connecting) startLabelEditing(relation.id)
@@ -908,6 +950,30 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           <span className="hidden mobile:inline">{percent}%</span>
         </button>
       </div>
+      {search.open ? (
+        <SearchBar
+          query={search.query}
+          tags={sortedTags(currentFile(state))}
+          count={searching ? hits.length : null}
+          index={hitIndex >= 0 ? hitIndex : null}
+          focusRequest={search.focusRequest}
+          onQueryChange={(query) => onSearchChange((prev) => ({ ...prev, query }))}
+          onNext={() => jumpSearch(1)}
+          onPrev={() => jumpSearch(-1)}
+          onClose={() => onSearchChange(CLOSED_SEARCH)}
+        />
+      ) : (
+        <button
+          type="button"
+          aria-label="搜尋"
+          title={searchTitle}
+          className="mind-controls absolute top-3 right-3 flex size-10 cursor-pointer items-center justify-center rounded-xl border border-line-soft bg-white p-0 text-icon shadow-controls hover:bg-hover mobile:top-2 mobile:right-2"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={openSearch}
+        >
+          <Icon name="search" size={18} />
+        </button>
+      )}
       {connecting && (
         <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3">
           <div className="rounded-lg bg-ink-soft px-4 py-2 text-14 text-white shadow-toast">點選要連到的節點（點空白處或按 Esc 取消）</div>

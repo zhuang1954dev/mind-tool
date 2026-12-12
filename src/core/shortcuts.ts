@@ -17,6 +17,7 @@ export type ShortcutAction =
   | 'addRelation'
   | 'undo'
   | 'redo'
+  | 'search'
   | 'finishEditing'
   | 'newLine'
   | 'indent'
@@ -55,6 +56,7 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'addRelation', context: 'node', label: '新增關聯線', defaults: ['Alt+L'] },
   { action: 'undo', context: 'node', label: '復原', defaults: ['Mod+Z'] },
   { action: 'redo', context: 'node', label: '重做', defaults: ['Mod+Shift+Z'] },
+  { action: 'search', context: 'node', label: '搜尋', defaults: ['Mod+F'] },
   { action: 'finishEditing', context: 'editing', label: '結束編輯', defaults: ['Mod+Enter'] },
   { action: 'newLine', context: 'editing', label: '換行', defaults: ['Enter'] },
   { action: 'indent', context: 'editing', label: '增加縮排', defaults: ['Tab'] },

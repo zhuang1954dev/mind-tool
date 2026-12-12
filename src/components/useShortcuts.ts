@@ -17,29 +17,32 @@ const SELECT_DIRECTIONS: Partial<Record<ShortcutAction, Direction>> = {
 }
 
 /** 選取關聯線時有作用的動作 */
-const RELATION_ACTIONS = new Set<ShortcutAction>(['startEditing', 'deleteNode', 'toggleAllCollapsed', 'undo', 'redo'])
+const RELATION_ACTIONS = new Set<ShortcutAction>(['startEditing', 'deleteNode', 'toggleAllCollapsed', 'undo', 'redo', 'search'])
 
 export function isTextInput(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, [contenteditable="true"]') !== null
 }
 
-/** startEditingAtEnd：進入編輯並把游標放在內容最後 */
+/** startEditingAtEnd：進入編輯並把游標放在內容最後；openSearch：開啟搜尋列 */
 export function useShortcuts(
   store: EditorStore,
   boxes: Record<string, NodeBox>,
   startEditingAtEnd: (id: string) => void,
   startLabelEditing: (relationId: string) => void,
+  openSearch: () => void,
 ) {
   const shortcuts = useShortcutStore()
   const boxesRef = useRef(boxes)
   const startRef = useRef(startEditingAtEnd)
   const labelRef = useRef(startLabelEditing)
+  const searchRef = useRef(openSearch)
 
   useEffect(() => {
     boxesRef.current = boxes
     startRef.current = startEditingAtEnd
     labelRef.current = startLabelEditing
-  }, [boxes, startEditingAtEnd, startLabelEditing])
+    searchRef.current = openSearch
+  }, [boxes, startEditingAtEnd, startLabelEditing, openSearch])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -112,6 +115,9 @@ export function useShortcuts(
           break
         case 'redo':
           store.redo()
+          break
+        case 'search':
+          searchRef.current()
           break
       }
     }
