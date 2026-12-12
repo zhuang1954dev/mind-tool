@@ -7,6 +7,7 @@ import { canvasWithinLimit } from '../core/nodeLimit'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
+import { addRelation, deleteRelation, relationsOf } from '../core/relations'
 
 /** 新畫布與新檔案的根節點文字 */
 export const NEW_ROOT_TEXT = '中心主題'
@@ -16,6 +17,10 @@ export interface EditorState {
   /** 目前顯示的畫布；切換畫布不算修改，不納入復原紀錄 */
   canvasId: string
   selectedId: string | null
+  /** 選取的關聯線；和 selectedId 不會同時有值 */
+  selectedRelationId: string | null
+  /** 連線模式：從選取的節點連出關聯線，等待點選目標節點 */
+  connecting: boolean
   editingId: string | null
   /** 要移到畫面中央的節點（跳轉連結後設定，畫布置中後清除） */
   focusId: string | null
@@ -32,7 +37,14 @@ export interface EditorStore {
   stopEditing(): void
   addChild(): void
   addSibling(): void
+  /** 刪除選取的節點（含分支與連到它們的關聯線）或選取的關聯線 */
   deleteSelected(): void
+  selectRelation(id: string): void
+  /** 從選取的節點進入連線模式 */
+  startConnecting(): void
+  cancelConnecting(): void
+  /** 連線模式中點選目標節點：建立關聯線並選取它；點自己時不建立，仍在連線模式 */
+  connectTo(targetId: string): void
   /** 貼上分支為 parentId 的子節點並選取第一個 */
   pasteChildren(parentId: string, trees: ClipNode[]): void
   /** 以新的節點樹取代目前畫布（一步復原）；超過節點上限時不套用並回傳 false */
@@ -134,6 +146,8 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     history: history.createHistory(file),
     canvasId: file.canvases[0].id,
     selectedId: file.canvases[0].rootId,
+    selectedRelationId: null,
+    connecting: false,
     editingId: null,
     focusId: null,
   }
@@ -150,9 +164,18 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     selectedId = state.selectedId,
     editingId: string | null = null,
     canvasId = state.canvasId,
+    selectedRelationId: string | null = null,
   ) => {
     previewBase = null
-    setState({ history: history.commit(state.history, next), canvasId, selectedId, editingId, focusId: state.focusId })
+    setState({
+      history: history.commit(state.history, next),
+      canvasId,
+      selectedId,
+      selectedRelationId,
+      connecting: false,
+      editingId,
+      focusId: state.focusId,
+    })
   }
 
   const canvas = () => currentCanvas(state)
@@ -181,8 +204,19 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     if (h === state.history) return
     previewBase = null
     const target = canvasAfterHistoryMove(state.history.present, h.present, state.canvasId)
-    const selectedId = target.id === state.canvasId ? keepSelection(target, state.selectedId) : target.rootId
-    setState({ history: h, canvasId: target.id, selectedId, editingId: null, focusId: null })
+    const sameCanvas = target.id === state.canvasId
+    const relationId =
+      sameCanvas && state.selectedRelationId && relationsOf(target)[state.selectedRelationId] ? state.selectedRelationId : null
+    const selectedId = relationId ? null : sameCanvas ? keepSelection(target, state.selectedId) : target.rootId
+    setState({
+      history: h,
+      canvasId: target.id,
+      selectedId,
+      selectedRelationId: relationId,
+      connecting: false,
+      editingId: null,
+      focusId: null,
+    })
   }
 
   return {
@@ -192,11 +226,28 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       return () => listeners.delete(listener)
     },
     select(id) {
-      if (id === state.selectedId && state.editingId === null) return
-      setState({ ...state, selectedId: id, editingId: null })
+      if (id === state.selectedId && state.editingId === null && state.selectedRelationId === null && !state.connecting) return
+      setState({ ...state, selectedId: id, selectedRelationId: null, connecting: false, editingId: null })
     },
     startEditing(id) {
-      setState({ ...state, selectedId: id, editingId: id })
+      setState({ ...state, selectedId: id, selectedRelationId: null, connecting: false, editingId: id })
+    },
+    selectRelation(id) {
+      if (!relationsOf(canvas())[id]) return
+      setState({ ...state, selectedId: null, selectedRelationId: id, connecting: false, editingId: null })
+    },
+    startConnecting() {
+      if (!state.selectedId || state.connecting) return
+      setState({ ...state, connecting: true, editingId: null })
+    },
+    cancelConnecting() {
+      if (state.connecting) setState({ ...state, connecting: false })
+    },
+    connectTo(targetId) {
+      const { selectedId } = state
+      if (!state.connecting || !selectedId || targetId === selectedId) return
+      const { canvas: next, relationId } = addRelation(canvas(), selectedId, targetId)
+      if (relationId) apply(ops.replaceCanvas(currentFile(state), next), null, null, state.canvasId, relationId)
     },
     stopEditing,
     addChild() {
@@ -213,8 +264,12 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       if (nodeId) applyCanvas(next, nodeId, nodeId)
     },
     deleteSelected() {
-      const { selectedId } = state
+      const { selectedId, selectedRelationId } = state
       const current = canvas()
+      if (selectedRelationId) {
+        applyCanvas(deleteRelation(current, selectedRelationId), null)
+        return
+      }
       if (!selectedId || selectedId === current.rootId || !current.nodes[selectedId]) return
       applyCanvas(ops.deleteNode(current, selectedId), nextSelectionAfterDelete(current, selectedId))
     },
@@ -283,7 +338,7 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     switchCanvas(canvasId) {
       const target = ops.findCanvas(currentFile(state), canvasId)
       if (!target || canvasId === state.canvasId) return
-      setState({ ...state, canvasId, selectedId: target.rootId, editingId: null })
+      setState({ ...state, canvasId, selectedId: target.rootId, selectedRelationId: null, connecting: false, editingId: null })
     },
     addCanvas() {
       const { file: next, canvasId } = ops.addCanvas(currentFile(state), NEW_ROOT_TEXT)
@@ -308,17 +363,19 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       const target = ops.findCanvas(currentFile(state), canvasId)
       if (!target) return 'missing-canvas'
       if (nodeId && !target.nodes[nodeId]) {
-        setState({ ...state, canvasId, selectedId: target.rootId, editingId: null, focusId: target.rootId })
+        setState({ ...state, canvasId, selectedId: target.rootId, selectedRelationId: null, connecting: false, editingId: null, focusId: target.rootId })
         return 'missing-node'
       }
       const focusId = nodeId ?? target.rootId
       const expanded = ops.expandAncestors(target, focusId)
-      if (expanded === target) setState({ ...state, canvasId, selectedId: focusId, editingId: null, focusId })
+      if (expanded === target) setState({ ...state, canvasId, selectedId: focusId, selectedRelationId: null, connecting: false, editingId: null, focusId })
       else {
         setState({
           history: history.commit(state.history, ops.replaceCanvas(currentFile(state), expanded)),
           canvasId,
           selectedId: focusId,
+          selectedRelationId: null,
+          connecting: false,
           editingId: null,
           focusId,
         })
@@ -341,6 +398,8 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
         history: history.createHistory(next),
         canvasId: first.id,
         selectedId: first.rootId,
+        selectedRelationId: null,
+        connecting: false,
         editingId: null,
         focusId: null,
       })
@@ -349,7 +408,15 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       const target = ops.findCanvas(next, state.canvasId) ?? next.canvases[0]
       const selectedId = state.selectedId && target.nodes[state.selectedId] ? state.selectedId : target.rootId
       previewBase = null
-      setState({ history: history.createHistory(next), canvasId: target.id, selectedId, editingId: null, focusId: null })
+      setState({
+        history: history.createHistory(next),
+        canvasId: target.id,
+        selectedId,
+        selectedRelationId: null,
+        connecting: false,
+        editingId: null,
+        focusId: null,
+      })
     },
     setTitle(title) {
       const present = ops.renameFile(state.history.present, title)
