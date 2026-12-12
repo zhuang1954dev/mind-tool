@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { contentEquals, normalizeContent, plainText } from '../core/content'
+import { contentEquals, normalizeContent, plainText, removeSegment, resizeImage } from '../core/content'
 import { formatLink } from '../core/linkSyntax'
 import type { Segment } from '../core/model'
 import { formulaToText, textToFormula } from '../core/plainTextFormula'
@@ -26,6 +26,9 @@ import {
 } from './editorBridge'
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import { EditToolbar } from './EditToolbar'
+import { ImagePreview } from './ImagePreview'
+import { ImageTools } from './ImageTools'
+import { clickedImage } from './clickedImage'
 import { LinkDialog } from './LinkDialog'
 import { isMobile } from './mobile'
 import { ModeSwitch } from './ModeSwitch'
@@ -50,6 +53,8 @@ export function EditPanel({ store, session, content: initial, tabs }: Props) {
   const [mode, saveMode] = usePanelMode()
   const [content, setContent] = useState(() => currentDraft() ?? initial)
   const [styleOpen, setStyleOpen] = useState(false)
+  const [imageAt, setImageAt] = useState<number | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
   const state = useEditorState(store)
   const node = state.editingId ? currentCanvas(state).nodes[state.editingId] : undefined
 
@@ -62,6 +67,9 @@ export function EditPanel({ store, session, content: initial, tabs }: Props) {
   }
 
   const modes = <ModeSwitch mode={mode} onChange={setMode} />
+  const picked = imageAt === null ? undefined : content[imageAt]
+  /** 渲染結果中調整圖片：改變編輯中的內容，節點與原始碼跟著更新，結束編輯時一起保存 */
+  const changeContent = (next: Segment[]) => publishDraft(next, {})
 
   return (
     <SidePanel ref={ref} title="編輯" onClose={commitEditing} headerExtra={modes} panel="edit" keepFocus fullScreenOnMobile mobileTitle={tabs}>
@@ -71,8 +79,9 @@ export function EditPanel({ store, session, content: initial, tabs }: Props) {
           target={inputEditor}
           saveImage={session.saveImage}
           style={{ open: styleOpen, onToggle: () => setStyleOpen((open) => !open) }}
+          formulaRequests
         />
-        <div className="flex min-h-0 flex-1 mobile:flex-col">
+        <div className="relative flex min-h-0 flex-1 mobile:flex-col">
           {mode !== 'render' && (
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
               <SourceEditor store={store} session={session} initial={content} />
@@ -81,14 +90,29 @@ export function EditPanel({ store, session, content: initial, tabs }: Props) {
           {mode !== 'source' && (
             <div
               aria-label="渲染結果"
-              className={`box-border min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink mobile:text-16 [overflow-wrap:anywhere] ${
+              className={`box-border min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink mobile:text-16 [overflow-wrap:anywhere] [&_.mind-image]:cursor-pointer ${
                 mode === 'both' ? 'border-l border-l-divider mobile:border-t mobile:border-l-0 mobile:border-t-divider' : ''
               }`}
+              onClick={(e) => setImageAt(clickedImage(e.currentTarget, e.target, content))}
             >
               {content.length > 0 ? <NodeContent content={content} loadImage={session.loadImage} /> : <span className="text-faint">（空白）</span>}
             </div>
           )}
+          {imageAt !== null && picked?.type === 'image' && mode !== 'source' && (
+            <ImageTools
+              key={imageAt}
+              image={picked}
+              onResize={(width) => changeContent(resizeImage(content, imageAt, width))}
+              onPreview={() => setPreview(picked.assetId)}
+              onDelete={() => {
+                setImageAt(null)
+                changeContent(removeSegment(content, imageAt))
+              }}
+              onClose={() => setImageAt(null)}
+            />
+          )}
         </div>
+        {preview && <ImagePreview assetId={preview} loadImage={session.loadImage} onClose={() => setPreview(null)} />}
         {styleOpen && (
           <div
             aria-label="節點樣式"
@@ -153,8 +177,15 @@ function SourceEditor({ store, session, initial }: SourceProps) {
       release = focusEditor(actions)
     }
     el.addEventListener('focus', onFocus)
-    // 手機在面板輸入：開啟時游標放在內容最後
-    if (isMobile()) actions.focus()
+    // 手機在面板輸入：開啟時游標放在內容最後（先放好選取範圍，取得焦點時才不會跑到開頭）
+    if (isMobile()) {
+      const end = document.createRange()
+      end.selectNodeContents(el)
+      end.collapse(false)
+      window.getSelection()?.removeAllRanges()
+      window.getSelection()?.addRange(end)
+      actions.focus()
+    }
     return () => {
       document.removeEventListener('selectionchange', actions.saveSelection)
       el.removeEventListener('focus', onFocus)

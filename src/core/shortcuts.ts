@@ -1,4 +1,4 @@
-/** 快捷鍵作用的情境：未編輯（已選取節點）、編輯中、公式面板 */
+/** 快捷鍵作用的情境：未編輯（已選取節點）、編輯中、公式小視窗 */
 export type ShortcutContext = 'node' | 'editing' | 'formula'
 
 export type ShortcutAction =
@@ -70,7 +70,7 @@ export const SHORTCUTS: ShortcutDefinition[] = [
 export const CONTEXT_LABELS: Record<ShortcutContext, string> = {
   node: '未編輯（已選取節點）',
   editing: '編輯中',
-  formula: '公式面板',
+  formula: '公式小視窗',
 }
 
 /** 使用者的設定：只存改過的動作，其餘使用預設 */
@@ -119,7 +119,7 @@ const MODIFIER_CODES = new Set([
 
 const RESERVED = new Set(['Mod+C', 'Mod+X', 'Mod+V'])
 
-/** 不會輸入字元的按鍵：編輯中與公式面板可以不加修飾鍵 */
+/** 不會輸入字元的按鍵：編輯中與公式小視窗可以不加修飾鍵 */
 const NON_CHARACTER = /^(Enter|Tab|Backspace|Delete|Escape|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Insert|F\d{1,2})$/
 
 function keyName(code: string): string {

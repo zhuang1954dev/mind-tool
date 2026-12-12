@@ -15,7 +15,7 @@ import { Icon } from './Icon'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import { commitEditing } from './editorBridge'
+import { commitEditing, registerEditAtEnd } from './editorBridge'
 import type { ContentPos } from './contentDom'
 import { contentPosAt } from './contentDom'
 import { ImagePreview } from './ImagePreview'
@@ -225,6 +225,8 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   }
 
   useShortcuts(store, boxes, startEditingAtEnd, startLabelEditing)
+  // 頂端列加入公式、圖片時以同樣方式進入編輯
+  useEffect(() => registerEditAtEnd(startEditingAtEnd))
 
   const center = useCallback(() => {
     const el = containerRef.current

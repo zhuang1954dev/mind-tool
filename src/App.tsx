@@ -10,8 +10,6 @@ import { ShortcutSettingsDialog } from './components/ShortcutSettingsDialog'
 import { PaletteSettingsDialog } from './components/PaletteSettingsDialog'
 import { PaletteStoreContext } from './components/paletteContext'
 import { Sidebar } from './components/Sidebar'
-import { FormulaPanel } from './components/FormulaPanel'
-import { ImagePanel } from './components/ImagePanel'
 import { EditPanel } from './components/EditPanel'
 import { commitEditing, focusNodeEditor } from './components/editorBridge'
 import type { SideView } from './components/SideSwitch'
@@ -273,12 +271,6 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
                   />
                 )}
                 {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
-                {panel === 'formula' && (
-                  <FormulaPanel store={store} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />
-                )}
-                {panel === 'image' && (
-                  <ImagePanel store={store} session={session} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />
-                )}
               </div>
             )}
           </div>

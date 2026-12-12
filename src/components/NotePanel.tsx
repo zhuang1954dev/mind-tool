@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
-import { plainText } from '../core/content'
+import { plainText, removeSegment, resizeImage } from '../core/content'
 import type { Segment } from '../core/model'
 import { noteOf } from '../core/note'
 import { relationsOf } from '../core/relations'
@@ -13,6 +13,8 @@ import type { ContentEditorActions } from './contentEditor'
 import { EditToolbar } from './EditToolbar'
 import { followLink, PREVIEW_DELAY_MS } from './followLink'
 import { ImagePreview } from './ImagePreview'
+import { ImageTools } from './ImageTools'
+import { clickedImage } from './clickedImage'
 import { NodeContent } from './NodeContent'
 import { ModeSwitch } from './ModeSwitch'
 import { NoteEditor } from './NoteEditor'
@@ -110,6 +112,8 @@ function NoteBody({ note, store, session, mode, onSave, onClose }: BodyProps) {
   const [draft, setDraft] = useState(note)
   const [shown, setShown] = useState(note)
   const [preview, setPreview] = useState<string | null>(null)
+  const [imageAt, setImageAt] = useState<number | null>(null)
+  const picked = imageAt === null ? undefined : draft[imageAt]
   // 備註在編輯器以外改變（例如復原）時，渲染結果跟著更新
   if (shown !== note) {
     setShown(note)
@@ -122,23 +126,26 @@ function NoteBody({ note, store, session, mode, onSave, onClose }: BodyProps) {
   }
   useEffect(() => cancelTimer, [])
 
+  /** 點圖片開啟圖片調整；點連結跳轉 */
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    const target = e.target as Element
-    const assetId = target.closest<HTMLElement>('.mind-image')?.dataset.assetId
-    const href = target.closest<HTMLElement>('.mind-link')?.dataset.href
+    const image = clickedImage(e.currentTarget, e.target, draft)
     cancelTimer()
-    if (!assetId && !href) return
+    if (image !== null) {
+      setImageAt(image)
+      return
+    }
+    const href = (e.target as Element).closest<HTMLElement>('.mind-link')?.dataset.href
+    if (!href) return
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
-      if (assetId) setPreview(assetId)
-      else if (href) followLink(store, href)
+      followLink(store, href)
     }, PREVIEW_DELAY_MS)
   }
 
   return (
     <div className="flex h-full flex-col">
       {mode !== 'render' && <EditToolbar target={() => editorRef.current} saveImage={session.saveImage} />}
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 mobile:flex-col">
         {mode !== 'render' && (
           <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
             <NoteEditor
@@ -156,7 +163,7 @@ function NoteBody({ note, store, session, mode, onSave, onClose }: BodyProps) {
         {mode !== 'source' && (
           <div
             aria-label="備註（渲染結果）"
-            className={`box-border min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink select-text mobile:text-16 [overflow-wrap:anywhere] [&_.mind-image]:cursor-zoom-in ${
+            className={`box-border min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink select-text mobile:text-16 [overflow-wrap:anywhere] [&_.mind-image]:cursor-pointer ${
               mode === 'both' ? 'border-l border-l-divider bg-surface mobile:border-t mobile:border-l-0 mobile:border-t-divider' : ''
             }`}
             onClick={onClick}
@@ -169,6 +176,19 @@ function NoteBody({ note, store, session, mode, onSave, onClose }: BodyProps) {
               <span className="text-faint">{mode === 'render' ? '沒有備註' : '（空白）'}</span>
             )}
           </div>
+        )}
+        {imageAt !== null && picked?.type === 'image' && mode !== 'source' && (
+          <ImageTools
+            key={imageAt}
+            image={picked}
+            onResize={(width) => onSave(resizeImage(draft, imageAt, width))}
+            onPreview={() => setPreview(picked.assetId)}
+            onDelete={() => {
+              setImageAt(null)
+              onSave(removeSegment(draft, imageAt))
+            }}
+            onClose={() => setImageAt(null)}
+          />
         )}
       </div>
       {preview && <ImagePreview assetId={preview} loadImage={session.loadImage} onClose={() => setPreview(null)} />}
