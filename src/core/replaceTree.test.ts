@@ -3,6 +3,7 @@ import type { ClipNode } from './clipboardTree'
 import { extractTree } from './clipboardTree'
 import type { Canvas } from './model'
 import { addChild, createCanvas, setCollapsed, setStyle, updateContent } from './operations'
+import { addRelation, relationsOf } from './relations'
 import { replaceTree } from './replaceTree'
 
 const node = (label: string, children: ClipNode[] = []): ClipNode => ({
@@ -106,5 +107,24 @@ describe('循環資料（#140）', () => {
     const canvas = cyclic()
     const result = replaceTree(canvas, node('根', [node('甲')]), 100)
     expect(Object.keys(result.nodes)).toHaveLength(2)
+  })
+})
+
+describe('關聯線（#175）', () => {
+  it('套用後兩端節點都還在的線保留，有一端被移除的線刪除', () => {
+    const { file, a, a1, b } = sample()
+    const keep = addRelation(file, a, b, 100)
+    const drop = addRelation(keep.canvas, a1, b, 100)
+    // 改掉乙的文字並移除甲一：甲、乙依位置沿用原 ID
+    const next = replaceTree(drop.canvas, node('根', [node('甲'), node('乙改')]), 200)
+    const relations = relationsOf(next)
+    expect(Object.keys(relations)).toEqual([keep.relationId])
+    expect(next.nodes[b]).toBeDefined()
+  })
+
+  it('內容沒有變化時線不變', () => {
+    const { file, a, b } = sample()
+    const linked = addRelation(file, a, b, 100).canvas
+    expect(replaceTree(linked, extractTree(linked, linked.rootId)!, 200)).toBe(linked)
   })
 })
