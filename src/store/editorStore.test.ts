@@ -219,6 +219,19 @@ describe('editorStore', () => {
     expect(store.getState().history.past).toHaveLength(0)
   })
 
+  it('organize 修改所屬資料夾與釘選但不新增復原紀錄，復原、重做後仍保持', () => {
+    const { store, a } = setup()
+    store.select(a)
+    store.addChild()
+    store.organize((file) => ({ ...file, folderId: 'f1', pinned: true, organizedAt: 500 }))
+    expect(currentFile(store.getState())).toMatchObject({ folderId: 'f1', pinned: true })
+    expect(store.getState().history.past).toHaveLength(1)
+    store.undo()
+    expect(currentFile(store.getState())).toMatchObject({ folderId: 'f1', pinned: true, organizedAt: 500 })
+    store.redo()
+    expect(currentFile(store.getState())).toMatchObject({ folderId: 'f1', pinned: true })
+  })
+
   it('setLayout 切換版面，可以復原；相同版面不新增紀錄', () => {
     const { store } = setup()
     store.setLayout('mindmap')

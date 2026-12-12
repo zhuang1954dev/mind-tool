@@ -45,6 +45,7 @@ import {
   createFirestoreShortcutRemote,
 } from './sync/firestoreRemote'
 import { createFolderSync } from './sync/folderSync'
+import { createFolderSession } from './store/folderSession'
 import { connectSettingsSync } from './sync/settingsSync'
 import { parsePalette } from './core/palette'
 import { createPaletteStore } from './store/paletteStore'
@@ -80,6 +81,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   )
   const [folderSync] = useState(() => (uid ? createFolderSync(local, createFirestoreFolderRemote(firestore, uid)) : null))
   const [session] = useState(() => createFileSession(store, engine?.storage ?? local))
+  const [folders] = useState(() => createFolderSession(folderSync?.storage ?? local, session))
   const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [shortcuts] = useState(() => createShortcutStore(local))
   const [status, setStatus] = useState<Status>('syncing')
@@ -248,6 +250,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
         <Sidebar
           store={store}
           session={session}
+          folders={folders}
           account={account}
           collapsed={collapsed}
           onToggleCollapsed={() => setCollapsed((value) => !value)}

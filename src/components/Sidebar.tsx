@@ -5,29 +5,29 @@ import { fileWithinLimit, NODE_LIMIT_TEXT } from '../core/nodeLimit'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
+import type { FolderSession } from '../store/folderSession'
 import { useEditorState } from '../store/useEditor'
+import type { Folder } from '../core/model'
 import type { FileSummary } from '../storage/storage'
+import { createFolderExpandedStorage } from '../storage/folderExpanded'
 import { downloadBlob } from '../export/download'
 import { exportFileName } from '../export/fileName'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
 import { addCanvas, deleteCanvas, renameCanvas, switchCanvas } from './canvasActions'
 import { commitEditing } from './editorBridge'
-import { TIME_FORMAT } from './fileTime'
+import { FileList } from './FileList'
+import { DeleteFolderDialog, FolderColorDialog } from './FolderDialogs'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
 import type { IconName } from './Icon'
 import { ItemMenu } from './ItemMenu'
 import { showToast } from './toast'
+import { rowButton, rowClass } from './ui'
 
 /** 背景同步可能新增或刪除其他檔案，側欄開著時定期重新讀取清單 */
 const LIST_REFRESH_INTERVAL = 10_000
 
-const rowClass = (current: boolean) =>
-  `box-border flex min-h-9 w-full items-center gap-1 rounded-lg pl-2.5 mobile:min-h-11 ${
-    current ? 'bg-sidebar-active font-semibold' : 'hover:bg-sidebar-hover'
-  }`
-const rowButton =
-  'flex min-w-0 flex-1 cursor-pointer flex-col items-start justify-center self-stretch border-none bg-transparent p-0 text-left font-inherit text-14 text-ink mobile:text-15'
+const expandedStorage = createFolderExpandedStorage()
 const actionButton =
   'flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-none bg-transparent px-2.5 text-left font-inherit text-14 text-ink hover:bg-sidebar-hover mobile:min-h-11 mobile:text-15'
 const railButton =
@@ -37,6 +37,7 @@ const sectionLabel = 'mt-3.5 mb-1 truncate px-2.5 text-12 text-subtle'
 interface Props {
   store: EditorStore
   session: FileSession
+  folders: FolderSession
   account: string
   collapsed: boolean
   onToggleCollapsed: () => void
@@ -52,33 +53,44 @@ interface Props {
 
 /** 左側欄：檔案、畫布與帳號；桌面可收合，手機為抽屜 */
 export function Sidebar(props: Props) {
-  const { store, session, account, collapsed, onToggleCollapsed, drawerOpen, onCloseDrawer, onOpenMarkdown, onOpenShortcuts, onOpenPalette, accountAction } =
+  const { store, session, folders: folderSession, account, collapsed, onToggleCollapsed, drawerOpen, onCloseDrawer, onOpenMarkdown, onOpenShortcuts, onOpenPalette, accountAction } =
     props
   const state = useEditorState(store)
   const file = currentFile(state)
   const canvas = currentCanvas(state)
   const [files, setFiles] = useState<FileSummary[]>([])
+  const [folders, setFolders] = useState<Folder[]>([])
+  const [expanded, setExpanded] = useState(() => expandedStorage.get())
+  const [colorFor, setColorFor] = useState<Folder | null>(null)
+  const [preview, setPreview] = useState<{ id: string; color: string | undefined } | undefined>()
+  const [deleting, setDeleting] = useState<{ folder: Folder; count: number } | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(async () => {
     await session.flush()
-    setFiles(await session.list())
-  }, [session])
+    const [list, folderList] = await Promise.all([session.list(), folderSession.list()])
+    setFiles(list)
+    setFolders(folderList)
+  }, [session, folderSession])
 
   useEffect(() => {
     let active = true
     const load = () =>
       void session
         .flush()
-        .then(() => session.list())
-        .then((list) => active && setFiles(list))
+        .then(() => Promise.all([session.list(), folderSession.list()]))
+        .then(([list, folderList]) => {
+          if (!active) return
+          setFiles(list)
+          setFolders(folderList)
+        })
     load()
     const timer = setInterval(load, LIST_REFRESH_INTERVAL)
     return () => {
       active = false
       clearInterval(timer)
     }
-  }, [session, file.id, file.title, drawerOpen])
+  }, [session, folderSession, file.id, file.title, drawerOpen])
 
   useEffect(() => {
     if (!drawerOpen) return
@@ -148,6 +160,52 @@ export function Sidebar(props: Props) {
     await refresh()
   }
 
+  const toggleFolder = (id: string) => {
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    expandedStorage.set(next)
+    setExpanded(next)
+  }
+
+  const createFolder = async () => {
+    commitEditing()
+    await folderSession.create()
+    await refresh()
+  }
+
+  const renameFolder = async (folder: Folder) => {
+    commitEditing()
+    const name = window.prompt('資料夾名稱', folder.name)?.trim()
+    if (!name) return
+    await folderSession.rename(folder.id, name)
+    await refresh()
+  }
+
+  const run = (action: () => Promise<void>) => () =>
+    void (async () => {
+      commitEditing()
+      await action()
+      await refresh()
+    })()
+
+  const fileMenu = (item: FileSummary) => [
+    { label: '重新命名', run: () => void renameFile(item) },
+    {
+      label: item.pinned ? '取消釘選' : '釘選',
+      run: run(() => folderSession.setFilePinned(item.id, !item.pinned)),
+    },
+    { label: '匯出 JSON', run: () => void exportJson(item.id) },
+    { label: '刪除', danger: true, run: () => void removeFile(item) },
+  ]
+
+  const folderMenu = (folder: Folder, count: number) => [
+    { label: '重新命名', run: () => void renameFolder(folder) },
+    { label: '底色', run: () => setColorFor(folder) },
+    { label: folder.pinned ? '取消釘選' : '釘選', run: run(() => folderSession.setPinned(folder.id, !folder.pinned)) },
+    { label: '刪除', danger: true, run: () => setDeleting({ folder, count }) },
+  ]
+
   const avatar = (
     <span className="flex size-7.5 flex-none items-center justify-center rounded-full bg-accent text-13 text-white">
       {account.slice(0, 1).toUpperCase()}
@@ -206,6 +264,10 @@ export function Sidebar(props: Props) {
           <Icon name="import" size={18} />
           匯入檔案
         </button>
+        <button type="button" className={actionButton} onClick={() => void createFolder()}>
+          <Icon name="folder" size={18} />
+          新增資料夾
+        </button>
         <input
           ref={importInput}
           type="file"
@@ -255,24 +317,17 @@ export function Sidebar(props: Props) {
           )}
           {section(
             '最近檔案',
-            files.map((item) => (
-              <div key={item.id} className={rowClass(item.id === file.id)}>
-                <button type="button" className={rowButton} onClick={() => void done(() => session.open(item.id))()}>
-                  <span className="max-w-full truncate">{item.title}</span>
-                  <span className="text-12 font-normal text-subtle">
-                    {new Date(item.updatedAt).toLocaleString('zh-TW', TIME_FORMAT)}
-                  </span>
-                </button>
-                <ItemMenu
-                  label={`「${item.title}」的更多操作`}
-                  items={[
-                    { label: '重新命名', run: () => void renameFile(item) },
-                    { label: '匯出 JSON', run: () => void exportJson(item.id) },
-                    { label: '刪除', danger: true, run: () => void removeFile(item) },
-                  ]}
-                />
-              </div>
-            )),
+            <FileList
+              files={files}
+              folders={folders}
+              currentId={file.id}
+              expanded={expanded}
+              preview={preview}
+              onToggle={toggleFolder}
+              onOpen={(id) => void done(() => session.open(id))()}
+              fileMenu={fileMenu}
+              folderMenu={folderMenu}
+            />,
           )}
         </div>
         <div className="flex flex-none items-center gap-2.5 border-t border-t-line-soft pt-2 pl-1.5">
@@ -300,6 +355,33 @@ export function Sidebar(props: Props) {
           />
         </div>
       </nav>
+      {colorFor && (
+        <FolderColorDialog
+          name={colorFor.name}
+          color={colorFor.color}
+          onPreview={(color) => setPreview({ id: colorFor.id, color })}
+          onChange={(color) => {
+            setPreview({ id: colorFor.id, color })
+            void folderSession.setColor(colorFor.id, color).then(refresh)
+          }}
+          onClose={() => {
+            setColorFor(null)
+            setPreview(undefined)
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteFolderDialog
+          name={deleting.folder.name}
+          fileCount={deleting.count}
+          onDelete={(withFiles) => {
+            const { folder } = deleting
+            setDeleting(null)
+            void folderSession.remove(folder.id, withFiles).then(refresh)
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </>
   )
 }

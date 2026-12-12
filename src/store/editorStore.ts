@@ -101,6 +101,8 @@ export interface EditorStore {
   applyRemote(file: MindFile): void
   /** 修改目前檔案標題，不納入復原紀錄 */
   setTitle(title: string): void
+  /** 修改目前檔案的所屬資料夾或釘選，不納入復原紀錄（復原、重做時維持修改後的狀態） */
+  organize(change: (file: MindFile) => MindFile): void
 }
 
 export function currentFile(state: EditorState): MindFile {
@@ -542,6 +544,23 @@ export function createEditorStore(
           present,
           future: state.history.future.map(retitle),
         },
+      })
+    },
+    organize(change) {
+      const present = change(state.history.present)
+      const keep = (f: MindFile): MindFile => {
+        const next: MindFile = { ...f }
+        delete next.folderId
+        delete next.pinned
+        delete next.organizedAt
+        if (present.folderId !== undefined) next.folderId = present.folderId
+        if (present.pinned) next.pinned = true
+        if (present.organizedAt !== undefined) next.organizedAt = present.organizedAt
+        return next
+      }
+      setState({
+        ...state,
+        history: { past: state.history.past.map(keep), present, future: state.history.future.map(keep) },
       })
     },
   }
