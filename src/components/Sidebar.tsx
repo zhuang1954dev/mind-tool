@@ -13,7 +13,7 @@ import type { FileSummary } from '../storage/storage'
 import { createFolderExpandedStorage } from '../storage/folderExpanded'
 import { downloadBlob } from '../export/download'
 import { exportFileName } from '../export/fileName'
-import { buildFolderZipEntries, parseFolderZip } from '../export/folderZip'
+import { buildFolderMarkdownEntries, buildFolderZipEntries, parseFolderZip } from '../export/folderZip'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
 import { createZip, readZip } from '../export/zip'
 import { addCanvas, deleteCanvas, renameCanvas, switchCanvas } from './canvasActions'
@@ -129,7 +129,8 @@ export function Sidebar(props: Props) {
     }
   }
 
-  const exportFolderZip = async (folder: Folder) => {
+  /** 下載資料夾 zip：markdown 為 true 時每個檔案一個子資料夾的 Markdown，否則每個檔案一個 JSON */
+  const exportFolderZip = async (folder: Folder, markdown: boolean) => {
     commitEditing()
     try {
       const members = (await session.list()).filter((item) => item.folderId === folder.id)
@@ -138,7 +139,9 @@ export function Sidebar(props: Props) {
         const content = await session.read(item.id)
         if (content) contents.push(content)
       }
-      const entries = await buildFolderZipEntries(folder, contents, session.loadImage)
+      const entries = markdown
+        ? await buildFolderMarkdownEntries(contents, session.loadImage)
+        : await buildFolderZipEntries(folder, contents, session.loadImage)
       downloadBlob(exportFileName(folder.name, 'zip'), new Blob([createZip(entries)], { type: 'application/zip' }))
     } catch {
       showToast('匯出失敗，請再試一次。')
@@ -289,7 +292,8 @@ export function Sidebar(props: Props) {
     { label: '重新命名', run: () => void renameFolder(folder) },
     { label: '顏色', run: () => setColorFor(folder) },
     { label: folder.pinned ? '取消釘選' : '釘選', run: run(() => folderSession.setPinned(folder.id, !folder.pinned)) },
-    { label: '匯出 zip', run: () => void exportFolderZip(folder) },
+    { label: '匯出 zip', run: () => void exportFolderZip(folder, false) },
+    { label: '匯出 Markdown zip', run: () => void exportFolderZip(folder, true) },
     { label: '刪除', danger: true, run: () => setDeleting({ folder, count }) },
   ]
 

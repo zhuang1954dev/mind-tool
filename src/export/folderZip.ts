@@ -3,7 +3,8 @@ import type { Folder, MindFile } from '../core/model'
 import { fileWithinLimit } from '../core/nodeLimit'
 import { exportFileName } from './fileName'
 import type { ExportedFile } from './jsonFile'
-import { buildExport, parseExport } from './jsonFile'
+import { buildExport, imageAssetIds, parseExport } from './jsonFile'
+import { imageExtension, toMarkdownExport } from './markdownCanvases'
 import type { ZipEntry } from './zip'
 
 export const FOLDER_FORMAT = 'sprout-folder'
@@ -81,4 +82,35 @@ export function parseFolderZip(entries: ZipEntry[]): FolderZipResult {
   const folder: FolderExport = { name: manifest.name, files }
   if (isColor(manifest.color)) folder.color = manifest.color
   return { ok: true, folder }
+}
+
+/**
+ * 資料夾 Markdown zip：每個檔案一個子資料夾「檔名/」（同名時加編號），
+ * 內容同單檔的 Markdown zip（每個畫布一個 .md＋images/）
+ */
+export async function buildFolderMarkdownEntries(
+  files: MindFile[],
+  load: (assetId: string) => Promise<Blob | undefined>,
+): Promise<ZipEntry[]> {
+  const encoder = new TextEncoder()
+  const entries: ZipEntry[] = []
+  const used = new Set<string>()
+  for (const file of files) {
+    const base = exportFileName(file.title, 'md').slice(0, -'.md'.length)
+    let dir = base
+    for (let n = 2; used.has(dir); n++) dir = `${base} ${n}`
+    used.add(dir)
+    const blobs = new Map<string, Blob>()
+    for (const id of imageAssetIds(file)) {
+      const blob = await load(id)
+      if (blob) blobs.set(id, blob)
+    }
+    const { docs, images } = toMarkdownExport(file, (id) => imageExtension(blobs.get(id)?.type ?? ''))
+    for (const doc of docs) entries.push({ name: `${dir}/${doc.fileName}`, data: encoder.encode(doc.text) })
+    for (const image of images) {
+      const blob = blobs.get(image.assetId)
+      if (blob) entries.push({ name: `${dir}/${image.path}`, data: new Uint8Array(await blob.arrayBuffer()) })
+    }
+  }
+  return entries
 }

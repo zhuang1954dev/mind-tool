@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createFolder, moveFileToFolder, setFilePinned, setFolderColor } from '../core/folders'
 import { createFile } from '../core/operations'
-import { buildFolderZipEntries, parseFolderZip } from './folderZip'
+import { buildFolderMarkdownEntries, buildFolderZipEntries, parseFolderZip } from './folderZip'
+import { toMarkdownExport } from './markdownCanvases'
+import { addCanvas, addChild, replaceCanvas, updateContent } from '../core/operations'
 import { createZip, readZip } from './zip'
 
 const encoder = new TextEncoder()
@@ -46,3 +48,24 @@ describe('資料夾 zip', () => {
     expect(result.ok && result.folder.color).toBeUndefined()
   })
 })
+
+describe('資料夾 Markdown zip', () => {
+  it('每個檔案一個子資料夾，內容同單檔 Markdown；同名檔案加編號；圖片放在各自的 images/', async () => {
+    const withImage = (() => {
+      const file = createFile('會議', 100)
+      const [canvas] = file.canvases
+      const { canvas: added, nodeId } = addChild(canvas, canvas.rootId, 100)
+      return replaceCanvas(file, updateContent(added, nodeId!, [{ type: 'image', assetId: 'img', width: 10, height: 10 }], 100))
+    })()
+    const second = addCanvas(createFile('會議', 200), '第二張', 200).file
+    const load = async (id: string) => (id === 'img' ? new Blob(['x'], { type: 'image/jpeg' }) : undefined)
+    const entries = await buildFolderMarkdownEntries([withImage, second], load)
+    const decoder = new TextDecoder()
+    const names = entries.map((e) => e.name)
+    expect(names).toContain('會議/images/1.jpg')
+    const expected = toMarkdownExport(withImage, () => 'jpg').docs[0]
+    expect(decoder.decode(entries.find((e) => e.name === `會議/${expected.fileName}`)!.data)).toBe(expected.text)
+    expect(names.filter((n) => n.startsWith('會議 2/'))).toHaveLength(2)
+  })
+})
+
