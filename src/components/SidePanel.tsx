@@ -8,6 +8,14 @@ interface Props {
   ref: Ref<HTMLElement>
   /** 手機改為全螢幕，關閉按鈕顯示「完成」（備註） */
   fullScreenOnMobile?: boolean
+  /** 標題列中、關閉按鈕前的控制項 */
+  headerExtra?: ReactNode
+  /** 面板識別（data-panel），例如編輯面板為 edit */
+  panel?: string
+  /** 點面板中可輸入區以外的地方時，焦點留在原處（編輯面板不讓節點編輯器失去焦點） */
+  keepFocus?: boolean
+  /** 只在桌面顯示 */
+  desktopOnly?: boolean
   children: ReactNode
 }
 
@@ -16,17 +24,21 @@ const BOTTOM_SHEET =
 const FULL_SCREEN = 'mobile:fixed mobile:inset-x-0 mobile:top-[var(--app-top,0)] mobile:z-25 mobile:h-[var(--app-height,100vh)]'
 
 /** 桌面右側欄（兩個面板時上下並列）；手機從底部展開或全螢幕 */
-export function SidePanel({ title, onClose, ref, fullScreenOnMobile = false, children }: Props) {
+export function SidePanel({ title, onClose, ref, fullScreenOnMobile = false, headerExtra, panel, keepFocus = false, desktopOnly = false, children }: Props) {
   return (
     <aside
       ref={ref}
       aria-label={title}
-      className={`flex min-h-0 w-80 flex-1 flex-col border-l border-l-line-soft bg-white not-first:border-t not-first:border-t-line-soft mobile:w-auto mobile:border-l-0 ${
-        fullScreenOnMobile ? FULL_SCREEN : BOTTOM_SHEET
+      data-panel={panel}
+      onMouseDown={keepFocus ? (e) => !(e.target as Element).closest('[contenteditable="true"]') && e.preventDefault() : undefined}
+      className={`flex min-h-0 w-full flex-1 flex-col border-l border-l-line-soft bg-white not-first:border-t not-first:border-t-line-soft mobile:w-auto mobile:border-l-0 ${
+        desktopOnly ? 'mobile:hidden' : fullScreenOnMobile ? FULL_SCREEN : BOTTOM_SHEET
       }`}
     >
       <div className="flex h-12 flex-none items-center justify-between border-b border-b-divider pr-2 pl-4">
         <span className="text-15 font-semibold">{title}</span>
+        <span className="flex-1" />
+        {headerExtra}
         <button
           type="button"
           aria-label={fullScreenOnMobile ? '完成' : '關閉面板'}

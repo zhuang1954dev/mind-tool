@@ -1,16 +1,18 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react'
 import type { NodeBox } from '../core/layout'
 import type { MindNode } from '../core/model'
+import type { ShortcutAction } from '../core/shortcuts'
 import { comboFromEvent, matchAction } from '../core/shortcuts'
-import { formulaToText } from '../core/plainTextFormula'
+import { formulaToText, textToFormula } from '../core/plainTextFormula'
+import { contentEquals, normalizeContent } from '../core/content'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ContentPos } from './contentDom'
 import { contentToHtml } from './contentDom'
 import type { LinkTarget, SaveImage } from './contentEditor'
 import { createActions, hydrateImages, padImages, placeCaret, skipPadding } from './contentEditor'
-import { registerEditor } from './editorBridge'
+import { focusEditor, isInEditPanel, publishDraft, registerEditor, subscribeDraft } from './editorBridge'
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import type { LoadImage } from './imageUrl'
 import { LinkDialog } from './LinkDialog'
@@ -38,8 +40,24 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
   const initial = useRef({ content: node.content, caretPos, loadImage })
   const [draft, setDraft] = useState(() => formulaToText(node.content))
   const [link, setLink] = useState<LinkTarget | null>(null)
-  const [actions] = useState(() => createActions((content) => store.updateContent(node.id, content), true, store, loadImage, saveImage, setDraft, setLink))
+  /** 同步內容時用來辨認來源 */
+  const [self] = useState(() => ({}))
+  const [actions] = useState(() =>
+    createActions(
+      (content) => store.updateContent(node.id, content),
+      true,
+      store,
+      loadImage,
+      saveImage,
+      (next) => {
+        setDraft(next)
+        publishDraft(textToFormula(next), self)
+      },
+      setLink,
+    ),
+  )
   const mountedAt = useRef(0)
+  const runRef = useRef<(action: ShortcutAction) => void>(() => undefined)
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -55,25 +73,26 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
     placeCaret(el, content, pos)
     actions.saveSelection()
     document.addEventListener('selectionchange', actions.saveSelection)
-    const unregister = registerEditor(actions)
+    const unregister = registerEditor({ ...actions, run: (action) => runRef.current(action) })
+    publishDraft(content, self)
     return () => {
       document.removeEventListener('selectionchange', actions.saveSelection)
       unregister()
-      clearFormulaHighlight()
+      clearFormulaHighlight(el)
     }
-  }, [actions])
+  }, [actions, self])
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing || link) return
-    if (!e.shiftKey) skipPadding(e.key)
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      actions.commit()
-      return
-    }
-    const action = matchAction(shortcuts.getState(), 'editing', comboFromEvent(e.nativeEvent))
-    // 沒有指定動作的 Enter、Tab 也不交給瀏覽器（避免插入區塊或移走焦點）
-    if (action || e.key === 'Enter' || e.key === 'Tab') e.preventDefault()
+  /** 在編輯面板輸入時，節點跟著更新 */
+  useEffect(
+    () =>
+      subscribeDraft((content, source) => {
+        if (source !== self && !contentEquals(normalizeContent(content), normalizeContent(actions.content()))) actions.reset(content)
+      }),
+    [actions, self],
+  )
+
+  /** 快捷鍵設定「編輯中」情境的動作；編輯面板中按下時也由這裡執行 */
+  const run = (action: ShortcutAction | undefined) => {
     switch (action) {
       case 'finishEditing':
         actions.commit()
@@ -111,6 +130,23 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
         break
       }
     }
+  }
+  useEffect(() => {
+    runRef.current = run
+  })
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing || link) return
+    if (!e.shiftKey) skipPadding(e.key)
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      actions.commit()
+      return
+    }
+    const action = matchAction(shortcuts.getState(), 'editing', comboFromEvent(e.nativeEvent))
+    // 沒有指定動作的 Enter、Tab 也不交給瀏覽器（避免插入區塊或移走焦點）
+    if (action || e.key === 'Enter' || e.key === 'Tab') e.preventDefault()
+    run(action)
   }
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
@@ -165,7 +201,11 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
       onCut={(e) => onCopy(e, true)}
       onMouseDown={onMouseDown}
       onDrop={(e) => e.preventDefault()}
-      onBlur={actions.commit}
+      onFocus={() => focusEditor(actions)}
+      onBlur={(e) => {
+        // 焦點移到編輯面板不算結束編輯
+        if (!isInEditPanel(e.relatedTarget)) actions.commit()
+      }}
     />
     {link && (
       <LinkDialog

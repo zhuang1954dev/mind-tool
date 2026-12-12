@@ -61,22 +61,43 @@ function markerRanges(text: string, formulas: [number, number][]): [number, numb
   return result
 }
 
-/** 標示編輯器中會轉為公式的 $...$ 文字，以及行內格式的記號 */
-export function highlightFormulas(root: HTMLElement) {
-  if (!supported()) return
+/** 正在標示的編輯器（節點與編輯面板可能同時開著） */
+const roots = new Set<HTMLElement>()
+
+function refresh() {
   const formulas: Range[] = []
   const markers: Range[] = []
-  for (const run of textRuns(root)) {
-    const ranges = formulaRanges(run.text)
-    formulas.push(...ranges.map((range) => toRange(run, range)))
-    markers.push(...markerRanges(run.text, ranges).map((range) => toRange(run, range)))
+  for (const root of roots) {
+    if (!root.isConnected) {
+      roots.delete(root)
+      continue
+    }
+    for (const run of textRuns(root)) {
+      const ranges = formulaRanges(run.text)
+      formulas.push(...ranges.map((range) => toRange(run, range)))
+      markers.push(...markerRanges(run.text, ranges).map((range) => toRange(run, range)))
+    }
   }
   CSS.highlights.set(NAME, new Highlight(...formulas))
   CSS.highlights.set(MARKER_NAME, new Highlight(...markers))
 }
 
-export function clearFormulaHighlight() {
+/** 標示編輯器中會轉為公式的 $...$ 文字，以及行內格式的記號 */
+export function highlightFormulas(root: HTMLElement) {
   if (!supported()) return
+  roots.add(root)
+  refresh()
+}
+
+/** 停止標示該編輯器；沒有指定時全部清除 */
+export function clearFormulaHighlight(root?: HTMLElement) {
+  if (!supported()) return
+  if (root) roots.delete(root)
+  else roots.clear()
+  if (roots.size > 0) {
+    refresh()
+    return
+  }
   CSS.highlights.delete(NAME)
   CSS.highlights.delete(MARKER_NAME)
 }

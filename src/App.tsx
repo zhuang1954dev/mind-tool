@@ -12,6 +12,7 @@ import { PaletteStoreContext } from './components/paletteContext'
 import { Sidebar } from './components/Sidebar'
 import { FormulaPanel } from './components/FormulaPanel'
 import { ImagePanel } from './components/ImagePanel'
+import { EditPanel } from './components/EditPanel'
 import { NotePanel } from './components/NotePanel'
 import { StylePanel } from './components/StylePanel'
 import { MobileHistory, Toolbar, type Panel } from './components/Toolbar'
@@ -93,7 +94,8 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const closePalette = useCallback(() => setPaletteOpen(false), [])
   const editorState = useEditorState(store)
   const fileId = currentFile(editorState).id
-  const { id: canvasId, layout, title: canvasTitle } = currentCanvas(editorState)
+  const { id: canvasId, layout, title: canvasTitle, nodes } = currentCanvas(editorState)
+  const editingNode = editorState.editingId ? nodes[editorState.editingId] : undefined
   const viewKey = `${fileId}:${canvasId}:${layout}`
   if (restored && restored.key !== viewKey) setRestored(null)
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
@@ -227,8 +229,9 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
                 onOpenNote={openNote}
               />
             </main>
-            {(noteOpen || (panel !== null && panel !== 'more')) && (
-              <div className="flex w-80 flex-none flex-col mobile:contents">
+            {(editingNode || noteOpen || (panel !== null && panel !== 'more')) && (
+              <div className={`flex ${editingNode ? 'w-110' : 'w-80'} flex-none flex-col mobile:contents`}>
+                {editingNode && <EditPanel key={editingNode.id} store={store} session={session} content={editingNode.content} />}
                 {noteOpen && <NotePanel store={store} session={session} onClose={closeNote} />}
                 {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
                 {panel === 'formula' && (
