@@ -16,6 +16,8 @@ import { EditPanel } from './components/EditPanel'
 import { commitEditing, focusNodeEditor } from './components/editorBridge'
 import type { SideView } from './components/SideSwitch'
 import { SideSwitch } from './components/SideSwitch'
+import { SideResizer } from './components/SideResizer'
+import { useSideWidth } from './components/useSideWidth'
 import { NotePanel } from './components/NotePanel'
 import { StylePanel } from './components/StylePanel'
 import { MobileHistory, Toolbar, type Panel } from './components/Toolbar'
@@ -99,6 +101,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const fileId = currentFile(editorState).id
   const { id: canvasId, layout, title: canvasTitle, nodes } = currentCanvas(editorState)
   const editingNode = editorState.editingId ? nodes[editorState.editingId] : undefined
+  const [sideWidth, setSideWidth] = useSideWidth()
   const [sideView, setSideViewState] = useState<SideView>('edit')
   const [viewFor, setViewFor] = useState<string | null>(null)
   // 開始編輯時：備註開著為並列，否則只有編輯面板
@@ -251,7 +254,11 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
               />
             </main>
             {(editingNode || noteOpen || (panel !== null && panel !== 'more')) && (
-              <div className={`flex ${editingNode ? 'w-110' : 'w-80'} flex-none flex-col mobile:contents`}>
+              <div
+                className={`relative flex ${editingNode ? 'w-110' : 'w-80'} max-w-[calc(100%-400px)] min-w-80 flex-none flex-col mobile:contents`}
+                style={sideWidth === null ? undefined : { width: sideWidth }}
+              >
+                <SideResizer onChange={setSideWidth} />
                 {editingNode && <SideSwitch view={sideView} onChange={setSideView} onClose={closeSide} />}
                 {showEdit && <EditPanel key={editingNode.id} store={store} session={session} content={editingNode.content} />}
                 {showNote && <NotePanel store={store} session={session} onClose={closeNote} closable={!editingNode} />}
