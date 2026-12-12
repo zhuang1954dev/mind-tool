@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ImageSegment, MindNode } from '../core/model'
+import type { ImageSegment } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
-import { currentCanvas } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { useEditorState } from '../store/useEditor'
 import { imageFromClipboard, storeImage } from './imageFile'
 import { useCoverHeight } from './useCoverHeight'
 import { SidePanel } from './SidePanel'
 import { panelButton } from './ui'
+import type { PanelContent } from './panelContent'
+import { panelContentOf, panelHint } from './panelContent'
 
 const MIN_WIDTH = 40
 const MAX_WIDTH = 600
@@ -15,16 +16,22 @@ const MAX_WIDTH = 600
 interface Props {
   store: EditorStore
   session: FileSession
+  /** 備註面板開著時修改備註中的圖片 */
+  noteOpen: boolean
   onClose: () => void
   onCoverChange: (height: number) => void
 }
 
-export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
+export function ImagePanel({ store, session, noteOpen, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const state = useEditorState(store)
-  const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
-  const nodeId = state.editingId === null ? node?.id : undefined
+  const target = panelContentOf(store, state, noteOpen)
+  const active = state.editingId === null && target !== null
+  const targetRef = useRef(target)
+  useEffect(() => {
+    targetRef.current = target
+  })
   const [status, setStatus] = useState<string | null>(null)
   useCoverHeight(ref, onCoverChange)
 
@@ -37,19 +44,21 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
   }, [store, onClose])
 
   useEffect(() => {
-    if (!nodeId) return
+    if (!active) return
     const append = async (blob: Blob) => {
       setStatus('處理中…')
       try {
         const image = await storeImage(session.saveImage, blob)
-        const target = currentCanvas(store.getState()).nodes[nodeId]
-        if (target) store.updateContent(nodeId, [...target.content, image])
+        const current = targetRef.current
+        if (current) current.save([...current.content, image])
         setStatus(null)
       } catch {
         setStatus('無法讀取這張圖片')
       }
     }
     const onPaste = (e: ClipboardEvent) => {
+      // 在備註中貼上時插入到游標位置，由備註編輯器處理
+      if (e.target instanceof Element && e.target.closest('.mind-note-editor')) return
       const file = imageFromClipboard(e.clipboardData)
       if (!file) return
       e.preventDefault()
@@ -68,13 +77,13 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
       window.removeEventListener('paste', onPaste, true)
       input?.removeEventListener('change', onPick)
     }
-  }, [nodeId, session, store])
+  }, [active, session])
 
-  const hint = state.editingId !== null ? '編輯中請直接貼上圖片' : !node ? '請先選取節點' : null
+  const hint = panelHint(state, target, noteOpen, '編輯中請直接貼上圖片')
 
   return (
     <SidePanel ref={ref} title="圖片" onClose={onClose}>
-      {hint || !node ? (
+      {hint || !target ? (
         <p className="m-0 px-4 py-3 text-12 text-subtle">{hint}</p>
       ) : (
         <div className="flex flex-col gap-2 px-4 py-3">
@@ -95,15 +104,14 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
             </div>
           </div>
           {status && <p className="m-0 p-0 text-12 text-subtle">{status}</p>}
-          {node.content.map((segment, index) =>
+          {target.content.map((segment, index) =>
             segment.type === 'image' ? (
               <ImageRow
-                key={`${index}:${segment.assetId}:${segment.width}`}
-                store={store}
-                node={node}
+                key={`${target.key}:${index}:${segment.assetId}:${segment.width}`}
+                target={target}
                 index={index}
                 image={segment}
-                number={node.content.slice(0, index + 1).filter((s) => s.type === 'image').length}
+                number={target.content.slice(0, index + 1).filter((s) => s.type === 'image').length}
               />
             ) : null,
           )}
@@ -114,20 +122,19 @@ export function ImagePanel({ store, session, onClose, onCoverChange }: Props) {
 }
 
 interface RowProps {
-  store: EditorStore
-  node: MindNode
+  target: PanelContent
   index: number
   image: ImageSegment
   number: number
 }
 
-function ImageRow({ store, node, index, image, number }: RowProps) {
+function ImageRow({ target, index, image, number }: RowProps) {
   const [width, setWidth] = useState(image.width)
   const replace = (next: ImageSegment | null) => {
-    const content = [...node.content]
+    const content = [...target.content]
     if (next) content[index] = next
     else content.splice(index, 1)
-    store.updateContent(node.id, content)
+    target.save(content)
   }
   const commit = () => {
     if (width === image.width) return

@@ -84,6 +84,8 @@ describe('JSON 匯入', () => {
     expect(parseExport(broken((c) => first(c).nodes[first(c).rootId].children.push('missing')))).toBeNull()
     expect(parseExport(broken((c) => Object.assign(first(c).nodes[first(c).rootId], { content: [{ type: 'x' }] })))).toBeNull()
     expect(parseExport(broken((c) => Object.assign(c.assets, { a: 'http://example.com/a.png' })))).toBeNull()
+    expect(parseExport(broken((c) => Object.assign(first(c).nodes[first(c).rootId], { note: 'x' })))).toBeNull()
+    expect(parseExport(broken((c) => Object.assign(first(c).nodes[first(c).rootId], { note: [{ type: 'x' }] })))).toBeNull()
     // 節點 ID 與 Object.prototype 成員同名
     for (const unsafe of ['__proto__', 'constructor']) {
       expect(parseExport(broken((c) => {
@@ -191,6 +193,7 @@ describe('JSON 匯入', () => {
     expect(parseExport(variant((r) => (r.targetId = r.sourceId)))).toBeNull()
     expect(parseExport(variant((r) => (r.id = 'other')))).toBeNull()
     expect(parseExport(variant((r) => delete r.label))).toBeNull()
+    expect(parseExport(variant((r) => (r.note = [{ type: 'text' }])))).toBeNull()
     const loose = parseExport(variant((r) => (r.style = { color: 'url(x)', arrow: 'both' })))!
     const [relation] = Object.values(relationsOf(prepareImport(loose, () => crypto.randomUUID(), 900).file.canvases[0]))
     expect(relation.style).toEqual({ arrow: 'both' })

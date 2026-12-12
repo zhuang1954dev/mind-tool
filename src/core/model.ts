@@ -45,6 +45,8 @@ export interface MindNode {
   content: Segment[]
   collapsed: boolean
   style: NodeStyle
+  /** 備註，格式同節點內容；沒有備註時省略 */
+  note?: Segment[]
   updatedAt: number
 }
 
@@ -75,6 +77,8 @@ export interface Relation {
   /** 標籤在線上的位置：0 為起點、1 為終點；沒有時在中間 */
   labelPosition?: number
   style: RelationStyle
+  /** 備註，格式同節點內容；沒有備註時省略 */
+  note?: Segment[]
   updatedAt: number
 }
 

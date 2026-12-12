@@ -51,3 +51,24 @@ export function plainText(content: Segment[]): string {
     })
     .join('')
 }
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+export function isSegment(value: unknown): value is Segment {
+  if (!isObject(value)) return false
+  switch (value.type) {
+    case 'text':
+      return typeof value.text === 'string'
+    case 'formula':
+      return typeof value.latex === 'string'
+    case 'image':
+      return typeof value.assetId === 'string' && typeof value.width === 'number' && typeof value.height === 'number'
+    default:
+      return false
+  }
+}
+
+/** 檔案中的備註欄位：沒有，或是格式正確的內容 */
+export const isNoteField = (value: unknown): boolean =>
+  value === undefined || (Array.isArray(value) && value.every(isSegment))

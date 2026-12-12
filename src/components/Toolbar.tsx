@@ -95,9 +95,11 @@ interface Props {
   session: FileSession
   panel: Panel | null
   onPanelChange: (panel: Panel | null) => void
+  noteOpen: boolean
+  onNoteOpenChange: (open: boolean) => void
 }
 
-export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Props) {
+export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOpen, onNoteOpenChange: setNoteOpen }: Props) {
   const state = useEditorState(store)
   const available = getAvailableActions(state)
   const keys = useShortcutKeys()
@@ -113,6 +115,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
   }
 
   const togglePanel = (next: Panel) => setPanel(panel === next ? null : next)
+  const hasTarget = state.selectedId !== null || state.selectedRelationId !== null
 
   const nodeActions: ActionSpec[] = [
     { icon: 'child', label: '子節點', title: withKey('新增子節點', keys, 'addChild'), enabled: available.addChild, run: store.addChild },
@@ -156,6 +159,15 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
       enabled: !editing,
       pressed: panel === 'image',
       run: () => togglePanel('image'),
+    },
+    {
+      icon: 'note',
+      label: '備註',
+      title: '備註',
+      enabled: hasTarget,
+      pressed: noteOpen,
+      keepEditing: true,
+      run: () => setNoteOpen(!noteOpen),
     },
   ]
 
@@ -232,6 +244,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
         { icon: 'formula', label: '公式', disabled: editing, run: () => setPanel('formula') },
         { icon: 'image', label: '圖片', disabled: editing, run: () => setPanel('image') },
         { icon: 'relation', label: '關聯線', disabled: editing || !available.addRelation, run: thenClose(store.startConnecting) },
+        { icon: 'note', label: '備註', disabled: !hasTarget, run: thenClose(() => setNoteOpen(true)) },
       ],
     },
     {

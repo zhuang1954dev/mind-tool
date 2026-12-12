@@ -1,4 +1,5 @@
 import { isColor } from './color'
+import { isNoteField } from './content'
 import { createId } from './id'
 import type { ArrowDirection, BorderStyle, Canvas, Point, Relation, RelationStyle } from './model'
 import { BORDER_STYLES } from './nodeStyle'
@@ -115,6 +116,7 @@ export function isRelation(id: string, value: unknown, nodes: Record<string, unk
     Object.hasOwn(nodes, value.sourceId) &&
     Object.hasOwn(nodes, value.targetId) &&
     typeof value.label === 'string' &&
+    isNoteField(value.note) &&
     typeof value.updatedAt === 'number'
   )
 }
@@ -122,5 +124,7 @@ export function isRelation(id: string, value: unknown, nodes: Record<string, unk
 /** 整理關聯線的選填欄位（樣式、把手、標籤位置），捨棄不合法的值 */
 export function sanitizeRelation(relation: Relation): Relation {
   const { id, sourceId, targetId, updatedAt } = relation
-  return { id, sourceId, targetId, updatedAt, ...parseRelationBody(relation)! }
+  const result: Relation = { id, sourceId, targetId, updatedAt, ...parseRelationBody(relation)! }
+  if (relation.note) result.note = relation.note
+  return result
 }

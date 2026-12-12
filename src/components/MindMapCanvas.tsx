@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
@@ -131,9 +131,11 @@ interface Props {
   onViewChange?: (view: ViewCenter) => void
   /** 掛載時的畫面位置；沒有時置中 */
   initialView?: ViewCenter
+  /** 點節點或關聯線的備註圖示時開啟備註面板 */
+  onOpenNote?: () => void
 }
 
-export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange, initialView }: Props) {
+export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange, initialView, onOpenNote }: Props) {
   const state = useEditorState(store)
   const canvas = currentCanvas(state)
   const measure = useNodeMeasure()
@@ -383,7 +385,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const target = e.target as Element
-    if (target.closest('.mind-toggle, .mind-editor, .mind-controls, .mind-relation')) return
+    if (target.closest('.mind-toggle, .mind-editor, .mind-controls, .mind-relation, .mind-note-icon')) return
     suppressClickRef.current = false
     const pointers = pointersRef.current
     const handle = target.closest<SVGElement>('.mind-relation-handle')
@@ -693,7 +695,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const relationOverlay = (
     <>
       {shapes.map(({ relation, curve }) => {
-        if (!relation.label || relation.id === labelEditId) return null
+        if ((!relation.label && !relation.note) || relation.id === labelEditId) return null
         const at = pointAt(curve, relation.labelPosition ?? 0.5)
         return (
           <div
@@ -708,6 +710,16 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             }}
           >
             {relation.label}
+            {relation.note && (
+              <NoteIcon
+                className="ml-0.5 border-none bg-transparent align-middle"
+                onOpen={() => {
+                  commitEditing()
+                  store.selectRelation(relation.id)
+                  onOpenNote?.()
+                }}
+              />
+            )}
           </div>
         )
       })}
@@ -799,6 +811,18 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             >
               {id !== editingId && <NodeContent content={node.content} loadImage={loadImage} />}
             </div>,
+            node.note && id !== editingId && (
+              <NoteIcon
+                key={`${id}-note`}
+                className="absolute -translate-1/2 border border-line bg-white"
+                style={{ left: box.x + box.width - 2, top: box.y + 2 }}
+                onOpen={() => {
+                  commitEditing()
+                  store.select(id)
+                  onOpenNote?.()
+                }}
+              />
+            ),
             collapsible && (
               <button
                 key={`${id}-toggle`}
@@ -900,5 +924,25 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       )}
       {preview && <ImagePreview assetId={preview} loadImage={loadImage} onClose={() => setPreview(null)} />}
     </div>
+  )
+}
+
+/** 有備註的節點、關聯線上的圖示；點擊開啟備註面板 */
+function NoteIcon({ className, style, onOpen }: { className: string; style?: CSSProperties; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="開啟備註"
+      title="備註"
+      className={`mind-note-icon inline-flex size-5 cursor-pointer items-center justify-center rounded-full p-0 text-muted hover:text-accent-strong mobile:size-7 ${className}`}
+      style={style}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpen()
+      }}
+    >
+      <Icon name="note" size={12} />
+    </button>
   )
 }
