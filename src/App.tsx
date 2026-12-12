@@ -12,6 +12,7 @@ import { PaletteStoreContext } from './components/paletteContext'
 import { Sidebar } from './components/Sidebar'
 import { FormulaPanel } from './components/FormulaPanel'
 import { ImagePanel } from './components/ImagePanel'
+import { NotePanel } from './components/NotePanel'
 import { StylePanel } from './components/StylePanel'
 import { MobileHistory, Toolbar, type Panel } from './components/Toolbar'
 import { ToastHost } from './components/ToastHost'
@@ -43,6 +44,8 @@ type Status = 'syncing' | 'picking' | 'ready' | 'error'
 
 const guestMode = createGuestModeStorage()
 
+const isMobile = () => window.matchMedia('(max-width: 640px)').matches
+
 /** 工作區：本機快照依帳號分開，登入時與雲端同步；uid 為 null 表示免登入，只存本機 */
 function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [store] = useState(() => createEditorStore(newFile(), { onNodeLimit: () => showToast(NODE_LIMIT_TEXT) }))
@@ -70,8 +73,20 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [markdownOpen, setMarkdownOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [panel, setPanel] = useState<Panel | null>(null)
-  const closePanel = useCallback(() => setPanel(null), [])
+  const [panel, setPanelState] = useState<Panel | null>(null)
+  const [noteOpen, setNoteOpenState] = useState(false)
+  /** 手機一次只顯示一個面板：開啟備註時關閉其他面板，反之亦然 */
+  const setPanel = useCallback((next: Panel | null) => {
+    if (next !== null && next !== 'more' && isMobile()) setNoteOpenState(false)
+    setPanelState(next)
+  }, [])
+  const setNoteOpen = useCallback((open: boolean) => {
+    if (open && isMobile()) setPanelState(null)
+    setNoteOpenState(open)
+  }, [])
+  const closePanel = useCallback(() => setPanelState(null), [])
+  const closeNote = useCallback(() => setNoteOpenState(false), [])
+  const openNote = useCallback(() => setNoteOpen(true), [setNoteOpen])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   const closeMarkdown = useCallback(() => setMarkdownOpen(false), [])
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), [])
@@ -192,7 +207,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
           accountAction={accountAction}
         />
         <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
-          <Toolbar store={store} session={session} panel={panel} onPanelChange={setPanel} />
+          <Toolbar store={store} session={session} panel={panel} onPanelChange={setPanel} noteOpen={noteOpen} onNoteOpenChange={setNoteOpen} />
           <ToastHost />
           {tooLarge.length > 0 && (
             <p className="m-0 border-b border-b-warn-line bg-warn-bg px-3 py-1.5 text-13 text-warn-text">
@@ -209,12 +224,20 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
                 bottomInset={cover}
                 onViewChange={recorder.setView}
                 initialView={restored?.view}
+                onOpenNote={openNote}
               />
             </main>
-            {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
-            {panel === 'formula' && <FormulaPanel store={store} onClose={closePanel} onCoverChange={setCover} />}
-            {panel === 'image' && (
-              <ImagePanel store={store} session={session} onClose={closePanel} onCoverChange={setCover} />
+            {(noteOpen || (panel !== null && panel !== 'more')) && (
+              <div className="flex w-80 flex-none flex-col mobile:contents">
+                {noteOpen && <NotePanel store={store} session={session} onClose={closeNote} />}
+                {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
+                {panel === 'formula' && (
+                  <FormulaPanel store={store} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />
+                )}
+                {panel === 'image' && (
+                  <ImagePanel store={store} session={session} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />
+                )}
+              </div>
             )}
           </div>
           <header className="hidden h-13 flex-none items-center border-b border-b-line-soft bg-surface px-1 mobile:flex">
