@@ -303,6 +303,22 @@ describe('editorStore', () => {
     expect(store.getState().selectedRelationId).toBe(id)
   })
 
+  it('previewRelation 不新增紀錄；updateRelation 以預覽前為基準算一步', () => {
+    const { store, a, b } = setup()
+    store.select(a)
+    store.startConnecting()
+    store.connectTo(b)
+    const id = store.getState().selectedRelationId!
+    const steps = store.getState().history.past.length
+    store.previewRelation(id, { style: { color: '#ff0000' } })
+    expect(relationsOf(file(store))[id].style.color).toBe('#ff0000')
+    expect(store.getState().history.past).toHaveLength(steps)
+    store.updateRelation(id, { style: { color: '#00ff00' } })
+    expect(store.getState().history.past).toHaveLength(steps + 1)
+    store.undo()
+    expect(relationsOf(file(store))[id].style.color).toBeUndefined()
+  })
+
   it('刪除節點時連到它的關聯線一起刪除，復原時一起恢復', () => {
     const { store, a, b } = setup()
     store.select(a)

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { BorderStyle, BorderWidth, NodeShape, NodeStyle } from '../core/model'
+import type { ArrowDirection, BorderStyle, BorderWidth, NodeShape, NodeStyle, Relation } from '../core/model'
+import type { RelationPatch } from '../core/relations'
+import { relationsOf } from '../core/relations'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
@@ -22,6 +24,19 @@ const BORDER_STYLES: [BorderStyle, string][] = [
   ['dashed', '虛線'],
   ['dotted', '點線'],
 ]
+const ARROWS: [ArrowDirection, string][] = [
+  ['none', '無'],
+  ['target', '指向目標'],
+  ['source', '指向起點'],
+  ['both', '雙向'],
+]
+const LINE_STYLES: [BorderStyle, string][] = [
+  ['solid', '實線'],
+  ['dashed', '虛線'],
+  ['dotted', '點線'],
+]
+/** 關聯線預設顏色（與畫布上未選取的線相同） */
+const RELATION_COLOR = '#5f5d58'
 const SHAPES: [NodeShape, string][] = [
   ['rounded', '圓角矩形'],
   ['rect', '矩形'],
@@ -40,6 +55,7 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLElement>(null)
   const state = useEditorState(store)
   const palette = usePalette()
+  const relation = state.selectedRelationId ? relationsOf(currentCanvas(state))[state.selectedRelationId] : undefined
   const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const style: NodeStyle = node?.style ?? {}
   const shape = style.shape ?? 'rounded'
@@ -62,13 +78,23 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
     [store],
   )
 
+  const optionClass = `${toolbarButtonBase} px-2.5 py-1 text-13 aria-pressed:ring-1 aria-pressed:ring-accent mobile:min-h-9 mobile:min-w-0 mobile:flex-[1_0_auto] mobile:px-1 mobile:py-0 mobile:text-13 mobile:whitespace-nowrap`
+
+  if (relation) {
+    return (
+      <SidePanel ref={ref} title="關聯線樣式" onClose={onClose}>
+        <RelationStyleFields store={store} relation={relation} colors={palette.dark} optionClass={optionClass} />
+      </SidePanel>
+    )
+  }
+
   const option = (key: string, label: string, active: boolean, patch: Partial<NodeStyle>) => (
     <button
       key={key}
       type="button"
       title={label}
       aria-pressed={active}
-      className={`${toolbarButtonBase} px-2.5 py-1 text-13 aria-pressed:ring-1 aria-pressed:ring-accent mobile:min-h-9 mobile:min-w-0 mobile:flex-[1_0_auto] mobile:px-1 mobile:py-0 mobile:text-13 mobile:whitespace-nowrap`}
+      className={optionClass}
       disabled={!node}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => setStyle(patch)}
@@ -138,5 +164,82 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
         </div>
       </div>
     </SidePanel>
+  )
+}
+
+interface RelationFieldsProps {
+  store: EditorStore
+  relation: Relation
+  colors: string[]
+  optionClass: string
+}
+
+function RelationStyleFields({ store, relation, colors, optionClass }: RelationFieldsProps) {
+  const { style } = relation
+  const update = (patch: RelationPatch) => {
+    commitEditing()
+    store.updateRelation(relation.id, patch)
+  }
+  /** 合併樣式並移除值為 undefined 的欄位；沒有變化時不送出 */
+  const setStyle = (patch: Relation['style']) => {
+    const next = Object.fromEntries(Object.entries({ ...style, ...patch }).filter(([, v]) => v !== undefined))
+    const same = Object.keys(next).length === Object.keys(style).length && Object.entries(next).every(([k, v]) => style[k as keyof typeof style] === v)
+    if (!same) update({ style: next })
+  }
+  const option = (key: string, label: string, active: boolean, run: () => void) => (
+    <button
+      key={key}
+      type="button"
+      title={label}
+      aria-pressed={active}
+      className={optionClass}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      {label}
+    </button>
+  )
+  const curved = relation.sourceControl !== undefined || relation.targetControl !== undefined
+
+  return (
+    <div className="flex flex-col gap-1 px-4 py-3">
+      <div className="text-12 text-muted">箭頭</div>
+      <div className="mb-1 flex flex-wrap items-center gap-1">
+        {ARROWS.map(([value, label]) =>
+          option(`arrow-${value}`, label, (style.arrow ?? 'target') === value, () =>
+            setStyle({ arrow: value === 'target' ? undefined : value }),
+          ),
+        )}
+      </div>
+      <div className="text-12 text-muted">顏色</div>
+      <ColorPicker
+        key={`relation-color-${relation.id}`}
+        value={style.color}
+        presets={colors}
+        fallback={RELATION_COLOR}
+        disabled={false}
+        onPreview={(color) => store.previewRelation(relation.id, { style: { ...style, color } })}
+        onChange={(color) => setStyle({ color })}
+      />
+      <div className="text-12 text-muted">線型</div>
+      <div className="mb-1 flex flex-wrap items-center gap-1">
+        {LINE_STYLES.map(([value, label]) =>
+          option(`line-${value}`, label, (style.lineStyle ?? 'dashed') === value, () =>
+            setStyle({ lineStyle: value === 'dashed' ? undefined : value }),
+          ),
+        )}
+      </div>
+      <div className="mt-1">
+        <button
+          type="button"
+          className={optionClass}
+          disabled={!curved}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => update({ sourceControl: undefined, targetControl: undefined })}
+        >
+          重設彎度
+        </button>
+      </div>
+    </div>
   )
 }

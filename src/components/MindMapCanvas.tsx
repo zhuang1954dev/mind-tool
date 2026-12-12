@@ -4,9 +4,10 @@ import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
 import { parseCanvasLink } from '../core/linkSyntax'
+import type { BorderStyle } from '../core/model'
 import type { RelationPatch } from '../core/relations'
 import { relationsOf } from '../core/relations'
-import type { Rect } from '../core/relationPath'
+import type { Rect, RelationCurve } from '../core/relationPath'
 import { arrowPath, controlFrom, curvePath, nearestT, pointAt, relationCurve } from '../core/relationPath'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
@@ -86,9 +87,21 @@ const ARROW_SIZE = 9
 const RELATION_HIT_WIDTH = 14
 /** 關聯線圖層超出節點範圍的留白，讓往外彎的線也能點選 */
 const RELATION_LAYER_PAD = 2000
+/** 關聯線線型對應的虛線樣式 */
+const DASH: Record<BorderStyle, string | undefined> = { solid: undefined, dashed: '6 4', dotted: '0.5 5' }
 /** 把手的半徑與可拖曳範圍（畫布座標） */
 const HANDLE_RADIUS = 5
 const HANDLE_HIT_RADIUS = 14
+
+/** 關聯線與兩端節點的範圍（曲線一定在起點、控制點、終點圍成的範圍內） */
+function curveBounds(source: Rect, target: Rect, curve: RelationCurve): Rect {
+  const points = [curve.start, curve.c1, curve.c2, curve.end]
+  const xs = [source.x, source.x + source.width, target.x, target.x + target.width, ...points.map((p) => p.x)]
+  const ys = [source.y, source.y + source.height, target.y, target.y + target.height, ...points.map((p) => p.y)]
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+}
 
 /** 所有節點的外框範圍 */
 function boundsOf(boxes: Record<string, NodeBox>): Rect {
@@ -298,8 +311,17 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     }
   }
 
-  const revealId = editingId ?? (bottomInset > 0 ? selectedId : null)
-  const revealBox = revealId ? boxes[revealId] : undefined
+  // 手機面板開著時，選取的關聯線（兩端節點的範圍）也移到面板上方
+  const revealRelation = !editingId && bottomInset > 0 && selectedRelationId ? relationsOf(canvas)[selectedRelationId] : undefined
+  const revealEnds = revealRelation ? [boxes[revealRelation.sourceId], boxes[revealRelation.targetId]] : []
+  const revealId = editingId ?? (bottomInset > 0 ? (selectedRelationId ?? selectedId) : null)
+  const revealBox: Rect | undefined = revealRelation
+    ? revealEnds[0] && revealEnds[1]
+      ? curveBounds(revealEnds[0], revealEnds[1], relationCurve(revealEnds[0], revealEnds[1], revealRelation))
+      : undefined
+    : revealId
+      ? boxes[revealId]
+      : undefined
   const revealKey =
     revealBox && size.width > 0
       ? `${revealId}:${revealBox.y}:${revealBox.height}:${size.width}x${size.height}:${bottomInset}`
@@ -626,12 +648,24 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const relationLayer = (
     <svg {...layerProps}>
       {shapes.map(({ relation, curve, d, selected }) => {
-        const stroke = selected ? 'stroke-accent' : 'stroke-muted'
-        const fill = selected ? 'fill-accent' : 'fill-muted'
+        // 自訂顏色時選取仍用原本的顏色，以加粗與把手表示選取
+        const { color, arrow = 'target', lineStyle = 'dashed' } = relation.style
+        const stroke = color ? '' : selected ? 'stroke-accent' : 'stroke-muted'
+        const fill = color ? '' : selected ? 'fill-accent' : 'fill-muted'
+        const dash = DASH[lineStyle]
         return (
           <g key={relation.id} data-relation-id={relation.id}>
-            <path className={`fill-none ${stroke} ${selected ? 'stroke-3' : 'stroke-2'} [stroke-dasharray:6_4]`} d={d} />
-            <path className={fill} d={arrowPath(curve.end, curve.c2, ARROW_SIZE)} />
+            <path
+              className={`fill-none ${stroke} ${selected ? 'stroke-3' : 'stroke-2'}`}
+              style={{ stroke: color, strokeDasharray: dash, strokeLinecap: lineStyle === 'dotted' ? 'round' : undefined }}
+              d={d}
+            />
+            {(arrow === 'target' || arrow === 'both') && (
+              <path className={fill} style={{ fill: color }} d={arrowPath(curve.end, curve.c2, ARROW_SIZE)} />
+            )}
+            {(arrow === 'source' || arrow === 'both') && (
+              <path className={fill} style={{ fill: color }} d={arrowPath(curve.start, curve.c1, ARROW_SIZE)} />
+            )}
             <path
               className="mind-relation cursor-pointer fill-none stroke-transparent [pointer-events:stroke]"
               style={{ strokeWidth: RELATION_HIT_WIDTH }}
