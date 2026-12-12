@@ -1,3 +1,4 @@
+import { DEFAULT_TAG_COLOR } from '../core/tags'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MindFile } from '../core/model'
@@ -275,6 +276,20 @@ describe('syncEngine', () => {
     const badChild = addChild(bad.canvases[0], bad.canvases[0].rootId, 100)
     const proto = { ...relation, id: '__proto__', sourceId: bad.canvases[0].rootId, targetId: badChild.nodeId! }
     remote.otherSave({ ...bad, canvases: [{ ...badChild.canvas, relations: { ['__proto__']: proto } }] })
+    await settle()
+    expect(await local.getFile(bad.id)).toBeUndefined()
+  })
+
+  it('雲端檔案中不正確的標籤顏色改回預設；ID 為 __proto__ 的標籤讓整份檔案不讀取', async () => {
+    const { remote, local, settle } = await setup()
+    const good: MindFile = { ...newFile(100), tags: { t1: { id: 't1', name: '待辦', color: 'abc', updatedAt: 100 } } }
+    remote.otherSave(good)
+    await settle()
+    expect((await local.getFile(good.id))?.tags?.t1).toEqual({ id: 't1', name: '待辦', color: DEFAULT_TAG_COLOR, updatedAt: 100 })
+
+    const proto = { id: '__proto__', name: '壞', color: '#e53e3e', updatedAt: 100 }
+    const bad: MindFile = { ...newFile(100), tags: { ['__proto__']: proto } }
+    remote.otherSave(bad)
     await settle()
     expect(await local.getFile(bad.id)).toBeUndefined()
   })
