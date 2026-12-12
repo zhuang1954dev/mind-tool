@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { DragEvent } from 'react'
 import { arrangeFiles } from '../core/fileList'
 import type { Folder } from '../core/model'
 import type { FileSummary } from '../storage/storage'
@@ -21,7 +23,15 @@ interface Props {
   /** 選取模式中勾選的檔案；不在選取模式時省略 */
   selected?: ReadonlySet<string>
   onSelect?: (fileId: string) => void
+  /** 拖曳檔案放下：folderId 為 undefined 時移出資料夾 */
+  onDropFile?: (fileId: string, folderId: string | undefined) => void
 }
+
+const DRAG_TYPE = 'application/x-sprout-file'
+/** 只有滑鼠等精確指標可以拖曳；觸控不拖曳 */
+const canDrag = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches
+/** 拖曳時的放置目標：資料夾 ID，或 '' 表示不放資料夾的檔案區 */
+type DropTarget = string
 
 const pinMark = (
   <span className="flex-none text-subtle" title="已釘選" aria-label="已釘選">
@@ -31,13 +41,53 @@ const pinMark = (
 
 /** 檔案列表：資料夾在前（可展開收合）、不放資料夾的檔案在後；釘選的排在同一組最前面 */
 export function FileList(props: Props) {
-  const { files, folders, currentId, expanded, preview, onToggle, onOpen, fileMenu, folderMenu, selected, onSelect } = props
+  const { files, folders, currentId, expanded, preview, onToggle, onOpen, fileMenu, folderMenu, selected, onSelect, onDropFile } = props
   const arranged = arrangeFiles(files, folders)
+  const [dragging, setDragging] = useState<FileSummary | null>(null)
+  const [over, setOver] = useState<DropTarget | null>(null)
+  const draggable = !selected && onDropFile !== undefined && canDrag()
+
+  /** 放置目標的事件；拖到檔案目前所在的位置時不顯示可放置 */
+  const dropZone = (target: DropTarget) => {
+    if (!dragging) return {}
+    const same = (dragging.folderId !== undefined && folders.some((f) => f.id === dragging.folderId) ? dragging.folderId : '') === target
+    return {
+      onDragOver: (e: DragEvent) => {
+        if (same || !e.dataTransfer.types.includes(DRAG_TYPE)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        if (over !== target) setOver(target)
+      },
+      onDragLeave: (e: DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && over === target) setOver(null)
+      },
+      onDrop: (e: DragEvent) => {
+        e.preventDefault()
+        setOver(null)
+        setDragging(null)
+        onDropFile?.(e.dataTransfer.getData(DRAG_TYPE), target === '' ? undefined : target)
+      },
+    }
+  }
+  const dropHighlight = (target: DropTarget) => (over === target ? 'outline-2 outline-accent bg-accent-soft' : '')
 
   const fileRow = (item: FileSummary, nested: boolean) => {
     const checked = selected?.has(item.id) ?? false
     return (
-      <div key={item.id} className={`${rowClass(item.id === currentId)} ${nested ? 'pl-7' : ''}`}>
+      <div
+        key={item.id}
+        className={`${rowClass(item.id === currentId)} ${nested ? 'pl-7' : ''} ${dragging?.id === item.id ? 'opacity-50' : ''}`}
+        draggable={draggable}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_TYPE, item.id)
+          e.dataTransfer.effectAllowed = 'move'
+          setDragging(item)
+        }}
+        onDragEnd={() => {
+          setDragging(null)
+          setOver(null)
+        }}
+      >
         <button
           type="button"
           className={`${rowButton} ${selected ? 'flex-row! items-center! justify-start! gap-2' : ''}`}
@@ -73,7 +123,7 @@ export function FileList(props: Props) {
         const color = preview?.id === folder.id ? preview.color : folder.color
         return (
           <div key={folder.id} role="group" aria-label={folder.name}>
-            <div className={rowClass(false)}>
+            <div className={`${rowClass(false)} ${dropHighlight(folder.id)}`} {...dropZone(folder.id)}>
               <button
                 type="button"
                 className={`${rowButton} flex-row! items-center! justify-start! gap-1.5`}
@@ -93,7 +143,9 @@ export function FileList(props: Props) {
           </div>
         )
       })}
-      {arranged.files.map((item) => fileRow(item, false))}
+      <div className={`flex min-h-2 flex-col rounded-lg ${dragging ? 'min-h-9' : ''} ${dropHighlight('')}`} {...dropZone('')}>
+        {arranged.files.map((item) => fileRow(item, false))}
+      </div>
     </>
   )
 }

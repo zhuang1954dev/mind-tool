@@ -212,6 +212,12 @@ export function Sidebar(props: Props) {
     await refresh()
   }
 
+  const moveDropped = async (id: string, folderId: string | undefined) => {
+    commitEditing()
+    await folderSession.moveFiles([id], folderId)
+    await refresh()
+  }
+
   const fileMenu = (item: FileSummary) => [
     { label: '重新命名', run: () => void renameFile(item) },
     {
@@ -378,6 +384,7 @@ export function Sidebar(props: Props) {
             folderMenu={folderMenu}
             selected={selected ?? undefined}
             onSelect={toggleSelect}
+            onDropFile={(id, folderId) => void moveDropped(id, folderId)}
           />
         </div>
         <div className="flex flex-none items-center gap-2.5 border-t border-t-line-soft pt-2 pl-1.5">
