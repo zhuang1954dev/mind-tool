@@ -20,6 +20,14 @@ export interface RemoteStore {
 }
 
 /** 雲端的快捷鍵設定（整份一個文件） */
+/** 個人設定（例如色票）在雲端的一份文件 */
+export interface SettingsRemote<T> {
+  /** 監聽雲端設定：先回呼目前的內容（沒有時 undefined），之後每次變動再回呼；回傳取消監聽的函式 */
+  watch(onChange: (settings: unknown) => void, onError: (error: Error) => void): () => void
+  /** 以交易更新：update 收到雲端目前的內容，回傳要寫入的設定（undefined 表示不寫入）；離線時失敗 */
+  update(update: (current: unknown) => T | undefined): Promise<void>
+}
+
 export interface ShortcutRemote {
   /** 監聽雲端設定：先回呼目前的內容（沒有時 undefined），之後每次變動再回呼；回傳取消監聽的函式 */
   watchShortcutSettings(onChange: (settings: unknown) => void, onError: (error: Error) => void): () => void

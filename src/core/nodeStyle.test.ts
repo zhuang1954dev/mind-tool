@@ -36,4 +36,11 @@ describe('sanitizeStyle', () => {
     expect(sanitizeStyle(null)).toEqual({})
     expect(sanitizeStyle('x')).toEqual({})
   })
+
+  it('框線：保留合法的顏色、粗細、線型，不合法的改回預設', () => {
+    const border = { borderColor: 'rgba(0, 0, 0, 0.5)', borderWidth: 0, borderStyle: 'dotted' }
+    expect(sanitizeStyle(border)).toEqual(border)
+    expect(sanitizeStyle({ borderColor: 'abc', borderWidth: 4, borderStyle: 'double' })).toEqual({})
+    expect(sanitizeStyle({ borderWidth: '2' })).toEqual({})
+  })
 })

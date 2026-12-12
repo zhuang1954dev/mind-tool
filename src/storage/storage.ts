@@ -1,4 +1,5 @@
 import type { MindFile } from '../core/model'
+import type { Palette } from '../core/palette'
 import type { ShortcutSettings } from '../core/shortcuts'
 
 export interface FileSummary {
@@ -44,6 +45,12 @@ export interface LastSessionStorage {
 export interface ShortcutSettingsStorage {
   getShortcutSettings(): Promise<ShortcutSettings | undefined>
   saveShortcutSettings(settings: ShortcutSettings): Promise<void>
+}
+
+/** 色票 */
+export interface PaletteStorage {
+  getPalette(): Promise<Palette | undefined>
+  savePalette(palette: Palette): Promise<void>
 }
 
 export interface SyncRecord {

@@ -2,11 +2,19 @@ export type Layout = 'mindmap' | 'logic'
 
 export type NodeShape = 'rounded' | 'rect' | 'ellipse' | 'underline'
 
+export type BorderStyle = 'solid' | 'dashed' | 'dotted'
+
+/** 框線粗細（px）；0 為無框線 */
+export type BorderWidth = 0 | 1 | 2 | 3
+
 export interface NodeStyle {
   background?: string
   color?: string
   fontSize?: number
   shape?: NodeShape
+  borderColor?: string
+  borderWidth?: BorderWidth
+  borderStyle?: BorderStyle
 }
 
 export interface TextSegment {

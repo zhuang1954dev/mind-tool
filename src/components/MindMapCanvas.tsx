@@ -16,7 +16,7 @@ import type { ContentPos } from './contentDom'
 import { contentPosAt } from './contentDom'
 import { ImagePreview } from './ImagePreview'
 import { NodeEditor } from './NodeEditor'
-import { FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
+import { borderOf, FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
 import type { LoadImage } from './imageUrl'
 import { NodeContent } from './NodeContent'
 import { showToast } from './toast'
@@ -473,6 +473,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
       lineHeight: `${lineHeightOf(fontSize)}px`,
       background: node.style.background,
       color: node.style.color,
+      ...borderOf(node),
     }
   }
 
