@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { MindMapCanvas } from './components/MindMapCanvas'
+import type { SearchState } from './components/searchState'
+import { CLOSED_SEARCH } from './components/searchState'
 import { useNodeClipboard } from './components/nodeClipboard'
 import { SignInScreen } from './components/SignInScreen'
 import { FilePicker } from './components/FilePicker'
@@ -126,6 +128,13 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const showEdit = editingNode !== undefined && sideView !== 'note'
   const showNote = noteOpen && (editingNode === undefined || sideView !== 'edit')
   const viewKey = `${fileId}:${canvasId}:${layout}`
+  // 切換畫布或開啟其他檔案時清除搜尋條件
+  const [search, setSearch] = useState<SearchState>(CLOSED_SEARCH)
+  const [searchFor, setSearchFor] = useState(`${fileId}:${canvasId}`)
+  if (searchFor !== `${fileId}:${canvasId}`) {
+    setSearchFor(`${fileId}:${canvasId}`)
+    setSearch((prev) => ({ ...CLOSED_SEARCH, open: prev.open }))
+  }
   if (restored && restored.key !== viewKey) setRestored(null)
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
   useNodeClipboard(store, imageIo)
@@ -256,6 +265,8 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
                 onViewChange={recorder.setView}
                 initialView={restored?.view}
                 onOpenNote={openNote}
+                search={search}
+                onSearchChange={setSearch}
               />
             </main>
             {(editingNode || noteOpen || (panel !== null && panel !== 'more')) && (

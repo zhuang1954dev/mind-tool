@@ -699,6 +699,46 @@ describe('editorStore', () => {
   })
 })
 
+describe('reveal', () => {
+  it('節點被收合隱藏時展開上層、選取並要求置中；展開可以復原', () => {
+    const { store, a, a1 } = setup()
+    store.setCollapsed(a, true)
+    store.reveal({ kind: 'node', id: a1 })
+    expect(store.getState()).toMatchObject({ selectedId: a1, selectedRelationId: null, focusId: a1 })
+    expect(file(store).nodes[a].collapsed).toBe(false)
+    store.undo()
+    expect(file(store).nodes[a].collapsed).toBe(true)
+  })
+
+  it('節點可見時不新增復原紀錄', () => {
+    const { store, b } = setup()
+    const past = store.getState().history.past.length
+    store.reveal({ kind: 'node', id: b })
+    expect(store.getState()).toMatchObject({ selectedId: b, focusId: b })
+    expect(store.getState().history.past).toHaveLength(past)
+  })
+
+  it('關聯線：展開兩端的上層並選取線', () => {
+    const { store, a, a1, b } = setup()
+    store.select(a1)
+    store.startConnecting()
+    store.connectTo(b)
+    const relationId = store.getState().selectedRelationId!
+    store.setCollapsed(a, true)
+    store.reveal({ kind: 'relation', id: relationId })
+    expect(store.getState()).toMatchObject({ selectedId: null, selectedRelationId: relationId, focusId: relationId })
+    expect(file(store).nodes[a].collapsed).toBe(false)
+  })
+
+  it('目標不存在時不動作', () => {
+    const { store } = setup()
+    const before = store.getState()
+    store.reveal({ kind: 'node', id: 'missing' })
+    store.reveal({ kind: 'relation', id: 'missing' })
+    expect(store.getState()).toBe(before)
+  })
+})
+
 describe('節點上限（#150）', () => {
   const tree = (children: ClipNode[] = []): ClipNode => ({
     content: [{ type: 'text', text: '節點' }],

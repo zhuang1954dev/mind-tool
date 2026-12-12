@@ -40,6 +40,10 @@ const PATHS = {
   italic: 'M10 5h8 M6 19h8 M14 5l-4 14',
   strike: 'M5 12h14 M16 7.5C15.4 6 14 5 12 5c-2.5 0-4 1.3-4 3 0 1.4.9 2.3 2.5 3 M8 16.5C8.6 18 10 19 12 19c2.5 0 4-1.3 4-3 0-.8-.3-1.5-.9-2',
   code: 'M9 8l-4 4 4 4 M15 8l4 4-4 4',
+  search: 'M17 11a6 6 0 1 1-12 0a6 6 0 1 1 12 0 M15.5 15.5L20 20',
+  chevronUp: 'M6 15l6-6 6 6',
+  chevronDown: 'M6 9l6 6 6-6',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
 } as const
 
 export type IconName = keyof typeof PATHS

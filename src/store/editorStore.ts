@@ -27,7 +27,7 @@ export interface EditorState {
   /** 連線模式：從選取的節點連出關聯線，等待點選目標節點 */
   connecting: boolean
   editingId: string | null
-  /** 要移到畫面中央的節點（跳轉連結後設定，畫布置中後清除） */
+  /** 要移到畫面中央的節點或關聯線（跳轉連結、搜尋跳轉後設定，畫布置中後清除） */
   focusId: string | null
 }
 
@@ -90,6 +90,8 @@ export interface EditorStore {
   deleteCanvas(canvasId: string): void
   /** 跳到畫布或畫布中的節點：切換畫布，節點被收合時展開上層，選取並要求置中 */
   goTo(target: CanvasTarget): GoToResult
+  /** 跳到目前畫布的節點或關聯線：被收合隱藏時展開上層（算一步），選取並要求置中 */
+  reveal(target: NoteTarget): void
   clearFocus(): void
   undo(): void
   redo(): void
@@ -469,6 +471,29 @@ export function createEditorStore(
         })
       }
       return 'ok'
+    },
+    reveal(target) {
+      const current = canvas()
+      const relation = target.kind === 'relation' ? relationsOf(current)[target.id] : undefined
+      if (target.kind === 'node' ? !current.nodes[target.id] : !relation) return
+      const ends = relation ? [relation.sourceId, relation.targetId] : [target.id]
+      const expanded = ends.reduce((result, id) => ops.expandAncestors(result, id), current)
+      const selectedId = relation ? null : target.id
+      const selectedRelationId = relation ? relation.id : null
+      if (expanded === current) {
+        setState({ ...state, selectedId, selectedRelationId, connecting: false, editingId: null, focusId: target.id })
+        return
+      }
+      previewBase = null
+      setState({
+        history: history.commit(state.history, ops.replaceCanvas(currentFile(state), expanded)),
+        canvasId: state.canvasId,
+        selectedId,
+        selectedRelationId,
+        connecting: false,
+        editingId: null,
+        focusId: target.id,
+      })
     },
     clearFocus() {
       if (state.focusId !== null) setState({ ...state, focusId: null })
