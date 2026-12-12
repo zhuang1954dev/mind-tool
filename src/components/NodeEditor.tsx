@@ -19,7 +19,7 @@ import type { LoadImage } from './imageUrl'
 import { LinkDialog } from './LinkDialog'
 import { useShortcutStore } from './shortcutKeys'
 import { formatLink } from '../core/linkSyntax'
-import { fontSizeOf, lineHeightOf, measureNode, paddingOf } from './nodeAppearance'
+import { fontSizeOf, lineHeightOf, measureNode, measureTags, paddingOf } from './nodeAppearance'
 
 interface Props {
   node: MindNode
@@ -29,13 +29,15 @@ interface Props {
   saveImage: SaveImage
   /** 進入編輯時點擊的內容位置；沒有時全選 */
   caretPos: ContentPos | null
+  /** 節點的標籤名稱：顯示在編輯器下方（節點本身），編輯器對齊內容區 */
+  tagNames: readonly string[]
   /** 重新進入編輯並把游標放在內容最後 */
   startEditingAtEnd: (id: string) => void
 }
 
 const ENTER_GUARD_MS = 600
 
-export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, startEditingAtEnd }: Props) {
+export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, startEditingAtEnd, tagNames }: Props) {
   const shortcuts = useShortcutStore()
   const ref = useRef<HTMLDivElement>(null)
   const initial = useRef({ content: node.content, caretPos, loadImage })
@@ -170,6 +172,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
   }
 
   const size = measureNode(node, draft, false)
+  const tagRow = measureTags(tagNames).height
   const padding = paddingOf(node)
   const fontSize = fontSizeOf(node)
   const left =
@@ -189,7 +192,7 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
       spellCheck={false}
       style={{
         left,
-        top: box.y + (box.height - size.height) / 2,
+        top: box.y + (box.height - tagRow - size.height) / 2,
         width: size.width,
         height: size.height,
         padding: `${padding.y}px ${padding.x}px`,

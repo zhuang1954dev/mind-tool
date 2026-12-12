@@ -69,15 +69,53 @@ export function measureContent(content: Segment[], fontSize: number, formatted =
 /** 字型載入後量測結果會改變 */
 export function clearMeasureCache() {
   cache.clear()
+  tagCache.clear()
 }
 
-/** 節點大小；編輯器量測原始文字時 formatted 為 false */
-export function measureNode(node: MindNode, content: Segment[] = node.content, formatted = true): Size {
+/** 標籤膠囊列與膠囊的樣式（節點與量測共用） */
+export const TAG_ROW_CLASS = 'mind-tags mt-1 flex justify-center gap-1 whitespace-nowrap'
+export const TAG_CHIP_CLASS = 'rounded-full px-1.5 text-12 leading-4.5'
+
+const tagCache = new Map<string, Size>()
+let tagProbe: HTMLDivElement | null = null
+
+/** 標籤膠囊列的大小（含與內容之間的間距）；沒有標籤時為 0 */
+export function measureTags(names: readonly string[]): Size {
+  if (names.length === 0) return { width: 0, height: 0 }
+  const key = JSON.stringify(names)
+  const cached = tagCache.get(key)
+  if (cached) return cached
+  if (!tagProbe) {
+    tagProbe = document.createElement('div')
+    tagProbe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;display:inline-block;font-family:${FONT_FAMILY}`
+    document.body.appendChild(tagProbe)
+  }
+  tagProbe.className = ''
+  const row = document.createElement('div')
+  row.className = TAG_ROW_CLASS
+  row.style.display = 'inline-flex'
+  for (const name of names) {
+    const chip = document.createElement('span')
+    chip.className = TAG_CHIP_CLASS
+    chip.textContent = name
+    row.append(chip)
+  }
+  tagProbe.replaceChildren(row)
+  const rect = row.getBoundingClientRect()
+  const marginTop = parseFloat(getComputedStyle(row).marginTop) || 0
+  const size = { width: Math.ceil(rect.width), height: Math.ceil(rect.height + marginTop) }
+  tagCache.set(key, size)
+  return size
+}
+
+/** 節點大小；編輯器量測原始文字時 formatted 為 false；tagNames 為節點標籤（顯示在內容下方） */
+export function measureNode(node: MindNode, content: Segment[] = node.content, formatted = true, tagNames: readonly string[] = []): Size {
   const padding = paddingOf(node)
   const border = borderWidthOf(node)
   const size = measureContent(content, fontSizeOf(node), formatted)
+  const tags = measureTags(tagNames)
   return {
-    width: size.width + (padding.x + border) * 2,
-    height: size.height + (padding.y + border) * 2,
+    width: Math.max(size.width, tags.width) + (padding.x + border) * 2,
+    height: size.height + tags.height + (padding.y + border) * 2,
   }
 }

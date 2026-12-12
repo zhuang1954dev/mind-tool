@@ -47,6 +47,8 @@ export interface MindNode {
   style: NodeStyle
   /** 備註，格式同節點內容；沒有備註時省略 */
   note?: Segment[]
+  /** 貼上的標籤 ID（見檔案的標籤清單），依加入順序；沒有標籤時省略 */
+  tags?: string[]
   updatedAt: number
 }
 
@@ -94,11 +96,22 @@ export interface Canvas {
   updatedAt: number
 }
 
+/** 檔案的標籤：節點只記 ID，名稱與顏色記在這裡，改名、改色套用到所有畫布 */
+export interface Tag {
+  id: string
+  /** 不含空白，最多 20 個字；不分大小寫不重複 */
+  name: string
+  color: string
+  updatedAt: number
+}
+
 /** 一個檔案有一個以上的畫布，陣列順序即分頁順序 */
 export interface MindFile {
   id: string
   title: string
   canvases: Canvas[]
+  /** 標籤清單，以 ID 為鍵；沒有標籤時可省略 */
+  tags?: Record<string, Tag>
   createdAt: number
   updatedAt: number
 }

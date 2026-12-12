@@ -19,8 +19,8 @@ import { showToast } from './toast'
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 const LAYOUTS: Layout[] = ['mindmap', 'logic']
 
-/** 樣式在側欄，更多在手機底部 */
-export type Panel = 'style' | 'more'
+/** 樣式、標籤在側欄，更多在手機底部 */
+export type Panel = 'style' | 'tag' | 'more'
 
 interface ActionSpec {
   icon: IconName
@@ -194,6 +194,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
       keepEditing: true,
       run: () => setNoteOpen(!noteOpen),
     },
+    { icon: 'tag', label: '標籤', title: '標籤', enabled: true, pressed: panel === 'tag', run: () => togglePanel('tag') },
   ]
 
   const desktopGroups: { name: string; actions: ActionSpec[] }[] = [
@@ -270,6 +271,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
         { icon: 'image', label: '圖片', disabled: !canInsert, run: thenClose(() => imageInput?.click()) },
         { icon: 'relation', label: '關聯線', disabled: editing || !available.addRelation, run: thenClose(store.startConnecting) },
         { icon: 'note', label: '備註', disabled: !hasTarget, run: thenClose(() => setNoteOpen(true)) },
+        { icon: 'tag', label: '標籤', run: () => setPanel('tag') },
       ],
     },
     {

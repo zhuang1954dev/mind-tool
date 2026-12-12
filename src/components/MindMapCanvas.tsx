@@ -3,7 +3,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as Reac
 import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
-import type { BorderStyle } from '../core/model'
+import type { BorderStyle, MindNode } from '../core/model'
 import type { RelationPatch } from '../core/relations'
 import { relationsOf } from '../core/relations'
 import type { Rect, RelationCurve } from '../core/relationPath'
@@ -13,7 +13,9 @@ import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
 import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
 import { Icon } from './Icon'
 import type { EditorStore } from '../store/editorStore'
-import { currentCanvas } from '../store/editorStore'
+import { currentCanvas, currentFile } from '../store/editorStore'
+import { nodeTags } from '../core/tags'
+import { TagChips } from './TagChips'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing, registerEditAtEnd } from './editorBridge'
 import type { ContentPos } from './contentDom'
@@ -120,7 +122,9 @@ interface Props {
 export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, onViewChange, initialView, onOpenNote }: Props) {
   const state = useEditorState(store)
   const canvas = currentCanvas(state)
-  const measure = useNodeMeasure()
+  const fileTags = currentFile(state).tags
+  const tagsOfNode = (node: MindNode) => nodeTags(fileTags, node)
+  const measure = useNodeMeasure(fileTags)
   const boxes = useMemo(() => computeLayout(canvas, measure), [canvas, measure])
   const containerRef = useRef<HTMLDivElement>(null)
   const pointersRef = useRef(new Map<number, Point>())
@@ -794,6 +798,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
               {id !== editingId && <NodeContent content={node.content} loadImage={loadImage} />}
+              <TagChips tags={tagsOfNode(node)} />
             </div>,
             node.note && id !== editingId && (
               <NoteIcon
@@ -848,6 +853,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           return (
             <div className={`${nodeClass(drop.nodeId)} pointer-events-none z-1 shadow-ghost`} style={nodeStyle(drop.nodeId, x, y)}>
               <NodeContent content={canvas.nodes[drop.nodeId].content} loadImage={loadImage} />
+              <TagChips tags={tagsOfNode(canvas.nodes[drop.nodeId])} />
             </div>
           )
         })()}
@@ -861,6 +867,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             loadImage={loadImage}
             saveImage={saveImage}
             caretPos={editPos?.id === editingId ? editPos.pos : null}
+            tagNames={tagsOfNode(canvas.nodes[editingId]).map((tag) => tag.name)}
             startEditingAtEnd={startEditingAtEnd}
           />
         )}

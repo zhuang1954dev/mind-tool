@@ -31,3 +31,12 @@ export function formatColor({ hex, alpha }: ColorParts): string {
   const [r, g, b] = match.slice(1, 4).map((c) => parseInt(c, 16))
   return `rgba(${r}, ${g}, ${b}, ${a})`
 }
+
+/** 底色是否偏亮（要配深色文字）：依亮度判斷，透明度低時視為白底；不合法時為 false */
+export function isLightColor(value: string): boolean {
+  const parts = parseColor(value)
+  if (!parts) return false
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(parts.hex.slice(i, i + 2), 16))
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return parts.alpha * luminance + (1 - parts.alpha) > 0.6
+}

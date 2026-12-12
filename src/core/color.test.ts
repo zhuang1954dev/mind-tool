@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatColor, isColor, parseColor } from './color'
+import { formatColor, isColor, isLightColor, parseColor } from './color'
 
 describe('parseColor', () => {
   it('#rrggbb 為不透明，統一小寫', () => {
@@ -38,5 +38,19 @@ describe('formatColor', () => {
     for (const value of ['#3b5bdb', 'rgba(59, 91, 219, 0.75)']) {
       expect(formatColor(parseColor(value)!)).toBe(value)
     }
+  })
+})
+
+describe('isLightColor', () => {
+  it('淺色底為 true，深色底為 false', () => {
+    expect(isLightColor('#ffffff')).toBe(true)
+    expect(isLightColor('#fefcbf')).toBe(true)
+    expect(isLightColor('#e53e3e')).toBe(false)
+    expect(isLightColor('#1a202c')).toBe(false)
+  })
+
+  it('透明度低時視為白底；不合法時為 false', () => {
+    expect(isLightColor('rgba(26, 32, 44, 0.1)')).toBe(true)
+    expect(isLightColor('nope')).toBe(false)
   })
 })
