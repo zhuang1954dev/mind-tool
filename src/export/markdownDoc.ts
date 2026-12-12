@@ -1,5 +1,6 @@
 import type { ClipNode } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
+import { normalizeNote } from '../core/note'
 import type { Canvas, ImageSegment, Segment } from '../core/model'
 import { formulaToText, parseFormulaText } from '../core/plainTextFormula'
 
@@ -71,7 +72,7 @@ export function toMarkdownDoc(
         lines.push(...rest)
       }
     }
-    return lines.map((line) => line.trim())
+    return lines
   }
 
   const blocks: { item: boolean; text: string }[] = []
@@ -82,9 +83,11 @@ export function toMarkdownDoc(
     if (seen.has(id)) continue
     seen.add(id)
     const node = canvas.nodes[id]
-    const [text, ...rest] = linesOf(node.content)
+    const [text, ...rest] = linesOf(node.content).map((line) => line.trim())
     const first = anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
-    const body = rest.filter((line) => line !== '').map(escapeLine)
+    // 備註：每行前面加 > ，保留行首縮排
+    const note = node.note ? linesOf(node.note).map((line) => trimBlankEnd(line)).map((line) => (line ? `> ${line}` : '>')) : []
+    const body = [...rest.filter((line) => line !== '').map(escapeLine), ...note]
     if (depth <= MAX_HEADING_DEPTH) {
       const heading = `${'#'.repeat(depth + 1)} ${first}`.trimEnd()
       blocks.push({ item: false, text: [heading, ...body].join('\n') })
@@ -128,12 +131,15 @@ function lineContent(line: string, images: Map<string, DocImage>): Segment[] {
 
 interface Draft {
   lines: string[]
+  /** 備註的各行（已去掉開頭的 >） */
+  note: string[]
   children: Draft[]
 }
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 const LIST_ITEM = /^([ \t]*)[-*+](?:[ \t]+(.*))?$/
 const FENCE = /^[ \t]*(```|~~~)/
+const NOTE_LINE = /^[ \t]*> ?(.*)$/
 
 /** 去掉行尾空白與 tab（不用 regex，避免長空白造成平方時間） */
 function trimBlankEnd(line = ''): string {
@@ -157,7 +163,7 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
   let fence: string | null = null
 
   const attach = (depth: number, line: string): number => {
-    const draft: Draft = { lines: [line], children: [] }
+    const draft: Draft = { lines: [line], note: [], children: [] }
     while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop()
     const parent = stack[stack.length - 1]
     parent.draft.children.push(draft)
@@ -176,7 +182,7 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
     const heading = code ? null : HEADING.exec(raw)
     const item = heading || code ? null : LIST_ITEM.exec(raw)
     if (!root) {
-      root = { lines: [heading ? trimBlankEnd(heading[2]) : raw.trim()], children: [] }
+      root = { lines: [heading ? trimBlankEnd(heading[2]) : raw.trim()], note: [], children: [] }
       baseLevel = heading ? heading[1].length : 1
       stack = [{ draft: root, depth: 0 }]
       current = root
@@ -192,18 +198,26 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
       listIndents.push(indent)
       attach(headingDepth + 1 + level, trimBlankEnd(item[2]))
     } else {
-      current!.lines.push(code ? raw.trim() : unescapeLine(raw.trim()))
+      const note = code ? null : NOTE_LINE.exec(raw)
+      if (note) current!.note.push(trimBlankEnd(note[1]))
+      else current!.lines.push(code ? raw.trim() : unescapeLine(raw.trim()))
     }
   }
   if (!root) return null
 
-  const toClip = (draft: Draft): ClipNode => {
+  const joinLines = (lines: string[]): Segment[] => {
     const content: Segment[] = []
-    draft.lines.forEach((line, i) => {
+    lines.forEach((line, i) => {
       if (i > 0) content.push({ type: 'text', text: '\n' })
       content.push(...lineContent(line, byPath))
     })
-    return { content: normalizeContent(content), style: {}, collapsed: false, children: [] }
+    return content
+  }
+  const toClip = (draft: Draft): ClipNode => {
+    const clip: ClipNode = { content: normalizeContent(joinLines(draft.lines)), style: {}, collapsed: false, children: [] }
+    const note = normalizeNote(joinLines(draft.note))
+    if (note) clip.note = note
+    return clip
   }
   const tree = toClip(root)
   const pending: [Draft, ClipNode][] = [[root, tree]]

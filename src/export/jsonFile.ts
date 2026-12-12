@@ -17,13 +17,18 @@ export interface ExportedFile {
   assets: Record<string, string>
 }
 
-/** 檔案中用到的圖片 ID（不重複） */
+/** 檔案中用到的圖片 ID（含備註，不重複） */
 export function imageAssetIds(file: MindFile): string[] {
   const ids = new Set<string>()
+  const add = (segments: Segment[] = []) => {
+    for (const segment of segments) if (segment.type === 'image') ids.add(segment.assetId)
+  }
   for (const canvas of file.canvases) {
     for (const node of Object.values(canvas.nodes)) {
-      for (const segment of node.content) if (segment.type === 'image') ids.add(segment.assetId)
+      add(node.content)
+      add(node.note)
     }
+    for (const relation of Object.values(relationsOf(canvas))) add(relation.note)
   }
   return [...ids]
 }
@@ -166,15 +171,20 @@ function renewCanvas(canvas: Canvas, ids: IdMaps, createId: () => string): Canva
       content: node.content.map((segment) => renewSegment(segment, ids)),
       style: sanitizeStyle(node.style),
     }
+    if (node.note) nodes[id].note = node.note.map((segment) => renewSegment(segment, ids))
   }
   const renewed: Canvas = { ...canvas, id: ids.canvases.get(canvas.id)!, rootId: ids.nodes.get(canvas.rootId)!, nodes }
   delete renewed.relations
-  const relations = Object.values(relationsOf(canvas)).map((relation): Relation => ({
-    ...sanitizeRelation(relation),
-    id: createId(),
-    sourceId: ids.nodes.get(relation.sourceId)!,
-    targetId: ids.nodes.get(relation.targetId)!,
-  }))
+  const relations = Object.values(relationsOf(canvas)).map((relation): Relation => {
+    const renewedRelation: Relation = {
+      ...sanitizeRelation(relation),
+      id: createId(),
+      sourceId: ids.nodes.get(relation.sourceId)!,
+      targetId: ids.nodes.get(relation.targetId)!,
+    }
+    if (relation.note) renewedRelation.note = relation.note.map((segment) => renewSegment(segment, ids))
+    return renewedRelation
+  })
   if (relations.length > 0) renewed.relations = Object.fromEntries(relations.map((relation) => [relation.id, relation]))
   return renewed
 }

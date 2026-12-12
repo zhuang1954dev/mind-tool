@@ -40,7 +40,7 @@ export function linkedNodeIds(file: MindFile): Set<string> {
   const ids = new Set<string>()
   for (const canvas of file.canvases) {
     for (const node of Object.values(canvas.nodes)) {
-      for (const segment of node.content) {
+      for (const segment of [...node.content, ...(node.note ?? [])]) {
         if (segment.type !== 'text') continue
         for (const match of segment.text.matchAll(CANVAS_LINK_TARGET)) {
           const nodeId = parseCanvasLink(match[1])?.nodeId

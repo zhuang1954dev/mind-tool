@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mergeCanvas, mergeFile, sameFile } from './mergeFile'
+import { setNote } from './note'
 import { addRelation, deleteRelation, relationsOf, updateRelation } from './relations'
 import type { Canvas, MindFile } from './model'
 import {
@@ -229,5 +230,21 @@ describe('關聯線合併（#176）', () => {
     expect(merged.nodes[z]).toBeUndefined()
     expect(relationsOf(merged)).toEqual({})
     expectConsistent(merged)
+  })
+})
+
+describe('備註合併', () => {
+  it('備註跟著節點與關聯線：只有一邊改過取那邊，都改過取較晚者', () => {
+    let base = createCanvas('畫布 1', '根', 100)
+    const a = addChild(base, base.rootId, 100)
+    const b = addChild(a.canvas, base.rootId, 100)
+    const r = addRelation(b.canvas, a.nodeId!, b.nodeId!, 100)
+    base = r.canvas
+    const local = setNote(setNote(base, { kind: 'node', id: a.nodeId! }, text('本機'), 200), { kind: 'relation', id: r.relationId! }, text('線本機'), 300)
+    const remote = setNote(setNote(base, { kind: 'node', id: b.nodeId! }, text('雲端'), 200), { kind: 'relation', id: r.relationId! }, text('線雲端'), 250)
+    const merged = mergeCanvas(base, local, remote)
+    expect(merged.nodes[a.nodeId!].note).toEqual(text('本機'))
+    expect(merged.nodes[b.nodeId!].note).toEqual(text('雲端'))
+    expect(relationsOf(merged)[r.relationId!].note).toEqual(text('線本機'))
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractTree } from '../core/clipboardTree'
 import type { Canvas, Segment } from '../core/model'
+import { setNote } from '../core/note'
 import { addChild, createCanvas, updateContent } from '../core/operations'
 import { parseMarkdownDoc, toMarkdownDoc } from './markdownDoc'
 
@@ -204,3 +205,36 @@ describe('循環資料（#140）', () => {
     expect(toMarkdownDoc(cyclic()).text.match(/^#+/gm)).toHaveLength(3)
   })
 })
+
+describe('Markdown 備註', () => {
+  it('備註寫成節點下方 > 開頭的行，保留行首縮排與空行，圖片列入清單', () => {
+    let canvas = build([[text('根')], [[[text('甲\n第二行')], []]]])
+    const a = canvas.nodes[canvas.rootId].children[0]
+    canvas = setNote(canvas, { kind: 'node', id: a }, [text('備註一\n  縮排\n\n'), image('n'), text(' 與 '), { type: 'formula', latex: 'x' }], 100)
+    const doc = toMarkdownDoc(canvas)
+    expect(doc.text).toBe('# 根\n\n## 甲\n第二行\n> 備註一\n>   縮排\n>\n> ![圖片 40x20](images/1.png) 與 $x$\n')
+    expect(doc.images.map((item) => item.assetId)).toEqual(['n'])
+  })
+
+  it('往返：備註還原到原節點，第 6 層以下的清單節點也可以', () => {
+    let canvas = build(chain(7))
+    const deep = Object.values(canvas.nodes).find((node) => node.content[0]?.type === 'text' && node.content[0].text === 'L7')!
+    canvas = setNote(canvas, { kind: 'node', id: deep.id }, [text('深層備註\n  第二行')], 100)
+    canvas = setNote(canvas, { kind: 'node', id: canvas.rootId }, [text('根備註'), image('n')], 100)
+    const doc = toMarkdownDoc(canvas)
+    const tree = parseMarkdownDoc(doc.text, doc.images)!
+    expect(tree).toEqual(stripRefs(extractTree(canvas, canvas.rootId)!))
+  })
+
+  it('段落開頭的 > 跳脫後仍是內容，程式碼區塊內的 > 不是備註', () => {
+    const tree = parseMarkdownDoc('# 根\n\\> 引用\n```\n> 程式\n```\n> 備註', [])!
+    expect(tree.content).toEqual([text('根\n> 引用\n```\n> 程式\n```')])
+    expect(tree.note).toEqual([text('備註')])
+  })
+})
+
+/** 去掉 ref、style，只比對內容、備註與結構 */
+function stripRefs(tree: ReturnType<typeof extractTree> & object): unknown {
+  const { ref: _ref, ...rest } = tree
+  return { ...rest, style: {}, children: tree.children.map(stripRefs) }
+}

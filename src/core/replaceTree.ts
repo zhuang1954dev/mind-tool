@@ -2,6 +2,7 @@ import type { ClipNode } from './clipboardTree'
 import { contentEquals, normalizeContent } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode } from './model'
+import { noteEquals, normalizeNote } from './note'
 import { removeDanglingRelations } from './relations'
 
 interface Placed {
@@ -81,6 +82,7 @@ export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.n
     const old = canvas.nodes[id]
     const children = tree.children.map((child) => ids.get(child)!)
     const content = normalizeContent(tree.content)
+    const note = tree.note && normalizeNote(tree.note)
     const collapsed = (old?.collapsed ?? false) && children.length > 0
     const same =
       old !== undefined &&
@@ -88,11 +90,12 @@ export function replaceTree(canvas: Canvas, root: ClipNode, now: number = Date.n
       old.collapsed === collapsed &&
       old.children.length === children.length &&
       old.children.every((child, i) => child === children[i]) &&
-      contentEquals(old.content, content)
+      contentEquals(old.content, content) &&
+      noteEquals(old.note, note)
     if (!same) changed = true
     nodes[id] = same
       ? old
-      : { id, parentId, children, content, collapsed, style: { ...(old?.style ?? {}) }, updatedAt: now }
+      : { id, parentId, children, content, collapsed, style: { ...(old?.style ?? {}) }, ...(note && { note }), updatedAt: now }
     for (let i = tree.children.length - 1; i >= 0; i--) buildStack.push({ tree: tree.children[i], parentId: id })
   }
   // 兩端節點都還在的關聯線保留，其餘刪除

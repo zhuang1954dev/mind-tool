@@ -4,7 +4,7 @@ import { extractRelations, extractTree, outlineText, outlineTrees } from '../cor
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ClipData, ImageIo } from './clipboardContent'
-import { localizeTrees, payloadHtml, readPayload, textSegments } from './clipboardContent'
+import { localizeRelations, localizeTrees, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { imageFromClipboard, storeImage } from './imageFile'
 import { isTextInput } from './useShortcuts'
 
@@ -37,7 +37,7 @@ export async function pasteAsChildren(store: EditorStore, io: ImageIo, data: Cli
   let relations: ClipRelation[] = []
   if (payload) {
     trees = await localizeTrees(payload, fileId, io)
-    if (payload.kind === 'nodes') relations = payload.relations ?? []
+    relations = await localizeRelations(payload, fileId, io)
   } else if (data.image) {
     trees = [{ content: [await storeImage(io.save, data.image)], style: {}, collapsed: false, children: [] }]
   } else trees = outlineTrees(textSegments(data.html, data.text))

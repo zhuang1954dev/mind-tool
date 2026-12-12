@@ -1,4 +1,4 @@
-import type { ClipNode, ClipPayload } from '../core/clipboardTree'
+import type { ClipNode, ClipPayload, ClipRelation } from '../core/clipboardTree'
 import { decodePayload, encodePayload } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
 import type { Segment } from '../core/model'
@@ -127,7 +127,8 @@ export async function localizeTrees(payload: ClipPayload, fileId: string, io: Im
         continue
       }
       stack.pop()
-      const done = { ...frame.tree, content: await localizeContent(frame.tree.content, copy), children: frame.children }
+      const done: ClipNode = { ...frame.tree, content: await localizeContent(frame.tree.content, copy), children: frame.children }
+      if (frame.tree.note) done.note = await localizeContent(frame.tree.note, copy)
       if (stack.length > 0) stack[stack.length - 1].children.push(done)
       else result = done
     }
@@ -139,6 +140,17 @@ export async function localizeTrees(payload: ClipPayload, fileId: string, io: Im
   const trees: ClipNode[] = []
   for (const tree of payload.trees) trees.push(await walk(tree))
   return trees
+}
+
+/** 關聯線備註中的圖片複製到目前檔案 */
+export async function localizeRelations(payload: ClipPayload, fileId: string, io: ImageIo): Promise<ClipRelation[]> {
+  if (payload.kind !== 'nodes' || !payload.relations) return []
+  const copy = assetCopier(payload.fileId, fileId, io)
+  const result: ClipRelation[] = []
+  for (const relation of payload.relations) {
+    result.push(relation.note ? { ...relation, note: await localizeContent(relation.note, copy) } : relation)
+  }
+  return result
 }
 
 /** 貼到編輯器：分支依序展開，每個節點一行 */

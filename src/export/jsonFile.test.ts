@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { setNote } from '../core/note'
 import { addCanvas, addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
 import { addRelation, relationsOf, updateRelation } from '../core/relations'
 import { exportFileName } from './fileName'
@@ -218,5 +219,41 @@ describe('JSON 匯入', () => {
     const back = dataUrlToBlob(await blobToDataUrl(blob))
     expect(back.type).toBe('image/png')
     expect([...new Uint8Array(await back.arrayBuffer())]).toEqual([0, 1, 255])
+  })
+})
+
+describe('JSON 備註', () => {
+  function withNotes() {
+    const file = sampleFile()
+    const [first, second] = file.canvases
+    const child = first.nodes[first.rootId].children[0]
+    let canvas = setNote(first, { kind: 'node', id: child }, [
+      { type: 'text', text: `見 [第二張](canvas:${second.id}#${second.rootId})` },
+      { type: 'image', assetId: 'n', width: 40, height: 20 },
+    ], 100)
+    const added = addRelation(canvas, canvas.rootId, child, 100)
+    canvas = setNote(added.canvas, { kind: 'relation', id: added.relationId! }, [{ type: 'image', assetId: 'r', width: 40, height: 20 }], 100)
+    return { file: replaceCanvas(file, canvas), child }
+  }
+
+  it('圖片清單包含節點與關聯線備註中的圖片', () => {
+    expect(imageAssetIds(withNotes().file).sort()).toEqual(['a', 'b', 'n', 'r'])
+  })
+
+  it('匯出再匯入：備註保留，圖片 ID 與畫布連結改為新檔案的', async () => {
+    const { file, child } = withNotes()
+    const blobs = Object.fromEntries(['a', 'b', 'n', 'r'].map((id) => [id, new Blob([id], { type: 'image/png' })]))
+    const data = parseExport(JSON.stringify(await buildExport(file, async (id) => blobs[id], 500)))!
+    let n = 0
+    const result = prepareImport(data, () => `new${++n}`, 900)
+    const assetOf = (oldId: string) => result.assets[Object.keys(data.assets).indexOf(oldId)].id
+    const [newFirst, newSecond] = result.file.canvases
+    const newChild = newFirst.nodes[newFirst.rootId].children[0]
+    expect(newChild).not.toBe(child)
+    expect(newFirst.nodes[newChild].note).toEqual([
+      { type: 'text', text: `見 [第二張](canvas:${newSecond.id}#${newSecond.rootId})` },
+      { type: 'image', assetId: assetOf('n'), width: 40, height: 20 },
+    ])
+    expect(Object.values(relationsOf(newFirst))[0].note).toEqual([{ type: 'image', assetId: assetOf('r'), width: 40, height: 20 }])
   })
 })
