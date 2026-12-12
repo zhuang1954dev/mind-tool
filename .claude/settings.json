@@ -6,5 +6,18 @@
   },
   "enabledPlugins": {
     "dev-workflow@claude-config": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-github.mjs\""
+          }
+        ]
+      }
+    ]
   }
 }
