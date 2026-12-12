@@ -82,3 +82,38 @@ export function arrowPath(tip: Point, from: Point, size: number): string {
   const half = size / 2
   return `M ${tip.x} ${tip.y} L ${baseX - uy * half} ${baseY + ux * half} L ${baseX + uy * half} ${baseY - ux * half} Z`
 }
+
+/** 曲線上比例 t（0＝起點、1＝終點）的位置 */
+export function pointAt({ start, c1, c2, end }: RelationCurve, t: number): Point {
+  const u = 1 - t
+  const a = u * u * u
+  const b = 3 * u * u * t
+  const c = 3 * u * t * t
+  const d = t * t * t
+  return {
+    x: a * start.x + b * c1.x + c * c2.x + d * end.x,
+    y: a * start.y + b * c1.y + c * c2.y + d * end.y,
+  }
+}
+
+const SAMPLES = 100
+
+/** 曲線上離 point 最近的位置比例（0～1，取到小數兩位） */
+export function nearestT(curve: RelationCurve, point: Point): number {
+  let best = 0
+  let bestDistance = Infinity
+  for (let i = 0; i <= SAMPLES; i++) {
+    const p = pointAt(curve, i / SAMPLES)
+    const distance = (p.x - point.x) ** 2 + (p.y - point.y) ** 2
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = i / SAMPLES
+    }
+  }
+  return best
+}
+
+/** 把手位置（畫布座標）換算成要保存的控制點：相對節點中心的位移 */
+export function controlFrom(rect: Rect, handle: Point): Point {
+  return { x: handle.x - (rect.x + rect.width / 2), y: handle.y - (rect.y + rect.height / 2) }
+}

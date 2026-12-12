@@ -285,6 +285,24 @@ describe('editorStore', () => {
     expect(file(store).nodes[a]).toBeDefined()
   })
 
+  it('修改關聯線（把手、標籤）各算一步；內容沒變時不新增紀錄', () => {
+    const { store, a, b } = setup()
+    store.select(a)
+    store.startConnecting()
+    store.connectTo(b)
+    const id = store.getState().selectedRelationId!
+    const steps = store.getState().history.past.length
+    store.updateRelation(id, { sourceControl: { x: 10, y: -40 } })
+    store.updateRelation(id, { label: '依據' })
+    expect(relationsOf(file(store))[id]).toMatchObject({ sourceControl: { x: 10, y: -40 }, label: '依據' })
+    expect(store.getState().history.past).toHaveLength(steps + 2)
+    store.updateRelation(id, { label: '依據' })
+    expect(store.getState().history.past).toHaveLength(steps + 2)
+    store.undo()
+    expect(relationsOf(file(store))[id].label).toBe('')
+    expect(store.getState().selectedRelationId).toBe(id)
+  })
+
   it('刪除節點時連到它的關聯線一起刪除，復原時一起恢復', () => {
     const { store, a, b } = setup()
     store.select(a)

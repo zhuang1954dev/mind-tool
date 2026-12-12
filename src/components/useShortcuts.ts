@@ -17,7 +17,7 @@ const SELECT_DIRECTIONS: Partial<Record<ShortcutAction, Direction>> = {
 }
 
 /** 選取關聯線時有作用的動作 */
-const RELATION_ACTIONS = new Set<ShortcutAction>(['deleteNode', 'toggleAllCollapsed', 'undo', 'redo'])
+const RELATION_ACTIONS = new Set<ShortcutAction>(['startEditing', 'deleteNode', 'toggleAllCollapsed', 'undo', 'redo'])
 
 export function isTextInput(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, [contenteditable="true"]') !== null
@@ -28,15 +28,18 @@ export function useShortcuts(
   store: EditorStore,
   boxes: Record<string, NodeBox>,
   startEditingAtEnd: (id: string) => void,
+  startLabelEditing: (relationId: string) => void,
 ) {
   const shortcuts = useShortcutStore()
   const boxesRef = useRef(boxes)
   const startRef = useRef(startEditingAtEnd)
+  const labelRef = useRef(startLabelEditing)
 
   useEffect(() => {
     boxesRef.current = boxes
     startRef.current = startEditingAtEnd
-  }, [boxes, startEditingAtEnd])
+    labelRef.current = startLabelEditing
+  }, [boxes, startEditingAtEnd, startLabelEditing])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -75,7 +78,8 @@ export function useShortcuts(
 
       switch (action) {
         case 'startEditing':
-          if (state.selectedId) startRef.current(state.selectedId)
+          if (state.selectedRelationId) labelRef.current(state.selectedRelationId)
+          else if (state.selectedId) startRef.current(state.selectedId)
           break
         case 'addChild':
           store.addChild()

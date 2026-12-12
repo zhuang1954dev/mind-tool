@@ -4,9 +4,10 @@ import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
 import { parseCanvasLink } from '../core/linkSyntax'
+import type { RelationPatch } from '../core/relations'
 import { relationsOf } from '../core/relations'
 import type { Rect } from '../core/relationPath'
-import { arrowPath, curvePath, relationCurve } from '../core/relationPath'
+import { arrowPath, controlFrom, curvePath, nearestT, pointAt, relationCurve } from '../core/relationPath'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
 import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
@@ -19,6 +20,7 @@ import type { ContentPos } from './contentDom'
 import { contentPosAt } from './contentDom'
 import { ImagePreview } from './ImagePreview'
 import { NodeEditor } from './NodeEditor'
+import { RelationLabelEditor } from './RelationLabelEditor'
 import { borderOf, FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
 import type { LoadImage } from './imageUrl'
 import { NodeContent } from './NodeContent'
@@ -46,6 +48,8 @@ type Gesture =
   | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
   | { kind: 'pinch'; origin: Viewport; from: [Point, Point] }
   | { kind: 'drag'; pointerId: number; nodeId: string; start: Point; active: boolean; touch: boolean }
+  | { kind: 'handle'; pointerId: number; relationId: string; end: 'source' | 'target' }
+  | { kind: 'label'; pointerId: number; relationId: string; start: Point; moved: boolean; touch: boolean }
 
 interface DropState {
   nodeId: string
@@ -82,6 +86,9 @@ const ARROW_SIZE = 9
 const RELATION_HIT_WIDTH = 14
 /** 關聯線圖層超出節點範圍的留白，讓往外彎的線也能點選 */
 const RELATION_LAYER_PAD = 2000
+/** 把手的半徑與可拖曳範圍（畫布座標） */
+const HANDLE_RADIUS = 5
+const HANDLE_HIT_RADIUS = 14
 
 /** 所有節點的外框範圍 */
 function boundsOf(boxes: Record<string, NodeBox>): Rect {
@@ -137,6 +144,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const [hover, setHover] = useState<{ point: Point; nodeId: string | null } | null>(null)
   const { selectedId, editingId, selectedRelationId, connecting } = state
   if (!connecting && hover !== null) setHover(null)
+  /** 拖曳把手或標籤時尚未送出的修改 */
+  const [draft, setDraft] = useState<{ id: string; patch: RelationPatch } | null>(null)
+  /** 正在編輯標籤的關聯線 */
+  const [labelEditId, setLabelEditId] = useState<string | null>(null)
+  /** 手機點兩下線或標籤時進入編輯 */
+  const lastRelationTapRef = useRef<{ id: string; time: number } | null>(null)
+  /** 按在關聯線上的指標種類（click 事件不一定帶 pointerType） */
+  const relationPointerRef = useRef('mouse')
   const dragging = drop !== null
 
   const cancelLongPress = () => {
@@ -189,7 +204,30 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     store.startEditing(id)
   }
 
-  useShortcuts(store, boxes, startEditingAtEnd)
+  const startLabelEditing = useCallback(
+    (id: string) => {
+      commitEditing()
+      store.selectRelation(id)
+      setLabelEditId(id)
+    },
+    [store],
+  )
+
+  /** 點關聯線或標籤：選取；手機在同一條線上點兩下進入編輯標籤 */
+  const tapRelation = (id: string, touch: boolean, timeStamp: number) => {
+    if (store.getState().connecting) return
+    const last = lastRelationTapRef.current
+    if (touch && last && last.id === id && timeStamp - last.time < DOUBLE_TAP_MS) {
+      lastRelationTapRef.current = null
+      startLabelEditing(id)
+      return
+    }
+    lastRelationTapRef.current = touch ? { id, time: timeStamp } : null
+    commitEditing()
+    store.selectRelation(id)
+  }
+
+  useShortcuts(store, boxes, startEditingAtEnd, startLabelEditing)
 
   const center = useCallback(() => {
     const el = containerRef.current
@@ -326,6 +364,16 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     if (target.closest('.mind-toggle, .mind-editor, .mind-controls, .mind-relation')) return
     suppressClickRef.current = false
     const pointers = pointersRef.current
+    const handle = target.closest<SVGElement>('.mind-relation-handle')
+    const label = target.closest<HTMLElement>('.mind-relation-label')
+    if ((handle || label) && pointers.size === 0 && !connecting) {
+      pointers.set(e.pointerId, localPoint(e))
+      e.currentTarget.setPointerCapture(e.pointerId)
+      gestureRef.current = handle
+        ? { kind: 'handle', pointerId: e.pointerId, relationId: handle.dataset.relationId!, end: handle.dataset.end as 'source' | 'target' }
+        : { kind: 'label', pointerId: e.pointerId, relationId: label!.dataset.relationId!, start: localPoint(e), moved: false, touch: e.pointerType === 'touch' }
+      return
+    }
     pointers.set(e.pointerId, localPoint(e))
     const current = gestureRef.current
     if (current?.kind === 'drag' && current.active) return
@@ -368,7 +416,24 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     const point = localPoint(e)
     pointers.set(e.pointerId, point)
     const gesture = gestureRef.current
-    if (gesture?.kind === 'pinch' && pointers.size >= 2) {
+    if (gesture?.kind === 'handle' && gesture.pointerId === e.pointerId) {
+      const relation = relationsOf(canvas)[gesture.relationId]
+      const box = relation && boxes[gesture.end === 'source' ? relation.sourceId : relation.targetId]
+      if (!box) return
+      const control = controlFrom(box, toWorld(point))
+      setDraft((prev) => ({
+        id: gesture.relationId,
+        patch: { ...(prev?.id === gesture.relationId ? prev.patch : {}), [gesture.end === 'source' ? 'sourceControl' : 'targetControl']: control },
+      }))
+    } else if (gesture?.kind === 'label' && gesture.pointerId === e.pointerId) {
+      if (!gesture.moved && Math.abs(point.x - gesture.start.x) + Math.abs(point.y - gesture.start.y) <= CLICK_TOLERANCE) return
+      gesture.moved = true
+      const relation = relationsOf(canvas)[gesture.relationId]
+      const source = relation && boxes[relation.sourceId]
+      const target = relation && boxes[relation.targetId]
+      if (!source || !target) return
+      setDraft({ id: gesture.relationId, patch: { labelPosition: nearestT(relationCurve(source, target, relation), toWorld(point)) } })
+    } else if (gesture?.kind === 'pinch' && pointers.size >= 2) {
       setViewport(pinch(gesture.origin, gesture.from, firstTwoPointers()))
     } else if (gesture?.kind === 'pan' && gesture.pointerId === e.pointerId) {
       const dx = point.x - gesture.start.x
@@ -400,7 +465,15 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     const pointers = pointersRef.current
     if (!pointers.delete(e.pointerId)) return
     const gesture = gestureRef.current
-    if (gesture?.kind === 'pan' && gesture.pointerId === e.pointerId) {
+    if ((gesture?.kind === 'handle' || gesture?.kind === 'label') && gesture.pointerId === e.pointerId) {
+      const moved = gesture.kind === 'handle' || gesture.moved
+      if (e.type === 'pointerup') {
+        if (moved && draft?.id === gesture.relationId) store.updateRelation(gesture.relationId, draft.patch)
+        else if (!moved) tapRelation(gesture.relationId, gesture.touch, e.timeStamp)
+      }
+      gestureRef.current = null
+      setDraft(null)
+    } else if (gesture?.kind === 'pan' && gesture.pointerId === e.pointerId) {
       if (!gesture.moved && e.type === 'pointerup') {
         if (store.getState().connecting) {
           store.cancelConnecting()
@@ -536,20 +609,23 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     width: layer.width + RELATION_LAYER_PAD * 2,
     height: layer.height + RELATION_LAYER_PAD * 2,
   }
+  const shapes = Object.values(relations).flatMap((stored) => {
+    const relation = draft?.id === stored.id ? { ...stored, ...draft.patch } : stored
+    const source = boxes[relation.sourceId]
+    const target = boxes[relation.targetId]
+    // 任一端被收合隱藏時不顯示
+    if (!source || !target) return []
+    const curve = relationCurve(source, target, relation)
+    return [{ relation, curve, d: curvePath(curve), selected: relation.id === selectedRelationId }]
+  })
+  const layerProps = {
+    className: 'pointer-events-none absolute',
+    style: { left: layerBox.x, top: layerBox.y, width: layerBox.width, height: layerBox.height },
+    viewBox: `${layerBox.x} ${layerBox.y} ${layerBox.width} ${layerBox.height}`,
+  }
   const relationLayer = (
-    <svg
-      className="pointer-events-none absolute"
-      style={{ left: layerBox.x, top: layerBox.y, width: layerBox.width, height: layerBox.height }}
-      viewBox={`${layerBox.x} ${layerBox.y} ${layerBox.width} ${layerBox.height}`}
-    >
-      {Object.values(relations).map((relation) => {
-        const source = boxes[relation.sourceId]
-        const target = boxes[relation.targetId]
-        // 任一端被收合隱藏時不顯示
-        if (!source || !target) return null
-        const curve = relationCurve(source, target, relation)
-        const d = curvePath(curve)
-        const selected = relation.id === selectedRelationId
+    <svg {...layerProps}>
+      {shapes.map(({ relation, curve, d, selected }) => {
         const stroke = selected ? 'stroke-accent' : 'stroke-muted'
         const fill = selected ? 'fill-accent' : 'fill-muted'
         return (
@@ -560,10 +636,12 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
               className="mind-relation cursor-pointer fill-none stroke-transparent [pointer-events:stroke]"
               style={{ strokeWidth: RELATION_HIT_WIDTH }}
               d={d}
-              onClick={() => {
-                if (store.getState().connecting) return
-                commitEditing()
-                store.selectRelation(relation.id)
+              onPointerDown={(e) => {
+                relationPointerRef.current = e.pointerType
+              }}
+              onClick={(e) => tapRelation(relation.id, relationPointerRef.current === 'touch', e.timeStamp)}
+              onDoubleClick={() => {
+                if (!store.getState().connecting) startLabelEditing(relation.id)
               }}
             />
           </g>
@@ -576,6 +654,70 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
         </g>
       )}
     </svg>
+  )
+  const selectedShape = shapes.find((shape) => shape.selected)
+  const relationOverlay = (
+    <>
+      {shapes.map(({ relation, curve }) => {
+        if (!relation.label || relation.id === labelEditId) return null
+        const at = pointAt(curve, relation.labelPosition ?? 0.5)
+        return (
+          <div
+            key={relation.id}
+            data-relation-id={relation.id}
+            className={`mind-relation-label absolute -translate-1/2 cursor-pointer rounded-sm bg-surface px-1 text-center text-13 leading-5 whitespace-pre ${
+              relation.id === selectedRelationId ? 'text-accent-strong' : 'text-muted'
+            }`}
+            style={{ left: at.x, top: at.y }}
+            onDoubleClick={() => {
+              if (!store.getState().connecting) startLabelEditing(relation.id)
+            }}
+          >
+            {relation.label}
+          </div>
+        )
+      })}
+      {selectedShape && labelEditId === null && (
+        <svg {...layerProps}>
+          {(['source', 'target'] as const).map((end) => {
+            const { curve, relation } = selectedShape
+            const anchor = end === 'source' ? curve.start : curve.end
+            const handle = end === 'source' ? curve.c1 : curve.c2
+            return (
+              <g key={end}>
+                <line className="stroke-accent stroke-1 opacity-50" x1={anchor.x} y1={anchor.y} x2={handle.x} y2={handle.y} />
+                <circle className="fill-white stroke-accent stroke-2" cx={handle.x} cy={handle.y} r={HANDLE_RADIUS} />
+                <circle
+                  className="mind-relation-handle cursor-move fill-transparent [pointer-events:all]"
+                  data-relation-id={relation.id}
+                  data-end={end}
+                  aria-label={end === 'source' ? '起點彎度把手' : '終點彎度把手'}
+                  cx={handle.x}
+                  cy={handle.y}
+                  r={HANDLE_HIT_RADIUS}
+                />
+              </g>
+            )
+          })}
+        </svg>
+      )}
+      {labelEditId &&
+        (() => {
+          const shape = shapes.find((item) => item.relation.id === labelEditId)
+          if (!shape) return null
+          return (
+            <RelationLabelEditor
+              key={labelEditId}
+              label={shape.relation.label}
+              at={pointAt(shape.curve, shape.relation.labelPosition ?? 0.5)}
+              onFinish={(label) => {
+                setLabelEditId(null)
+                store.updateRelation(shape.relation.id, { label })
+              }}
+            />
+          )
+        })()}
+    </>
   )
 
   return (
@@ -667,6 +809,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             </div>
           )
         })()}
+        {relationOverlay}
         {editingId && boxes[editingId] && (
           <NodeEditor
             key={editPos?.id === editingId ? `${editingId}:${editPos.session}` : editingId}

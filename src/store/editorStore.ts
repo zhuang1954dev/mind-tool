@@ -7,7 +7,8 @@ import { canvasWithinLimit } from '../core/nodeLimit'
 import * as ops from '../core/operations'
 import type { History } from './history'
 import * as history from './history'
-import { addRelation, deleteRelation, relationsOf } from '../core/relations'
+import type { RelationPatch } from '../core/relations'
+import { addRelation, deleteRelation, relationsOf, updateRelation } from '../core/relations'
 
 /** 新畫布與新檔案的根節點文字 */
 export const NEW_ROOT_TEXT = '中心主題'
@@ -45,6 +46,8 @@ export interface EditorStore {
   cancelConnecting(): void
   /** 連線模式中點選目標節點：建立關聯線並選取它；點自己時不建立，仍在連線模式 */
   connectTo(targetId: string): void
+  /** 修改一條關聯線（把手、標籤、樣式），算一步並選取它；沒有變化時不新增紀錄 */
+  updateRelation(id: string, patch: RelationPatch): void
   /** 貼上分支為 parentId 的子節點並選取第一個 */
   pasteChildren(parentId: string, trees: ClipNode[]): void
   /** 以新的節點樹取代目前畫布（一步復原）；超過節點上限時不套用並回傳 false */
@@ -248,6 +251,15 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       if (!state.connecting || !selectedId || targetId === selectedId) return
       const { canvas: next, relationId } = addRelation(canvas(), selectedId, targetId)
       if (relationId) apply(ops.replaceCanvas(currentFile(state), next), null, null, state.canvasId, relationId)
+    },
+    updateRelation(id, patch) {
+      const current = canvas()
+      const next = updateRelation(current, id, patch)
+      if (next === current) {
+        if (state.selectedRelationId !== id) setState({ ...state, selectedId: null, selectedRelationId: id, connecting: false, editingId: null })
+        return
+      }
+      apply(ops.replaceCanvas(currentFile(state), next), null, null, state.canvasId, id)
     },
     stopEditing,
     addChild() {
