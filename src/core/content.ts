@@ -72,3 +72,28 @@ export function isSegment(value: unknown): value is Segment {
 /** 檔案中的備註欄位：沒有，或是格式正確的內容 */
 export const isNoteField = (value: unknown): boolean =>
   value === undefined || (Array.isArray(value) && value.every(isSegment))
+
+export const MIN_IMAGE_WIDTH = 40
+export const MAX_IMAGE_WIDTH = 600
+
+/** 第 n 張圖片（從 0 起算）在內容中的位置；沒有時為 -1 */
+export function imageIndex(content: Segment[], n: number): number {
+  let count = -1
+  return content.findIndex((segment) => segment.type === 'image' && ++count === n)
+}
+
+/** 調整第 index 個片段（圖片）的寬度，高度維持比例；寬度限制在 40～600px；不是圖片時不變 */
+export function resizeImage(content: Segment[], index: number, width: number): Segment[] {
+  const image = content[index]
+  if (image?.type !== 'image') return content
+  const next = Math.round(Math.min(MAX_IMAGE_WIDTH, Math.max(MIN_IMAGE_WIDTH, width)))
+  if (next === image.width) return content
+  const copy = [...content]
+  copy[index] = { ...image, width: next, height: Math.round((image.height * next) / image.width) }
+  return copy
+}
+
+/** 移除第 index 個片段 */
+export function removeSegment(content: Segment[], index: number): Segment[] {
+  return content.filter((_, i) => i !== index)
+}

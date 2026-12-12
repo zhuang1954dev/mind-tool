@@ -12,6 +12,7 @@ import type { ContentPos } from './contentDom'
 import { contentToHtml } from './contentDom'
 import type { LinkTarget, SaveImage } from './contentEditor'
 import { createActions, hydrateImages, padImages, placeCaret, skipPadding } from './contentEditor'
+import { isMobile } from './mobile'
 import { focusEditor, isInEditPanel, publishDraft, registerEditor, subscribeDraft } from './editorBridge'
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import type { LoadImage } from './imageUrl'
@@ -69,7 +70,8 @@ export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, s
     hydrateImages(el, load)
     padImages(el)
     highlightFormulas(el)
-    el.focus({ preventScroll: true })
+    // 手機在全螢幕編輯面板輸入，節點上不取得焦點（不跳出鍵盤）
+    if (!isMobile()) el.focus({ preventScroll: true })
     placeCaret(el, content, pos)
     actions.saveSelection()
     document.addEventListener('selectionchange', actions.saveSelection)

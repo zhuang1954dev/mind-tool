@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { comboFromEvent, matchAction } from '../core/shortcuts'
 import type { SaveImage } from './contentEditor'
 import type { InputEditor } from './editorBridge'
+import { subscribeFormulaRequest } from './editorBridge'
 import { renderFormula } from './formula'
 import type { IconName } from './Icon'
 import { Icon } from './Icon'
@@ -16,6 +17,8 @@ interface Props {
   saveImage: SaveImage
   /** 顯示「樣式」按鈕（備註沒有） */
   style?: { open: boolean; onToggle: () => void }
+  /** 接收頂端列「公式」的開啟要求（節點編輯面板） */
+  formulaRequests?: boolean
 }
 
 const FORMATS: { icon: IconName; label: string; marker: string }[] = [
@@ -26,16 +29,26 @@ const FORMATS: { icon: IconName; label: string; marker: string }[] = [
 ]
 
 const iconButton =
-  'flex size-8 flex-none cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-icon hover:bg-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-strong'
+  'flex size-8 mobile:size-10 flex-none cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-icon hover:bg-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-strong'
 
 const divider = <span className="mx-1 h-4.5 w-px flex-none bg-line" />
 
 /** 編輯面板的工具列：行內格式、連結、公式、圖片、縮排、樣式；插入的內容放在游標位置 */
-export function EditToolbar({ target, saveImage, style }: Props) {
+export function EditToolbar({ target, saveImage, style, formulaRequests = false }: Props) {
   const keys = useShortcutKeys()
   const fileInput = useRef<HTMLInputElement>(null)
   const [formulaOpen, setFormulaOpen] = useState(false)
   const [latex, setLatex] = useState('')
+  const textarea = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!formulaRequests) return
+    return subscribeFormulaRequest(() => {
+      setFormulaOpen(true)
+      // 等節點或面板的編輯器取得焦點後，再把焦點移到 LaTeX 輸入框
+      window.setTimeout(() => textarea.current?.focus())
+    })
+  }, [formulaRequests])
 
   const button = (icon: IconName, label: string, title: string, run: () => void, pressed?: boolean) => (
     <button
@@ -75,8 +88,8 @@ export function EditToolbar({ target, saveImage, style }: Props) {
   }
 
   return (
-    <div className="relative flex-none border-b border-b-divider">
-      <div role="toolbar" aria-label="編輯工具" className="flex flex-wrap items-center gap-0.5 px-2 py-1">
+    <div className="relative flex-none border-b border-b-divider mobile:order-last mobile:border-t mobile:border-b-0 mobile:border-t-divider">
+      <div role="toolbar" aria-label="編輯工具" className="flex flex-wrap items-center gap-0.5 px-2 py-1 mobile:flex-nowrap mobile:overflow-x-auto mobile:pb-[calc(--spacing(1)+env(safe-area-inset-bottom))]">
         {FORMATS.map(({ icon, label, marker }) => button(icon, label, label, () => target()?.wrap?.(marker)))}
         {divider}
         {button('link', '連結', withKey('插入連結', keys, 'insertLink'), () => target()?.openLink())}
@@ -103,8 +116,9 @@ export function EditToolbar({ target, saveImage, style }: Props) {
         <input ref={fileInput} type="file" accept="image/*" hidden onChange={pickImage} />
       </div>
       {formulaOpen && (
-        <div className="absolute top-full right-2 left-2 z-21 flex flex-col gap-2 rounded-md border border-line bg-white p-3 shadow-panel">
+        <div className="absolute top-full right-2 left-2 z-21 mobile:top-auto mobile:bottom-full flex flex-col gap-2 rounded-md border border-line bg-white p-3 shadow-panel">
           <textarea
+            ref={textarea}
             aria-label="LaTeX"
             autoFocus
             className="box-border min-h-14 w-full resize-y rounded-sm border border-line px-2 py-1.5 font-mono text-14"

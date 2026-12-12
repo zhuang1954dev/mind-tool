@@ -18,6 +18,8 @@ interface Props {
   desktopOnly?: boolean
   /** 桌面顯示關閉按鈕（右側欄有切換列時由切換列關閉）；手機一律顯示 */
   closable?: boolean
+  /** 手機標題列以此取代標題文字（例如編輯中的「編輯／備註」切換） */
+  mobileTitle?: ReactNode
   children: ReactNode
 }
 
@@ -29,7 +31,7 @@ const BOTTOM_SHEET =
 const FULL_SCREEN = 'mobile:fixed mobile:inset-x-0 mobile:top-[var(--app-top,0)] mobile:z-25 mobile:h-[var(--app-height,100vh)]'
 
 /** 桌面右側欄（兩個面板時上下並列）；手機從底部展開或全螢幕 */
-export function SidePanel({ title, onClose, ref, fullScreenOnMobile = false, headerExtra, panel, keepFocus = false, desktopOnly = false, closable = true, children }: Props) {
+export function SidePanel({ title, onClose, ref, fullScreenOnMobile = false, headerExtra, panel, keepFocus = false, desktopOnly = false, closable = true, mobileTitle, children }: Props) {
   return (
     <aside
       ref={ref}
@@ -41,7 +43,8 @@ export function SidePanel({ title, onClose, ref, fullScreenOnMobile = false, hea
       }`}
     >
       <div className="flex h-12 flex-none items-center justify-between border-b border-b-divider pr-2 pl-4">
-        <span className="text-15 font-semibold">{title}</span>
+        <span className={`text-15 font-semibold ${mobileTitle ? 'mobile:hidden' : ''}`}>{title}</span>
+        {mobileTitle && <span className="hidden mobile:contents">{mobileTitle}</span>}
         <span className="flex-1" />
         {headerExtra}
         <span className={closable ? 'contents' : 'hidden mobile:contents'}>

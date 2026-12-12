@@ -10,12 +10,11 @@ import { ShortcutSettingsDialog } from './components/ShortcutSettingsDialog'
 import { PaletteSettingsDialog } from './components/PaletteSettingsDialog'
 import { PaletteStoreContext } from './components/paletteContext'
 import { Sidebar } from './components/Sidebar'
-import { FormulaPanel } from './components/FormulaPanel'
-import { ImagePanel } from './components/ImagePanel'
 import { EditPanel } from './components/EditPanel'
 import { commitEditing, focusNodeEditor } from './components/editorBridge'
 import type { SideView } from './components/SideSwitch'
-import { SideSwitch } from './components/SideSwitch'
+import { MobileSideTabs, SideSwitch } from './components/SideSwitch'
+import { isMobile } from './components/mobile'
 import { SideResizer } from './components/SideResizer'
 import { useSideWidth } from './components/useSideWidth'
 import { NotePanel } from './components/NotePanel'
@@ -49,8 +48,6 @@ import { useVisualViewport } from './components/useVisualViewport'
 type Status = 'syncing' | 'picking' | 'ready' | 'error'
 
 const guestMode = createGuestModeStorage()
-
-const isMobile = () => window.matchMedia('(max-width: 640px)').matches
 
 /** 工作區：本機快照依帳號分開，登入時與雲端同步；uid 為 null 表示免登入，只存本機 */
 function Workspace({ uid, account }: { uid: string | null; account: string }) {
@@ -104,13 +101,13 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [sideWidth, setSideWidth] = useSideWidth()
   const [sideView, setSideViewState] = useState<SideView>('edit')
   const [viewFor, setViewFor] = useState<string | null>(null)
-  // 開始編輯時：備註開著為並列，否則只有編輯面板
+  // 開始編輯時：備註開著為並列（手機不並列），否則只有編輯面板
   if (editorState.editingId !== viewFor) {
     setViewFor(editorState.editingId)
-    if (editorState.editingId) setSideViewState(noteOpen ? 'both' : 'edit')
+    if (editorState.editingId) setSideViewState(noteOpen && !isMobile() ? 'both' : 'edit')
   }
   const setSideView = (view: SideView) => {
-    if (view === 'note') focusNodeEditor(document.querySelector('[data-panel="edit"]'))
+    if (view === 'note' && !isMobile()) focusNodeEditor(document.querySelector('[data-panel="edit"]'))
     if (view !== 'edit') setNoteOpen(true)
     setSideViewState(view)
   }
@@ -118,6 +115,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
     commitEditing()
     closeNote()
   }
+  const mobileTabs = <MobileSideTabs view={sideView} onChange={setSideView} />
   const showEdit = editingNode !== undefined && sideView !== 'note'
   const showNote = noteOpen && (editingNode === undefined || sideView !== 'edit')
   const viewKey = `${fileId}:${canvasId}:${layout}`
@@ -260,15 +258,19 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
               >
                 <SideResizer onChange={setSideWidth} />
                 {editingNode && <SideSwitch view={sideView} onChange={setSideView} onClose={closeSide} />}
-                {showEdit && <EditPanel key={editingNode.id} store={store} session={session} content={editingNode.content} />}
-                {showNote && <NotePanel store={store} session={session} onClose={closeNote} closable={!editingNode} />}
+                {showEdit && (
+                  <EditPanel key={editingNode.id} store={store} session={session} content={editingNode.content} tabs={editingNode && mobileTabs} />
+                )}
+                {showNote && (
+                  <NotePanel
+                    store={store}
+                    session={session}
+                    onClose={editingNode ? closeSide : closeNote}
+                    closable={!editingNode}
+                    tabs={editingNode && mobileTabs}
+                  />
+                )}
                 {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
-                {panel === 'formula' && (
-                  <FormulaPanel store={store} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />
-                )}
-                {panel === 'image' && (
-                  <ImagePanel store={store} session={session} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />
-                )}
               </div>
             )}
           </div>

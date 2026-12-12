@@ -21,17 +21,32 @@ export interface ActiveEditor extends InputEditor {
 let active: ActiveEditor | null = null
 let focused: InputEditor | null = null
 
+/** 頂端列加入、等進入編輯後插入的內容 */
+let pendingInsert: Segment[] | null = null
+let pendingFormula = false
+/** 畫布提供的「進入編輯、游標放在內容最後」 */
+let editAtEnd: ((id: string) => void) | null = null
+const formulaListeners = new Set<() => void>()
+
 export function registerEditor(editor: ActiveEditor): () => void {
   active = editor
-  focused = null
   return () => {
-    if (active === editor) active = null
+    if (active !== editor) return
+    active = null
+    focused = null
+    pendingInsert = null
+    pendingFormula = false
   }
 }
 
 /** 編輯器取得焦點時呼叫；回傳的函式在卸載時解除 */
 export function focusEditor(editor: InputEditor): () => void {
   focused = editor
+  const content = pendingInsert
+  if (content) {
+    pendingInsert = null
+    queueMicrotask(() => editor.insertContent?.(content))
+  }
   return () => {
     if (focused === editor) focused = null
   }
@@ -40,6 +55,40 @@ export function focusEditor(editor: InputEditor): () => void {
 /** 最後取得焦點的編輯器；沒有時為節點編輯器 */
 export function inputEditor(): InputEditor | null {
   return focused ?? active
+}
+
+/** 頂端列加入的內容：編輯中插入在游標位置；否則等進入編輯、編輯器取得焦點後插入（游標在內容最後） */
+export function insertWhenEditing(content: Segment[]) {
+  const editor = active ? inputEditor() : null
+  if (editor) editor.insertContent?.(content)
+  else pendingInsert = content
+}
+
+export function registerEditAtEnd(start: (id: string) => void): () => void {
+  editAtEnd = start
+  return () => {
+    if (editAtEnd === start) editAtEnd = null
+  }
+}
+
+/** 進入節點編輯，游標放在內容最後（同快捷鍵進入編輯） */
+export function startEditingAtEnd(id: string) {
+  editAtEnd?.(id)
+}
+
+/** 頂端列的「公式」：開啟編輯面板的公式小視窗；面板還沒開啟時，開啟後再開 */
+export function requestFormula() {
+  if (formulaListeners.size > 0) formulaListeners.forEach((listener) => listener())
+  else pendingFormula = true
+}
+
+export function subscribeFormulaRequest(listener: () => void): () => void {
+  formulaListeners.add(listener)
+  if (pendingFormula) {
+    pendingFormula = false
+    listener()
+  }
+  return () => formulaListeners.delete(listener)
 }
 
 export function commitEditing() {

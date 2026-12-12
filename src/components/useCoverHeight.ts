@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import { useLayoutEffect } from 'react'
+import { MOBILE_QUERY } from './mobile'
 
-const MOBILE_QUERY = '(max-width: 640px)'
 
 /** 手機底部面板開啟時回報蓋住畫布的高度，關閉時回報 0 */
 export function useCoverHeight(ref: RefObject<HTMLElement | null>, onCoverChange: (height: number) => void) {

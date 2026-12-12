@@ -77,7 +77,7 @@ describe('快捷鍵', () => {
     expect(checkBinding(defaults, 'insertLink', 'Mod+V')).toEqual({ ok: false, reason: 'reserved' })
   })
 
-  it('編輯中與公式面板不能設定不加 Ctrl/⌘ 或 Alt 的字元鍵', () => {
+  it('編輯中與公式小視窗不能設定不加 Ctrl/⌘ 或 Alt 的字元鍵', () => {
     expect(checkBinding(defaults, 'insertLink', 'A')).toEqual({ ok: false, reason: 'typing' })
     expect(checkBinding(defaults, 'insertLink', 'Shift+A')).toEqual({ ok: false, reason: 'typing' })
     expect(checkBinding(defaults, 'addFormula', 'Space')).toEqual({ ok: false, reason: 'typing' })

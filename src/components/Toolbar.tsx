@@ -1,4 +1,5 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import type { Layout } from '../core/model'
 import type { ShortcutSettings } from '../core/shortcuts'
 import type { EditorStore } from '../store/editorStore'
@@ -6,7 +7,8 @@ import type { FileSession } from '../store/fileSession'
 import { getAvailableActions } from '../store/availableActions'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
-import { commitEditing, indentEditing, openLinkEditing } from './editorBridge'
+import { commitEditing, indentEditing, insertWhenEditing, openLinkEditing, requestFormula, startEditingAtEnd } from './editorBridge'
+import { storeImage } from './imageFile'
 import { Icon, type IconName } from './Icon'
 import { MoreSheet, type MoreGroup } from './MoreSheet'
 import { useShortcutKeys, withKey } from './shortcutKeys'
@@ -17,8 +19,8 @@ import { showToast } from './toast'
 const LAYOUT_NAMES: Record<Layout, string> = { mindmap: '心智圖', logic: '邏輯圖' }
 const LAYOUTS: Layout[] = ['mindmap', 'logic']
 
-/** 樣式／公式／圖片在側欄，更多在手機底部 */
-export type Panel = 'style' | 'formula' | 'image' | 'more'
+/** 樣式在側欄，更多在手機底部 */
+export type Panel = 'style' | 'more'
 
 interface ActionSpec {
   icon: IconName
@@ -116,6 +118,29 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
 
   const togglePanel = (next: Panel) => setPanel(panel === next ? null : next)
   const hasTarget = state.selectedId !== null || state.selectedRelationId !== null
+  /** 公式、圖片：編輯中插入在游標位置；只選取節點時進入編輯，插入在內容最後 */
+  const canInsert = editing || state.selectedId !== null
+  const [imageInput, setImageInput] = useState<HTMLInputElement | null>(null)
+  const startEditingSelected = () => {
+    const { editingId, selectedId } = store.getState()
+    if (editingId === null && selectedId !== null) startEditingAtEnd(selectedId)
+  }
+  const addFormula = () => {
+    requestFormula()
+    startEditingSelected()
+  }
+  const pickImage = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    storeImage(session.saveImage, file).then(
+      (image) => {
+        insertWhenEditing([image])
+        startEditingSelected()
+      },
+      () => showToast('無法加入圖片，請換一張圖片再試一次。'),
+    )
+  }
 
   const nodeActions: ActionSpec[] = [
     { icon: 'child', label: '子節點', title: withKey('新增子節點', keys, 'addChild'), enabled: available.addChild, run: store.addChild },
@@ -147,18 +172,18 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
     {
       icon: 'formula',
       label: '公式',
-      title: '加入公式（編輯中請直接貼上）',
-      enabled: !editing,
-      pressed: panel === 'formula',
-      run: () => togglePanel('formula'),
+      title: editing ? '插入公式' : '加入公式（進入編輯，加在內容最後）',
+      enabled: canInsert,
+      keepEditing: true,
+      run: addFormula,
     },
     {
       icon: 'image',
       label: '圖片',
-      title: '加入或調整圖片（編輯中請直接貼上）',
-      enabled: !editing,
-      pressed: panel === 'image',
-      run: () => togglePanel('image'),
+      title: editing ? '插入圖片' : '加入圖片（進入編輯，加在內容最後）',
+      enabled: canInsert,
+      keepEditing: true,
+      run: () => imageInput?.click(),
     },
     {
       icon: 'note',
@@ -194,8 +219,8 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
       label: '更多',
       title: '更多功能',
       enabled: true,
-      pressed: panel !== null && panel !== 'style',
-      run: () => setPanel(panel === null || panel === 'style' ? 'more' : null),
+      pressed: panel === 'more',
+      run: () => setPanel(panel === 'more' ? null : 'more'),
     },
   ]
 
@@ -241,8 +266,8 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
     {
       name: '插入內容',
       items: [
-        { icon: 'formula', label: '公式', disabled: editing, run: () => setPanel('formula') },
-        { icon: 'image', label: '圖片', disabled: editing, run: () => setPanel('image') },
+        { icon: 'formula', label: '公式', disabled: !canInsert, run: thenClose(addFormula) },
+        { icon: 'image', label: '圖片', disabled: !canInsert, run: thenClose(() => imageInput?.click()) },
         { icon: 'relation', label: '關聯線', disabled: editing || !available.addRelation, run: thenClose(store.startConnecting) },
         { icon: 'note', label: '備註', disabled: !hasTarget, run: thenClose(() => setNoteOpen(true)) },
       ],
@@ -305,13 +330,6 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
         </div>
       </div>
       <div className="hidden mobile:block">
-        {editing && (
-          <div role="group" aria-label="編輯" className="flex gap-0.5 border-b border-b-line-soft px-1.5 pt-1">
-            {editingActions.map((action) => (
-              <ActionButton key={action.label} action={action} className={barButton} withLabel size={22} />
-            ))}
-          </div>
-        )}
         <div className="flex gap-0.5 px-1.5 pt-1.5 pb-[calc(--spacing(1.5)+env(safe-area-inset-bottom))]">
           {mobileActions.map((action) => (
             <ActionButton key={action.label} action={action} className={barButton} withLabel size={22} />
@@ -319,6 +337,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
         </div>
       </div>
       {panel === 'more' && <MoreSheet groups={moreGroups} onClose={close} />}
+      <input ref={setImageInput} type="file" accept="image/*" hidden onChange={pickImage} />
     </div>
   )
 }
