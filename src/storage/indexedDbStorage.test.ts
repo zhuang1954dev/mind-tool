@@ -2,6 +2,7 @@ import { DEFAULT_PALETTE } from '../core/palette'
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import { addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
+import { createFolder, moveFileToFolder, setFilePinned } from '../core/folders'
 import { createIndexedDbStorage } from './indexedDbStorage'
 
 function setup() {
@@ -216,5 +217,23 @@ describe('同步紀錄', () => {
     const session = { fileId: file.id, canvasId: 'c', selectedId: null, center: { x: 1, y: 2 }, scale: 1 }
     await storage.saveLastSession(session)
     expect(await storage.getLastSession()).toEqual(session)
+  })
+
+  it('資料夾：新增、更新、刪除，重新整理後仍在', async () => {
+    const { factory, storage } = setup()
+    const folder = createFolder(100, '工作')
+    await storage.saveFolder(folder)
+    await storage.saveFolder({ ...folder, color: '#ff0000', updatedAt: 200 })
+    const reopened = createIndexedDbStorage(factory, 'test')
+    expect(await reopened.listFolders()).toEqual([{ ...folder, color: '#ff0000', updatedAt: 200 }])
+    await reopened.deleteFolder(folder.id)
+    expect(await reopened.listFolders()).toEqual([])
+  })
+
+  it('檔案列表帶出所屬資料夾與釘選，更新時間不因移動或釘選改變', async () => {
+    const { storage } = setup()
+    const file = setFilePinned(moveFileToFolder(sampleFile('主題', 100), 'f1', 500), true, 600)
+    await storage.saveFile(file)
+    expect(await storage.listFiles()).toEqual([{ id: file.id, title: '主題', updatedAt: 100, folderId: 'f1', pinned: true }])
   })
 })

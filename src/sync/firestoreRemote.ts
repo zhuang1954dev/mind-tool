@@ -1,6 +1,7 @@
 import {
   Bytes,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -12,10 +13,10 @@ import {
   writeBatch,
   type Firestore,
 } from 'firebase/firestore'
-import type { MindFile } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { Palette } from '../core/palette'
 import type { ShortcutSettings } from '../core/shortcuts'
-import type { RemoteChange, RemoteStore, SettingsRemote, ShortcutRemote } from './remote'
+import type { FolderChange, FolderRemote, RemoteChange, RemoteStore, SettingsRemote, ShortcutRemote } from './remote'
 
 interface AssetDoc {
   fileId: string
@@ -74,6 +75,34 @@ export function createFirestoreRemote(db: Firestore, uid: string): RemoteStore {
       const blob = new Blob([new Uint8Array(data.data.toUint8Array())], { type: data.type })
       return { id, fileId: data.fileId, blob, updatedAt: data.updatedAt }
     },
+  }
+}
+
+/** 資料夾放在 users/{uid}/folders，一個資料夾一份文件 */
+export function createFirestoreFolderRemote(db: Firestore, uid: string): FolderRemote {
+  const folders = collection(db, 'users', uid, 'folders')
+  return {
+    watchFolders: (onChange, onError) =>
+      onSnapshot(
+        folders,
+        (snapshot) =>
+          onChange(
+            snapshot.docChanges().map(
+              (change): FolderChange =>
+                change.type === 'removed' ? { type: 'deleted', id: change.doc.id } : { type: 'saved', id: change.doc.id, folder: change.doc.data() },
+            ),
+          ),
+        onError,
+      ),
+    updateFolder: (id, update) =>
+      runTransaction(db, async (transaction) => {
+        const ref = doc(folders, id)
+        const snapshot = await transaction.get(ref)
+        const next: Folder | undefined = update(snapshot.exists() ? snapshot.data() : undefined)
+        if (next) transaction.set(ref, next)
+        return next
+      }),
+    deleteFolder: (id) => deleteDoc(doc(folders, id)),
   }
 }
 

@@ -1,4 +1,4 @@
-import type { MindFile } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { Palette } from '../core/palette'
 import type { ShortcutSettings } from '../core/shortcuts'
 
@@ -6,6 +6,8 @@ export interface FileSummary {
   id: string
   title: string
   updatedAt: number
+  folderId?: string
+  pinned?: boolean
 }
 
 export interface Asset {
@@ -24,6 +26,13 @@ export interface MindStorage {
   deleteFile(id: string): Promise<void>
   saveAsset(asset: Asset): Promise<void>
   getAsset(id: string): Promise<Asset | undefined>
+}
+
+/** 資料夾；同步版本中 saveFolder 記為待上傳，deleteFolder 留下待送出的刪除 */
+export interface FolderStorage {
+  listFolders(): Promise<Folder[]>
+  saveFolder(folder: Folder): Promise<void>
+  deleteFolder(id: string): Promise<void>
 }
 
 /** 上次操作紀錄：只存在本機，不同步 */
@@ -75,4 +84,23 @@ export interface SyncStorage {
   /** 還沒上傳的圖片 ID */
   listPendingAssets(): Promise<string[]>
   markAssetUploaded(id: string): Promise<void>
+}
+
+export interface FolderSyncRecord {
+  folderId: string
+  /** 上次同步時的版本；還沒同步過時沒有 */
+  base?: Folder
+  /** 有還沒上傳的修改 */
+  pending: boolean
+  /** 本機已刪除，還沒通知雲端 */
+  deleted: boolean
+}
+
+/** 資料夾同步使用 */
+export interface FolderSyncStorage {
+  listFolderSyncRecords(): Promise<FolderSyncRecord[]>
+  /** 記錄上次同步的版本；本機資料夾與它相同時不再待上傳 */
+  markFolderSynced(folder: Folder): Promise<void>
+  /** 移除資料夾與它的同步紀錄（雲端已刪除，或本機的刪除已送出） */
+  forgetFolder(id: string): Promise<void>
 }

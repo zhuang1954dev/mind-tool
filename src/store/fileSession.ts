@@ -16,6 +16,8 @@ export interface FileSession {
   create(): Promise<void>
   rename(id: string, title: string): Promise<void>
   remove(id: string): Promise<void>
+  /** 修改檔案的所屬資料夾或釘選（不改變更新時間，不納入復原紀錄） */
+  organize(id: string, change: (file: MindFile) => MindFile): Promise<void>
   /** 立即儲存尚未存檔的變更 */
   flush(): Promise<void>
   /** 儲存匯入的檔案與其圖片並開啟 */
@@ -103,6 +105,15 @@ export function createFileSession(
       }
       const file = await storage.getFile(id)
       if (file) await storage.saveFile(renameFile(file, title))
+    },
+    async organize(id, change) {
+      if (id === present().id) {
+        store.organize(change)
+        await flush()
+        return
+      }
+      const file = await storage.getFile(id)
+      if (file) await storage.saveFile(change(file))
     },
     async remove(id) {
       if (id !== present().id) {

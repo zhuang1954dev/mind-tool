@@ -1,3 +1,4 @@
+import { sanitizeOrganization } from '../core/folders'
 import { mergeFile, sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
 import { fileWithinLimit } from '../core/nodeLimit'
@@ -8,11 +9,11 @@ import { isMindFile } from '../export/jsonFile'
 import type { MindStorage, SyncStorage } from '../storage/storage'
 import type { RemoteChange, RemoteStore } from './remote'
 
-/** 驗證雲端檔案結構與節點上限，並只保留合法的節點樣式、關聯線樣式與標籤顏色；不符時回傳 undefined */
+/** 驗證雲端檔案結構與節點上限，並只保留合法的節點樣式、關聯線樣式、標籤顏色與所屬資料夾、釘選；不符時回傳 undefined */
 const readRemoteFile = (value: unknown): MindFile | undefined =>
   isMindFile(value) && fileWithinLimit(value)
     ? sanitizeTags({
-        ...value,
+        ...sanitizeOrganization(value),
         canvases: value.canvases.map((canvas) => ({
           ...canvas,
           nodes: Object.fromEntries(
