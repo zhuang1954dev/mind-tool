@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react'
 import type { NodeBox } from '../core/layout'
-import type { MindNode, Segment } from '../core/model'
+import type { MindNode } from '../core/model'
 import { comboFromEvent, matchAction } from '../core/shortcuts'
-import { editableOffset, formulaToText } from '../core/plainTextFormula'
+import { formulaToText } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ContentPos } from './contentDom'
-import { contentToHtml, rangeAtUnits } from './contentDom'
+import { contentToHtml } from './contentDom'
 import type { LinkTarget, SaveImage } from './contentEditor'
-import { createActions, hydrateImages, padImages, skipPadding } from './contentEditor'
+import { createActions, hydrateImages, padImages, placeCaret, skipPadding } from './contentEditor'
 import { registerEditor } from './editorBridge'
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import type { LoadImage } from './imageUrl'
@@ -31,20 +31,6 @@ interface Props {
 }
 
 const ENTER_GUARD_MS = 600
-
-/** 依內容位置放游標（公式展開後寬度改變，不能用點擊座標）；沒有位置時全選 */
-function placeCaret(el: HTMLElement, content: Segment[], pos: ContentPos | null) {
-  const selection = window.getSelection()
-  if (!selection) return
-  let range: Range
-  if (pos) range = rangeAtUnits(el, editableOffset(content, pos.segment, pos.offset))
-  else {
-    range = document.createRange()
-    range.selectNodeContents(el)
-  }
-  selection.removeAllRanges()
-  selection.addRange(range)
-}
 
 export function NodeEditor({ node, box, store, loadImage, saveImage, caretPos, startEditingAtEnd }: Props) {
   const shortcuts = useShortcutStore()

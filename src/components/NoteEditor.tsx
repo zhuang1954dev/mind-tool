@@ -5,9 +5,10 @@ import type { Segment } from '../core/model'
 import { comboFromEvent, matchAction } from '../core/shortcuts'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
+import type { ContentPos } from './contentDom'
 import { contentToHtml } from './contentDom'
 import type { LinkTarget, SaveImage } from './contentEditor'
-import { createActions, hydrateImages, padImages, skipPadding } from './contentEditor'
+import { createActions, hydrateImages, padImages, placeCaret, skipPadding } from './contentEditor'
 import { formulaToText } from '../core/plainTextFormula'
 import type { LoadImage } from './imageUrl'
 import { LinkDialog } from './LinkDialog'
@@ -22,15 +23,19 @@ interface Props {
   saveImage: SaveImage
   /** 保存備註（內容沒變時由 store 略過，不算一步）；以掛載時的為準，切換目標時重新掛載 */
   onSave: (note: Segment[]) => void
+  /** 進入編輯時點擊的內容位置；沒有時游標放在最後 */
+  caretPos: ContentPos | null
+  /** 保存後結束編輯（失去焦點、按「結束編輯」），回到顯示渲染結果 */
+  onDone: () => void
   /** 按 Esc：保存並關閉面板 */
   onEscape: () => void
 }
 
-/** 備註編輯器：一直可以編輯，失去焦點、按「結束編輯」或卸載時保存；按鍵依快捷鍵設定的「編輯中」情境 */
-export function NoteEditor({ note, store, loadImage, saveImage, onSave, onEscape }: Props) {
+/** 備註編輯器：以原始語法編輯；失去焦點、按「結束編輯」或卸載時保存；按鍵依快捷鍵設定的「編輯中」情境 */
+export function NoteEditor({ note, store, loadImage, saveImage, caretPos, onSave, onDone, onEscape }: Props) {
   const shortcuts = useShortcutStore()
   const ref = useRef<HTMLDivElement>(null)
-  const initial = useRef({ note, loadImage })
+  const initial = useRef({ note, loadImage, caretPos })
   const [link, setLink] = useState<LinkTarget | null>(null)
   const [actions] = useState(() =>
     createActions(
@@ -48,10 +53,14 @@ export function NoteEditor({ note, store, loadImage, saveImage, onSave, onEscape
     const el = ref.current
     if (!el) return
     actions.attach(el)
-    const { note: content, loadImage: load } = initial.current
+    const { note: content, loadImage: load, caretPos: pos } = initial.current
     el.innerHTML = contentToHtml(formulaToText(content), { filler: true })
     hydrateImages(el, load)
     padImages(el)
+    el.focus({ preventScroll: true })
+    if (pos) placeCaret(el, content, pos)
+    else window.getSelection()?.collapse(el, el.childNodes.length)
+    actions.saveSelection()
     document.addEventListener('selectionchange', actions.saveSelection)
     return () => {
       document.removeEventListener('selectionchange', actions.saveSelection)
@@ -79,8 +88,7 @@ export function NoteEditor({ note, store, loadImage, saveImage, onSave, onEscape
     if (action || e.key === 'Enter' || e.key === 'Tab') e.preventDefault()
     switch (action) {
       case 'finishEditing':
-        actions.commit()
-        ref.current?.blur()
+        if (actions.commit()) onDone()
         break
       case 'newLine':
         document.execCommand('insertLineBreak')
@@ -103,8 +111,7 @@ export function NoteEditor({ note, store, loadImage, saveImage, onSave, onEscape
         role="textbox"
         aria-multiline="true"
         aria-label="備註內容"
-        data-placeholder="輸入備註"
-        className="mind-note-editor empty:before:text-faint empty:before:content-[attr(data-placeholder)] box-border min-h-full w-full cursor-text px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink outline-none select-text mobile:text-16 [overflow-wrap:anywhere]"
+        className="mind-note-editor box-border min-h-full w-full cursor-text px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink outline-none select-text mobile:text-16 [overflow-wrap:anywhere]"
         contentEditable
         suppressContentEditableWarning
         spellCheck={false}
@@ -123,7 +130,9 @@ export function NoteEditor({ note, store, loadImage, saveImage, onSave, onEscape
           actions.copy(e.clipboardData, true)
         }}
         onDrop={(e) => e.preventDefault()}
-        onBlur={actions.commit}
+        onBlur={() => {
+          if (actions.commit()) onDone()
+        }}
       />
       {link && (
         <LinkDialog
