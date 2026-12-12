@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { ClipNode } from '../core/clipboardTree'
 import { extractTree } from '../core/clipboardTree'
 import type { Canvas, Segment } from '../core/model'
 import { setNote } from '../core/note'
 import { addChild, createCanvas, updateContent } from '../core/operations'
-import { parseMarkdownDoc, toMarkdownDoc } from './markdownDoc'
+import { hasMarkdownHeading, parseMarkdownDoc, toMarkdownDoc, treeToMarkdown } from './markdownDoc'
 
 const text = (value: string): Segment => ({ type: 'text', text: value })
 
@@ -238,3 +239,26 @@ function stripRefs(tree: ReturnType<typeof extractTree> & object): unknown {
   const { ref: _ref, ...rest } = tree
   return { ...rest, style: {}, children: tree.children.map(stripRefs) }
 }
+
+describe('分支轉 Markdown（複製到其他 App）', () => {
+  it('只含複製的分支，分支頂端為 #，含備註', () => {
+    let canvas = build([[text('根')], [[[text('甲')], [[[text('甲一')], []]]], [[text('乙')], []]]])
+    const a = canvas.nodes[canvas.rootId].children[0]
+    canvas = setNote(canvas, { kind: 'node', id: a }, [text('備註')], 100)
+    expect(treeToMarkdown(extractTree(canvas, a)!).text).toBe('# 甲\n> 備註\n\n## 甲一\n')
+  })
+
+  it('10000 層的分支也能轉成 Markdown（#140）', () => {
+    let tree: ClipNode = { content: [text('9999')], style: {}, collapsed: false, children: [] }
+    for (let i = 9998; i >= 0; i--) tree = { content: [text(`${i}`)], style: {}, collapsed: false, children: [tree] }
+    const lines = treeToMarkdown(tree).text.trimEnd().split('\n')
+    expect(lines[lines.length - 1]).toBe(`${'  '.repeat(9999 - 6)}- 9999`)
+  })
+
+  it('hasMarkdownHeading：程式碼區塊外有 # 標題行才算', () => {
+    expect(hasMarkdownHeading('前言\n## 標題')).toBe(true)
+    expect(hasMarkdownHeading('#')).toBe(true)
+    expect(hasMarkdownHeading('甲\n\t乙\n#標籤')).toBe(false)
+    expect(hasMarkdownHeading('```\n# 註解\n```\n內容')).toBe(false)
+  })
+})

@@ -1,4 +1,4 @@
-import { isNoteField, isSegment, normalizeContent, plainText } from './content'
+import { isNoteField, isSegment, normalizeContent } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode, NodeStyle, Segment } from './model'
 import { normalizeNote } from './note'
@@ -129,18 +129,6 @@ export function insertTrees(
   const next: Canvas = { ...canvas, nodes, updatedAt: now }
   if (added.length > 0) next.relations = { ...relationsOf(canvas), ...Object.fromEntries(added.map((r) => [r.id, r])) }
   return { canvas: next, ids }
-}
-
-/** 縮排大綱文字：一個節點一行，子節點多一個 tab；節點內換行改為空白 */
-export function outlineText(trees: ClipNode[]): string {
-  const lines: string[] = []
-  const stack = trees.map((tree) => ({ tree, depth: 0 })).reverse()
-  while (stack.length > 0) {
-    const { tree, depth } = stack.pop()!
-    lines.push('\t'.repeat(depth) + plainText(tree.content).replace(/\n/g, ' '))
-    for (let i = tree.children.length - 1; i >= 0; i--) stack.push({ tree: tree.children[i], depth: depth + 1 })
-  }
-  return lines.join('\n')
 }
 
 function splitLines(content: Segment[]): Segment[][] {

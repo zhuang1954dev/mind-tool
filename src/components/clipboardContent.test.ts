@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode } from '../core/clipboardTree'
-import { localizePayloadContent, localizeTrees } from './clipboardContent'
+import { treeToMarkdown } from '../export/markdownDoc'
+import { localizePayloadContent, localizeTrees, plainTextTrees } from './clipboardContent'
 
 const io = { load: async () => undefined, save: async () => 'x' }
 
@@ -28,5 +29,35 @@ describe('深層分支（#140）', () => {
     const lines = content.map((segment) => (segment.type === 'text' ? segment.text : '')).join('').split('\n')
     expect(lines).toHaveLength(10000)
     expect(lines[9999]).toBe('9999')
+  })
+})
+
+describe('貼上外部多行文字', () => {
+  const leaf = (label: string, children: ClipNode[] = []): ClipNode => ({
+    content: [{ type: 'text', text: label }],
+    style: {},
+    collapsed: false,
+    children,
+  })
+
+  it('有 # 標題行：照 Markdown 套用規則，> 行成為備註', () => {
+    expect(plainTextTrees('', '# 甲\n第二行\n> 備註\n\n## 甲一\n- 清單')).toEqual([
+      {
+        ...leaf('甲\n第二行', [leaf('甲一', [leaf('清單')])]),
+        note: [{ type: 'text', text: '備註' }],
+      },
+    ])
+  })
+
+  it('沒有 # 標題行：每行一個節點，依縮排成為子節點', () => {
+    expect(plainTextTrees('', '甲\n\t乙\n丙')).toEqual([leaf('甲', [leaf('乙')]), leaf('丙')])
+  })
+
+  it('從 Sprout 複製的 Markdown 文字貼回，節點與備註還原', () => {
+    const tree: ClipNode = {
+      ...leaf('甲', [{ ...leaf('乙\n說明'), note: [{ type: 'text', text: '備註一\n  縮排' }] }, leaf('丙')]),
+      note: [{ type: 'formula', latex: 'x^2' }],
+    }
+    expect(plainTextTrees('', treeToMarkdown(tree).text)).toEqual([tree])
   })
 })

@@ -1,4 +1,5 @@
 import type { ClipNode } from '../core/clipboardTree'
+import { extractTree } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
 import { normalizeNote } from '../core/note'
 import type { Canvas, ImageSegment, Segment } from '../core/model'
@@ -44,8 +45,14 @@ function unescapeLine(line: string): string {
 }
 
 /** 心智圖轉為完整 Markdown：標題層級、段落、$...$ 公式、圖片以相對路徑引用 */
-export function toMarkdownDoc(
-  canvas: Canvas,
+export function toMarkdownDoc(canvas: Canvas, options: DocOptions = {}): MarkdownDoc {
+  const tree = extractTree(canvas, canvas.rootId)
+  return tree ? treeToMarkdown(tree, options) : { text: '\n', images: options.images ?? [] }
+}
+
+/** 分支轉為 Markdown：分支頂端為 #，格式同 toMarkdownDoc；錨點依節點的 ref */
+export function treeToMarkdown(
+  root: ClipNode,
   { extensionOf = () => 'png', images = [], rewriteText = (text) => text, anchors = new Set() }: DocOptions = {},
 ): MarkdownDoc {
   const pathOf = (image: ImageSegment) => {
@@ -76,15 +83,12 @@ export function toMarkdownDoc(
   }
 
   const blocks: { item: boolean; text: string }[] = []
-  const seen = new Set<string>()
-  const stack = [{ id: canvas.rootId, depth: 0 }]
+  const stack = [{ node: root, depth: 0 }]
   while (stack.length > 0) {
-    const { id, depth } = stack.pop()!
-    if (seen.has(id)) continue
-    seen.add(id)
-    const node = canvas.nodes[id]
+    const { node, depth } = stack.pop()!
+    const id = node.ref
     const [text, ...rest] = linesOf(node.content).map((line) => line.trim())
-    const first = anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
+    const first = id !== undefined && anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
     // 備註：每行前面加 > ，保留行首縮排
     const note = node.note ? linesOf(node.note).map((line) => trimBlankEnd(line)).map((line) => (line ? `> ${line}` : '>')) : []
     const body = [...rest.filter((line) => line !== '').map(escapeLine), ...note]
@@ -96,7 +100,7 @@ export function toMarkdownDoc(
       const item = `${indent}- ${first}`.trimEnd()
       blocks.push({ item: true, text: [item, ...body.map((line) => `${indent}${INDENT}${line}`)].join('\n') })
     }
-    for (let i = node.children.length - 1; i >= 0; i--) stack.push({ id: node.children[i], depth: depth + 1 })
+    for (let i = node.children.length - 1; i >= 0; i--) stack.push({ node: node.children[i], depth: depth + 1 })
   }
 
   let text = ''
@@ -139,6 +143,18 @@ interface Draft {
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 const LIST_ITEM = /^([ \t]*)[-*+](?:[ \t]+(.*))?$/
 const FENCE = /^[ \t]*(```|~~~)/
+
+/** 文字中有程式碼區塊以外的 # 標題行 */
+export function hasMarkdownHeading(text: string): boolean {
+  let fence: string | null = null
+  for (const line of text.split(/\r?\n/)) {
+    const marker = FENCE.exec(line)?.[1] ?? null
+    if (fence === null && marker === null && HEADING.test(line)) return true
+    if (fence === null) fence = marker
+    else if (marker === fence) fence = null
+  }
+  return false
+}
 const NOTE_LINE = /^[ \t]*> ?(.*)$/
 
 /** 去掉行尾空白與 tab（不用 regex，避免長空白造成平方時間） */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode, ClipPayload } from './clipboardTree'
-import { decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineText, outlineTrees } from './clipboardTree'
+import { decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineTrees } from './clipboardTree'
 import { addRelation, relationsOf, updateRelation } from './relations'
 import type { Canvas, Segment } from './model'
 import { setNote } from './note'
@@ -154,11 +154,6 @@ describe('clipboardTree', () => {
     expect(insertTrees(file, 'missing', [leaf([text('x')])], T1).canvas).toBe(file)
   })
 
-  it('outlineText 以 tab 縮排，公式寫成 $...$', () => {
-    const tree = leaf([text('A '), formula], [leaf([text('B\nC')], [leaf([image])])])
-    expect(outlineText([tree])).toBe('A $x^2$\n\tB C\n\t\t[圖片]')
-  })
-
   it('outlineTrees 每行一個節點，縮排成為子節點，空行略過', () => {
     const trees = outlineTrees([text('甲\n  乙 '), formula, text('\n    丙\n\n  丁\n戊')])
     expect(trees).toEqual([
@@ -193,11 +188,6 @@ describe('clipboardTree', () => {
     expect(depthOf(extractTree(next, ids[0])!)).toBe(10000)
   })
 
-  it('10000 層的分支也能轉成大綱文字（#140）', () => {
-    const lines = outlineText([chainTree(10000)]).split('\n')
-    expect(lines).toHaveLength(10000)
-    expect(lines[9999]).toBe('\t'.repeat(9999) + '9999')
-  })
 
   it('10000 層的分支也能從剪貼簿解析（#140）', () => {
     const node = '{"content":[{"type":"text","text":"x"}],"style":{},"collapsed":false,"children":['

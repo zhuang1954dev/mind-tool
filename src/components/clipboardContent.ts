@@ -1,8 +1,9 @@
 import type { ClipNode, ClipPayload, ClipRelation } from '../core/clipboardTree'
-import { decodePayload, encodePayload } from '../core/clipboardTree'
+import { decodePayload, encodePayload, outlineTrees } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
 import type { Segment } from '../core/model'
 import { parseFormulaText } from '../core/plainTextFormula'
+import { hasMarkdownHeading, parseMarkdownDoc } from '../export/markdownDoc'
 import type { LoadImage } from './imageUrl'
 
 const TEX = 'annotation[encoding="application/x-tex"]'
@@ -87,6 +88,15 @@ function htmlSegments(html: string): Segment[] {
 export function textSegments(html: string, text: string): Segment[] {
   if (html.includes('application/x-tex')) return htmlSegments(html)
   return parseFormulaText(text)
+}
+
+/** 外部文字轉為分支：有 # 標題行時照 Markdown 套用規則，否則每行一個節點、依縮排成為子節點 */
+export function plainTextTrees(html: string, text: string): ClipNode[] {
+  if (hasMarkdownHeading(text)) {
+    const tree = parseMarkdownDoc(text, [])
+    return tree ? [tree] : []
+  }
+  return outlineTrees(textSegments(html, text))
 }
 
 /** 來自其他檔案的圖片複製到目前檔案（刪除來源檔案時不受影響） */
