@@ -1,3 +1,4 @@
+import { DEFAULT_PALETTE } from '../core/palette'
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import { addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
@@ -165,6 +166,17 @@ describe('同步紀錄', () => {
     expect(await storage.getLastSession()).toEqual(first)
     await storage.saveLastSession(second)
     expect(await storage.getLastSession()).toEqual(second)
+  })
+
+  it('色票：沒有時回傳 undefined，寫入後讀回，不影響快捷鍵設定', async () => {
+    const { storage } = setup()
+    expect(await storage.getPalette()).toBeUndefined()
+    const settings = { bindings: { addChild: ['Tab'] }, updatedAt: 10 }
+    await storage.saveShortcutSettings(settings)
+    const palette = { ...DEFAULT_PALETTE, light: ['#123456', ...DEFAULT_PALETTE.light.slice(1)], updatedAt: 20 }
+    await storage.savePalette(palette)
+    expect(await storage.getPalette()).toEqual(palette)
+    expect(await storage.getShortcutSettings()).toEqual(settings)
   })
 
   it('快捷鍵設定：沒有時回傳 undefined，寫入後讀回，不影響上次操作紀錄', async () => {
