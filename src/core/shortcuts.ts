@@ -14,6 +14,7 @@ export type ShortcutAction =
   | 'selectRight'
   | 'toggleCollapsed'
   | 'toggleAllCollapsed'
+  | 'addRelation'
   | 'undo'
   | 'redo'
   | 'finishEditing'
@@ -51,6 +52,7 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { action: 'selectRight', context: 'node', label: '選取右方節點', defaults: ['ArrowRight'] },
   { action: 'toggleCollapsed', context: 'node', label: '收合／展開', defaults: ['Mod+Slash'] },
   { action: 'toggleAllCollapsed', context: 'node', label: '全部展開／全部收合', defaults: ['Mod+Alt+Slash'] },
+  { action: 'addRelation', context: 'node', label: '新增關聯線', defaults: ['Alt+L'] },
   { action: 'undo', context: 'node', label: '復原', defaults: ['Mod+Z'] },
   { action: 'redo', context: 'node', label: '重做', defaults: ['Mod+Shift+Z'] },
   { action: 'finishEditing', context: 'editing', label: '結束編輯', defaults: ['Mod+Enter'] },

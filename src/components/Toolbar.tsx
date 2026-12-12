@@ -131,6 +131,14 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
     { icon: 'outdent', label: '減少縮排', title: withKey('減少行首縮排', keys, 'outdent'), enabled: true, keepEditing: true, run: () => indentEditing('outdent') },
     { icon: 'link', label: '連結', title: withKey('插入或修改連結', keys, 'insertLink'), enabled: true, keepEditing: true, run: openLinkEditing },
   ]
+  const relationAction: ActionSpec = {
+    icon: 'relation',
+    label: '關聯線',
+    title: withKey('新增關聯線', keys, 'addRelation'),
+    enabled: available.addRelation && !editing,
+    pressed: available.connecting,
+    run: () => (available.connecting ? store.cancelConnecting() : store.startConnecting()),
+  }
   const panelActions: ActionSpec[] = [
     { icon: 'style', label: '樣式', title: '節點樣式', enabled: true, pressed: panel === 'style', run: () => togglePanel('style') },
     {
@@ -200,7 +208,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
       name: '剪貼簿',
       items: [
         { icon: 'copy', label: '複製', disabled: !hasSelection, run: () => copyToClipboard(selectedClipData(store)) },
-        { icon: 'cut', label: '剪下', disabled: !available.delete, run: () => copyToClipboard(cutSelected(store)) },
+        { icon: 'cut', label: '剪下', disabled: !hasSelection || !available.delete, run: () => copyToClipboard(cutSelected(store)) },
         { icon: 'paste', label: '貼上', disabled: !hasSelection, run: pasteFromClipboard },
       ],
     },
@@ -223,6 +231,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
       items: [
         { icon: 'formula', label: '公式', disabled: editing, run: () => setPanel('formula') },
         { icon: 'image', label: '圖片', disabled: editing, run: () => setPanel('image') },
+        { icon: 'relation', label: '關聯線', disabled: editing || !available.addRelation, run: thenClose(store.startConnecting) },
       ],
     },
     {
@@ -276,7 +285,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
             ))}
           </div>
           <div role="group" aria-label="面板" className="flex gap-0.5 border-l border-l-line-soft pl-2.5">
-            {panelActions.map((action) => (
+            {[relationAction, ...panelActions].map((action) => (
               <ActionButton key={action.label} action={action} className={iconButton} />
             ))}
           </div>

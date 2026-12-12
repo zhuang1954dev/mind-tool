@@ -237,7 +237,7 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       setState({ ...state, selectedId: null, selectedRelationId: id, connecting: false, editingId: null })
     },
     startConnecting() {
-      if (!state.selectedId || state.connecting) return
+      if (!state.selectedId || state.connecting || Object.keys(currentCanvas(state).nodes).length < 2) return
       setState({ ...state, connecting: true, editingId: null })
     },
     cancelConnecting() {

@@ -26,6 +26,8 @@ describe('getAvailableActions', () => {
       addChild: false,
       addSibling: false,
       delete: false,
+      addRelation: false,
+      connecting: false,
       moveUp: false,
       moveDown: false,
       toggleCollapse: false,
@@ -35,6 +37,19 @@ describe('getAvailableActions', () => {
       undo: false,
       redo: false,
     })
+  })
+
+  it('選取關聯線時只能刪除與復原／重做', () => {
+    const { store, root, a1 } = setup()
+    store.select(root)
+    store.startConnecting()
+    expect(actions(store).connecting).toBe(true)
+    store.connectTo(a1)
+    const result = actions(store)
+    expect(result.delete).toBe(true)
+    expect(result.addChild).toBe(false)
+    expect(result.addRelation).toBe(false)
+    expect(result.connecting).toBe(false)
   })
 
   it('選取根節點時只能新增子節點', () => {

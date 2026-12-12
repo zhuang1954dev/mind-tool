@@ -4,6 +4,9 @@ import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
 import { parseCanvasLink } from '../core/linkSyntax'
+import { relationsOf } from '../core/relations'
+import type { Rect } from '../core/relationPath'
+import { arrowPath, curvePath, relationCurve } from '../core/relationPath'
 import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
 import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
@@ -71,6 +74,24 @@ const DROP_LEAF_REACH = 120
 const GHOST_LIFT = 24
 /** 點圖片或連結後等這段時間沒有變成雙擊（進入編輯）才開預覽或連結 */
 const PREVIEW_DELAY_MS = 450
+/** 在連線模式中點節點之後，這段時間內的雙擊不進入編輯 */
+const DOUBLE_CLICK_GUARD_MS = 600
+/** 關聯線箭頭大小（畫布座標） */
+const ARROW_SIZE = 9
+/** 關聯線可點選的寬度（畫布座標） */
+const RELATION_HIT_WIDTH = 14
+/** 關聯線圖層超出節點範圍的留白，讓往外彎的線也能點選 */
+const RELATION_LAYER_PAD = 2000
+
+/** 所有節點的外框範圍 */
+function boundsOf(boxes: Record<string, NodeBox>): Rect {
+  const list = Object.values(boxes)
+  const minX = Math.min(...list.map((b) => b.x))
+  const minY = Math.min(...list.map((b) => b.y))
+  const maxX = Math.max(...list.map((b) => b.x + b.width))
+  const maxY = Math.max(...list.map((b) => b.y + b.height))
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
 
 function edgePath(parent: NodeBox, child: NodeBox): string {
   const startY = parent.y + parent.height / 2
@@ -109,8 +130,13 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const suppressClickRef = useRef(false)
   const longPressRef = useRef<number | null>(null)
   const previewTimerRef = useRef<number | null>(null)
+  /** 最近一次在連線模式中點節點的時間；緊接著的雙擊不進入編輯 */
+  const connectClickRef = useRef(-Infinity)
   const [preview, setPreview] = useState<string | null>(null)
-  const { selectedId, editingId } = state
+  /** 連線模式中滑鼠的位置（畫布座標）與指到的節點，用來預覽連線 */
+  const [hover, setHover] = useState<{ point: Point; nodeId: string | null } | null>(null)
+  const { selectedId, editingId, selectedRelationId, connecting } = state
+  if (!connecting && hover !== null) setHover(null)
   const dragging = drop !== null
 
   const cancelLongPress = () => {
@@ -297,14 +323,14 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const target = e.target as Element
-    if (target.closest('.mind-toggle, .mind-editor, .mind-controls')) return
+    if (target.closest('.mind-toggle, .mind-editor, .mind-controls, .mind-relation')) return
     suppressClickRef.current = false
     const pointers = pointersRef.current
     pointers.set(e.pointerId, localPoint(e))
     const current = gestureRef.current
     if (current?.kind === 'drag' && current.active) return
     const nodeElement = target.closest<HTMLElement>('.mind-node')
-    if (pointers.size === 1 && nodeElement && e.pointerType !== 'pen') {
+    if (pointers.size === 1 && nodeElement && e.pointerType !== 'pen' && !connecting) {
       const nodeId = nodeElement.dataset.id!
       gestureRef.current = {
         kind: 'drag',
@@ -333,6 +359,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (connecting && e.pointerType === 'mouse') {
+      const nodeId = (e.target as Element).closest<HTMLElement>('.mind-node')?.dataset.id ?? null
+      setHover({ point: toWorld(localPoint(e)), nodeId })
+    }
     const pointers = pointersRef.current
     if (!pointers.has(e.pointerId)) return
     const point = localPoint(e)
@@ -372,8 +402,12 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     const gesture = gestureRef.current
     if (gesture?.kind === 'pan' && gesture.pointerId === e.pointerId) {
       if (!gesture.moved && e.type === 'pointerup') {
-        commitEditing()
-        store.select(null)
+        if (store.getState().connecting) {
+          store.cancelConnecting()
+        } else {
+          commitEditing()
+          store.select(null)
+        }
       }
       gestureRef.current = null
       setPanning(false)
@@ -402,6 +436,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
 
   const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>, id: string) => {
     if (e.pointerType !== 'touch') return
+    if (store.getState().connecting) {
+      lastTapRef.current = null
+      return
+    }
     const last = lastTapRef.current
     const gesture = gestureRef.current
     if (gesture?.kind === 'pinch' || (gesture?.kind === 'drag' && gesture.active)) {
@@ -418,6 +456,11 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
   const onNodeClick = (e: ReactMouseEvent, id: string) => {
     if (suppressClickRef.current) {
       suppressClickRef.current = false
+      return
+    }
+    if (store.getState().connecting) {
+      connectClickRef.current = e.timeStamp
+      store.connectTo(id)
       return
     }
     if (store.getState().editingId === id) return
@@ -477,12 +520,70 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
     }
   }
 
+  const relations = relationsOf(canvas)
+  const sourceBox = connecting && selectedId ? boxes[selectedId] : undefined
+  const previewTarget: Rect | undefined =
+    sourceBox && hover
+      ? hover.nodeId && hover.nodeId !== selectedId && boxes[hover.nodeId]
+        ? boxes[hover.nodeId]
+        : { x: hover.point.x, y: hover.point.y, width: 0, height: 0 }
+      : undefined
+  const previewCurve = sourceBox && previewTarget ? relationCurve(sourceBox, previewTarget) : null
+  const layer = Object.keys(boxes).length > 0 ? boundsOf(boxes) : { x: 0, y: 0, width: 0, height: 0 }
+  const layerBox = {
+    x: layer.x - RELATION_LAYER_PAD,
+    y: layer.y - RELATION_LAYER_PAD,
+    width: layer.width + RELATION_LAYER_PAD * 2,
+    height: layer.height + RELATION_LAYER_PAD * 2,
+  }
+  const relationLayer = (
+    <svg
+      className="pointer-events-none absolute"
+      style={{ left: layerBox.x, top: layerBox.y, width: layerBox.width, height: layerBox.height }}
+      viewBox={`${layerBox.x} ${layerBox.y} ${layerBox.width} ${layerBox.height}`}
+    >
+      {Object.values(relations).map((relation) => {
+        const source = boxes[relation.sourceId]
+        const target = boxes[relation.targetId]
+        // 任一端被收合隱藏時不顯示
+        if (!source || !target) return null
+        const curve = relationCurve(source, target, relation)
+        const d = curvePath(curve)
+        const selected = relation.id === selectedRelationId
+        const stroke = selected ? 'stroke-accent' : 'stroke-muted'
+        const fill = selected ? 'fill-accent' : 'fill-muted'
+        return (
+          <g key={relation.id} data-relation-id={relation.id}>
+            <path className={`fill-none ${stroke} ${selected ? 'stroke-3' : 'stroke-2'} [stroke-dasharray:6_4]`} d={d} />
+            <path className={fill} d={arrowPath(curve.end, curve.c2, ARROW_SIZE)} />
+            <path
+              className="mind-relation cursor-pointer fill-none stroke-transparent [pointer-events:stroke]"
+              style={{ strokeWidth: RELATION_HIT_WIDTH }}
+              d={d}
+              onClick={() => {
+                if (store.getState().connecting) return
+                commitEditing()
+                store.selectRelation(relation.id)
+              }}
+            />
+          </g>
+        )
+      })}
+      {previewCurve && (
+        <g>
+          <path className="fill-none stroke-accent stroke-2 [stroke-dasharray:6_4]" d={curvePath(previewCurve)} />
+          <path className="fill-accent" d={arrowPath(previewCurve.end, previewCurve.c2, ARROW_SIZE)} />
+        </g>
+      )}
+    </svg>
+  )
+
   return (
     <div
       ref={containerRef}
       className={`relative h-full w-full touch-none overflow-hidden bg-surface text-ink select-none [-webkit-touch-callout:none] ${
         dragging ? 'cursor-grabbing [&_.mind-node]:cursor-grabbing' : panning ? 'cursor-grabbing' : 'cursor-grab'
-      }`}
+      }${connecting ? ' [&_.mind-node]:cursor-crosshair' : ''}`}
       style={{ fontFamily: FONT_FAMILY }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -503,6 +604,7 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
             <path className="fill-none stroke-accent stroke-2 [stroke-dasharray:6_4]" d={edgePath(boxes[drop.target.parentId], drop.target.slot)} />
           )}
         </svg>
+        {relationLayer}
         {Object.entries(boxes).map(([id, box]) => {
           const node = canvas.nodes[id]
           const collapsible = box.side !== 'root' && node.children.length > 0
@@ -513,7 +615,10 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
               className={`${nodeClass(id)}${nodeState(id)}`}
               style={nodeStyle(id, box.x, box.y)}
               onClick={(e) => onNodeClick(e, id)}
-              onDoubleClick={(e) => startEditingAt(id, e)}
+              onDoubleClick={(e) => {
+                const afterConnect = e.timeStamp - connectClickRef.current < DOUBLE_CLICK_GUARD_MS
+                if (!store.getState().connecting && !afterConnect) startEditingAt(id, e)
+              }}
               onPointerUp={(e) => onNodePointerUp(e, id)}
             >
               {id !== editingId && <NodeContent content={node.content} loadImage={loadImage} />}
@@ -611,6 +716,11 @@ export function MindMapCanvas({ store, loadImage, saveImage, bottomInset = 0, on
           <span className="hidden mobile:inline">{percent}%</span>
         </button>
       </div>
+      {connecting && (
+        <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3">
+          <div className="rounded-lg bg-ink-soft px-4 py-2 text-14 text-white shadow-toast">點選要連到的節點（點空白處或按 Esc 取消）</div>
+        </div>
+      )}
       {preview && <ImagePreview assetId={preview} loadImage={loadImage} onClose={() => setPreview(null)} />}
     </div>
   )
