@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react'
-import type { ArrowDirection, BorderStyle, BorderWidth, NodeShape, NodeStyle, Relation } from '../core/model'
+import { useEffect, useRef } from 'react'
+import type { ArrowDirection, BorderStyle, BorderWidth, MindNode, NodeShape, NodeStyle, Relation } from '../core/model'
 import type { RelationPatch } from '../core/relations'
 import { relationsOf } from '../core/relations'
 import type { EditorStore } from '../store/editorStore'
@@ -51,14 +51,15 @@ interface Props {
   onCoverChange: (height: number) => void
 }
 
+/** 樣式面板的選項按鈕 */
+export const styleOptionClass = `${toolbarButtonBase} px-2.5 py-1 text-13 aria-pressed:ring-1 aria-pressed:ring-accent mobile:min-h-9 mobile:min-w-0 mobile:flex-[1_0_auto] mobile:px-1 mobile:py-0 mobile:text-13 mobile:whitespace-nowrap`
+
 export function StylePanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLElement>(null)
   const state = useEditorState(store)
   const palette = usePalette()
   const relation = state.selectedRelationId ? relationsOf(currentCanvas(state))[state.selectedRelationId] : undefined
   const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
-  const style: NodeStyle = node?.style ?? {}
-  const shape = style.shape ?? 'rounded'
 
   useCoverHeight(ref, onCoverChange)
 
@@ -70,15 +71,7 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [store, onClose])
 
-  const setStyle = useCallback(
-    (patch: Partial<NodeStyle>) => {
-      commitEditing()
-      store.setStyle(patch)
-    },
-    [store],
-  )
-
-  const optionClass = `${toolbarButtonBase} px-2.5 py-1 text-13 aria-pressed:ring-1 aria-pressed:ring-accent mobile:min-h-9 mobile:min-w-0 mobile:flex-[1_0_auto] mobile:px-1 mobile:py-0 mobile:text-13 mobile:whitespace-nowrap`
+  const optionClass = styleOptionClass
 
   if (relation) {
     return (
@@ -86,6 +79,31 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
         <RelationStyleFields store={store} relation={relation} colors={palette.dark} optionClass={optionClass} />
       </SidePanel>
     )
+  }
+
+  return (
+    <SidePanel ref={ref} title="樣式" onClose={onClose}>
+      <NodeStyleFields store={store} node={node} optionClass={optionClass} keepEditing={false} />
+    </SidePanel>
+  )
+}
+
+interface NodeFieldsProps {
+  store: EditorStore
+  node: MindNode | undefined
+  optionClass: string
+  /** 在編輯面板中設定時不結束編輯 */
+  keepEditing: boolean
+}
+
+/** 節點樣式欄位：樣式面板與編輯面板共用 */
+export function NodeStyleFields({ store, node, optionClass, keepEditing }: NodeFieldsProps) {
+  const palette = usePalette()
+  const style: NodeStyle = node?.style ?? {}
+  const shape = style.shape ?? 'rounded'
+  const setStyle = (patch: Partial<NodeStyle>) => {
+    if (!keepEditing) commitEditing()
+    store.setStyle(patch)
   }
 
   const option = (key: string, label: string, active: boolean, patch: Partial<NodeStyle>) => (
@@ -104,7 +122,6 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
   )
 
   return (
-    <SidePanel ref={ref} title="樣式" onClose={onClose}>
       <div className="flex flex-col gap-1 px-4 py-3">
         {!node && <p className="m-0 mb-1 text-12 text-subtle">請先選取節點</p>}
         <div className="text-12 text-muted">背景色</div>
@@ -163,7 +180,6 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
           {SHAPES.map(([value, label]) => option(`shape-${value}`, label, shape === value, { shape: value }))}
         </div>
       </div>
-    </SidePanel>
   )
 }
 

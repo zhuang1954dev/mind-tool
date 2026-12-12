@@ -32,6 +32,13 @@ const PATHS = {
   relation: 'M5 19C5 11 10 6 19 6 M15 3l4 3-4 3 M3 19h4',
   note: 'M6 3h9l4 4v14H6z M9 10h7 M9 14h7 M9 18h4',
   layout: 'M4 12h5 M9 12C12 12 12 6 15 6h5 M9 12C12 12 12 18 15 18h5',
+  source: 'M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16',
+  preview: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+  split: 'M4 5h16v14H4z M12 5v14',
+  bold: 'M7 5h6a3.5 3.5 0 0 1 0 7H7z M7 12h7a3.5 3.5 0 0 1 0 7H7z',
+  italic: 'M10 5h8 M6 19h8 M14 5l-4 14',
+  strike: 'M5 12h14 M16 7.5C15.4 6 14 5 12 5c-2.5 0-4 1.3-4 3 0 1.4.9 2.3 2.5 3 M8 16.5C8.6 18 10 19 12 19c2.5 0 4-1.3 4-3 0-.8-.3-1.5-.9-2',
+  code: 'M9 8l-4 4 4 4 M15 8l4 4-4 4',
 } as const
 
 export type IconName = keyof typeof PATHS

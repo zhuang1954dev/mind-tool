@@ -192,6 +192,36 @@ export function createActions(
       saved = null
       update()
     },
+    /** 焦點回到編輯器，游標放回上次的位置 */
+    focus() {
+      root().focus({ preventScroll: true })
+      placeCaretAt(currentRange())
+    },
+    /** 在游標位置插入內容（例如工具列加入的公式、圖片）；焦點先回到編輯器 */
+    insertContent(content: Segment[]) {
+      if (done) return
+      const range = currentRange()
+      root().focus({ preventScroll: true })
+      insert(content, range)
+    },
+    /** 行內格式：選取文字前後加上記號；沒有選取時插入成對記號，游標放在中間 */
+    wrap(marker: string) {
+      if (done) return
+      const range = currentRange()
+      root().focus({ preventScroll: true })
+      const end = document.createRange()
+      end.setStart(range.endContainer, range.endOffset)
+      const closing = document.createTextNode(marker)
+      end.insertNode(closing)
+      const opening = document.createTextNode(marker)
+      range.collapse(true)
+      range.insertNode(opening)
+      const inner = document.createRange()
+      inner.setStartAfter(opening)
+      inner.setEndBefore(closing)
+      placeCaretAt(inner)
+      update()
+    },
     indent(direction: IndentDirection) {
       if (done) return
       placeCaretAt(indentEditor(root(), currentRange(), direction))

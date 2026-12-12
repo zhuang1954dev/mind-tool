@@ -1,0 +1,153 @@
+import { useRef, useState } from 'react'
+import { comboFromEvent, matchAction } from '../core/shortcuts'
+import type { SaveImage } from './contentEditor'
+import type { InputEditor } from './editorBridge'
+import { renderFormula } from './formula'
+import type { IconName } from './Icon'
+import { Icon } from './Icon'
+import { storeImage } from './imageFile'
+import { useShortcutKeys, withKey } from './shortcutKeys'
+import { showToast } from './toast'
+import { panelButton } from './ui'
+
+interface Props {
+  /** 工具列作用的編輯器（按下時才取得，例如最後取得焦點的編輯器） */
+  target: () => InputEditor | null
+  saveImage: SaveImage
+  /** 顯示「樣式」按鈕（備註沒有） */
+  style?: { open: boolean; onToggle: () => void }
+}
+
+const FORMATS: { icon: IconName; label: string; marker: string }[] = [
+  { icon: 'bold', label: '粗體', marker: '**' },
+  { icon: 'italic', label: '斜體', marker: '*' },
+  { icon: 'strike', label: '刪除線', marker: '~~' },
+  { icon: 'code', label: '程式碼', marker: '`' },
+]
+
+const iconButton =
+  'flex size-8 flex-none cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-icon hover:bg-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-strong'
+
+const divider = <span className="mx-1 h-4.5 w-px flex-none bg-line" />
+
+/** 編輯面板的工具列：行內格式、連結、公式、圖片、縮排、樣式；插入的內容放在游標位置 */
+export function EditToolbar({ target, saveImage, style }: Props) {
+  const keys = useShortcutKeys()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [formulaOpen, setFormulaOpen] = useState(false)
+  const [latex, setLatex] = useState('')
+
+  const button = (icon: IconName, label: string, title: string, run: () => void, pressed?: boolean) => (
+    <button
+      key={label}
+      type="button"
+      aria-label={label}
+      title={title}
+      aria-pressed={pressed}
+      className={iconButton}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      <Icon name={icon} size={17} />
+    </button>
+  )
+
+  const closeFormula = () => {
+    setFormulaOpen(false)
+    setLatex('')
+    target()?.focus?.()
+  }
+  const insertFormula = () => {
+    const value = latex.trim()
+    if (!value) return
+    setFormulaOpen(false)
+    setLatex('')
+    target()?.insertContent?.([{ type: 'formula', latex: value }])
+  }
+  const pickImage = () => {
+    const file = fileInput.current?.files?.[0]
+    if (fileInput.current) fileInput.current.value = ''
+    if (!file) return
+    storeImage(saveImage, file).then(
+      (image) => target()?.insertContent?.([image]),
+      () => showToast('無法加入圖片，請換一張圖片再試一次。'),
+    )
+  }
+
+  return (
+    <div className="relative flex-none border-b border-b-divider">
+      <div role="toolbar" aria-label="編輯工具" className="flex flex-wrap items-center gap-0.5 px-2 py-1">
+        {FORMATS.map(({ icon, label, marker }) => button(icon, label, label, () => target()?.wrap?.(marker)))}
+        {divider}
+        {button('link', '連結', withKey('插入連結', keys, 'insertLink'), () => target()?.openLink())}
+        {button('formula', '公式', '插入公式', () => setFormulaOpen((open) => !open), formulaOpen)}
+        <button
+          type="button"
+          aria-label="圖片"
+          title="插入圖片"
+          className={iconButton}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => fileInput.current?.click()}
+        >
+          <Icon name="image" size={17} />
+        </button>
+        {divider}
+        {button('indent', '增加縮排', withKey('增加行首縮排', keys, 'indent'), () => target()?.indent('indent'))}
+        {button('outdent', '減少縮排', withKey('減少行首縮排', keys, 'outdent'), () => target()?.indent('outdent'))}
+        {style && (
+          <>
+            {divider}
+            {button('style', '樣式', style.open ? '收合節點樣式' : '展開節點樣式', style.onToggle, style.open)}
+          </>
+        )}
+        <input ref={fileInput} type="file" accept="image/*" hidden onChange={pickImage} />
+      </div>
+      {formulaOpen && (
+        <div className="absolute top-full right-2 left-2 z-21 flex flex-col gap-2 rounded-md border border-line bg-white p-3 shadow-panel">
+          <textarea
+            aria-label="LaTeX"
+            autoFocus
+            className="box-border min-h-14 w-full resize-y rounded-sm border border-line px-2 py-1.5 font-mono text-14"
+            value={latex}
+            placeholder="輸入 LaTeX，例如 \frac{a}{b}"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            onChange={(e) => setLatex(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                closeFormula()
+                return
+              }
+              if (matchAction(keys, 'formula', comboFromEvent(e.nativeEvent)) === 'addFormula') {
+                e.preventDefault()
+                insertFormula()
+              }
+            }}
+          />
+          <div
+            className="max-h-32 min-h-8 overflow-auto rounded-sm border border-dashed border-line-soft p-1 [&_.katex-display]:m-0"
+            dangerouslySetInnerHTML={{ __html: latex.trim() ? renderFormula(latex.trim()) : '' }}
+          />
+          <div className="flex justify-end gap-1.5">
+            <button type="button" className={panelButton} onMouseDown={(e) => e.preventDefault()} onClick={closeFormula}>
+              取消
+            </button>
+            <button
+              type="button"
+              className={panelButton}
+              title={withKey('插入在游標位置', keys, 'addFormula')}
+              disabled={!latex.trim()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={insertFormula}
+            >
+              插入
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -66,7 +66,7 @@ export interface EditorStore {
   /** 全部收合（保留根節點與第一層）或全部展開 */
   setAllCollapsed(collapsed: boolean): void
   setLayout(layout: Layout): void
-  /** 套用樣式到選取節點；有預覽時以預覽前的狀態為基準，算一步 */
+  /** 套用樣式到選取節點；有預覽時以預覽前的狀態為基準，算一步；編輯中時仍在編輯中 */
   setStyle(patch: Partial<NodeStyle>): void
   /** 預覽選取節點的樣式：畫面立即更新，不新增復原紀錄（例如拖曳透明度滑桿時） */
   previewStyle(patch: Partial<NodeStyle>): void
@@ -361,7 +361,8 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       }
       const { selectedId } = state
       if (!selectedId) return
-      applyCanvas(ops.setStyle(canvas(), selectedId, patch))
+      // 在編輯面板設定樣式時仍在編輯中
+      applyCanvas(ops.setStyle(canvas(), selectedId, patch), selectedId, state.editingId)
     },
     previewStyle(patch) {
       const { selectedId } = state

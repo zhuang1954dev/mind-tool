@@ -241,6 +241,20 @@ describe('editorStore', () => {
     expect(file(store).nodes[a].style.color).toBeUndefined()
   })
 
+  it('編輯中 setStyle 仍在編輯中，樣式算一步', () => {
+    const { store, a } = setup()
+    store.startEditing(a)
+    store.setStyle({ fontSize: 24 })
+    expect(store.getState().editingId).toBe(a)
+    expect(file(store).nodes[a].style.fontSize).toBe(24)
+    store.updateContent(a, [{ type: 'text', text: '新內容' }])
+    expect(store.getState().editingId).toBeNull()
+    store.undo()
+    expect(file(store).nodes[a].style.fontSize).toBe(24)
+    store.undo()
+    expect(file(store).nodes[a].style.fontSize).toBeUndefined()
+  })
+
   it('連線模式：點其他節點建立關聯線並選取它，可以一步復原', () => {
     const { store, a, b } = setup()
     store.select(a)
