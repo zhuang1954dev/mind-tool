@@ -140,7 +140,7 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel }: Prop
     run: () => (available.connecting ? store.cancelConnecting() : store.startConnecting()),
   }
   const panelActions: ActionSpec[] = [
-    { icon: 'style', label: '樣式', title: '節點樣式', enabled: true, pressed: panel === 'style', run: () => togglePanel('style') },
+    { icon: 'style', label: '樣式', title: '樣式', enabled: true, pressed: panel === 'style', run: () => togglePanel('style') },
     {
       icon: 'formula',
       label: '公式',

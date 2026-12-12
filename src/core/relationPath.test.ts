@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrowPath, curvePath, relationCurve } from './relationPath'
+import { arrowPath, controlFrom, curvePath, nearestT, pointAt, relationCurve } from './relationPath'
 
 const a = { x: 0, y: 0, width: 100, height: 40 }
 const b = { x: 300, y: 0, width: 100, height: 40 }
@@ -42,5 +42,25 @@ describe('curvePath／arrowPath', () => {
       'M 0 0 C 1 1, 2 2, 3 3',
     )
     expect(arrowPath({ x: 10, y: 0 }, { x: 0, y: 0 }, 4)).toBe('M 10 0 L 6 2 L 6 -2 Z')
+  })
+})
+
+describe('pointAt／nearestT／controlFrom', () => {
+  const curve = { start: { x: 0, y: 0 }, c1: { x: 100, y: 0 }, c2: { x: 200, y: 0 }, end: { x: 300, y: 0 } }
+
+  it('t＝0、0.5、1 分別是起點、中點、終點', () => {
+    expect(pointAt(curve, 0)).toEqual({ x: 0, y: 0 })
+    expect(pointAt(curve, 0.5)).toEqual({ x: 150, y: 0 })
+    expect(pointAt(curve, 1)).toEqual({ x: 300, y: 0 })
+  })
+
+  it('找出曲線上離指標最近的位置', () => {
+    expect(nearestT(curve, { x: 75, y: 40 })).toBe(0.25)
+    expect(nearestT(curve, { x: -50, y: 0 })).toBe(0)
+    expect(nearestT(curve, { x: 999, y: 0 })).toBe(1)
+  })
+
+  it('把手位置換算成相對節點中心的位移', () => {
+    expect(controlFrom({ x: 0, y: 0, width: 100, height: 40 }, { x: 80, y: -30 })).toEqual({ x: 30, y: -50 })
   })
 })

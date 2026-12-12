@@ -42,11 +42,14 @@ export function removeDanglingRelations(canvas: Canvas, now: number = Date.now()
   return withRelations(canvas, Object.fromEntries(kept), now)
 }
 
+/** 可修改的欄位；值為 undefined 時移除該欄位（例如回到自動弧線） */
+export type RelationPatch = Partial<Omit<Relation, 'id' | 'sourceId' | 'targetId' | 'updatedAt'>>
+
 /** 更新一條關聯線的欄位；線不存在或沒有變化時不變 */
 export function updateRelation(
   canvas: Canvas,
   relationId: string,
-  patch: Partial<Omit<Relation, 'id' | 'sourceId' | 'targetId' | 'updatedAt'>>,
+  patch: RelationPatch,
   now: number = Date.now(),
 ): Canvas {
   const relation = relationsOf(canvas)[relationId]

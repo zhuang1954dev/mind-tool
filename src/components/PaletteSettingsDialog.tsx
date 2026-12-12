@@ -7,7 +7,7 @@ import { panelBackdrop, panelButton, panelHeader, panelHeading } from './ui'
 
 const GROUPS: [PaletteGroup, string][] = [
   ['light', '淺色（背景色）'],
-  ['dark', '深色（文字色、框線色）'],
+  ['dark', '深色（文字色、框線色、關聯線）'],
 ]
 
 /** 色票設定：點色塊後用選色器替換，修改立即生效 */
