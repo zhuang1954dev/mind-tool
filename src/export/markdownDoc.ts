@@ -2,8 +2,9 @@ import type { ClipNode } from '../core/clipboardTree'
 import { extractTree } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
 import { normalizeNote } from '../core/note'
-import type { Canvas, ImageSegment, Segment } from '../core/model'
+import type { Canvas, ImageSegment, Segment, Tag } from '../core/model'
 import { formulaToText, parseFormulaText } from '../core/plainTextFormula'
+import { normalizeTagName } from '../core/tags'
 
 /** 標題最多 6 級：根節點為 #，第 5 層為 ######，更深改為清單 */
 const MAX_HEADING_DEPTH = 5
@@ -31,12 +32,35 @@ export interface DocOptions {
   rewriteText?: (text: string) => string
   /** 這些節點在第一行後面加上 <a id> 錨點 */
   anchors?: ReadonlySet<string>
+  /** 檔案的標籤清單，用來寫出節點的標籤（toMarkdownDoc 使用） */
+  tags?: Record<string, Tag>
 }
 
 /** 段落行開頭若會被當成標題或清單，加上跳脫 */
 function escapeLine(line: string): string {
   if (/^(#|[-*+>](\s|$)|```|~~~)/.test(line)) return `\\${line}`
   return line.replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2')
+}
+
+/** 第一行最後一段以 # 開頭（可能被當成標籤）時，在它前面加上 \ */
+function escapeTagLike(line: string): string {
+  return line.replace(/(^|\s)(\\*#\S*)$/, '$1\\$2')
+}
+
+/** 第一行最後的 #名稱 取出為標籤，其後被跳脫的 \# 還原 */
+function splitTags(line: string): { text: string; tags: string[] } {
+  const words = line.split(/([ \t]+)/)
+  const tags: string[] = []
+  while (words.length > 0) {
+    const last = words[words.length - 1]
+    const name = last.startsWith('#') ? normalizeTagName(last.slice(1)) : null
+    if (!name) break
+    tags.unshift(name)
+    words.pop()
+    words.pop()
+  }
+  const text = words.join('')
+  return { text: text.replace(/(^|\s)\\(\\*#\S*)$/, '$1$2'), tags }
 }
 
 function unescapeLine(line: string): string {
@@ -46,7 +70,7 @@ function unescapeLine(line: string): string {
 
 /** 心智圖轉為完整 Markdown：標題層級、段落、$...$ 公式、圖片以相對路徑引用 */
 export function toMarkdownDoc(canvas: Canvas, options: DocOptions = {}): MarkdownDoc {
-  const tree = extractTree(canvas, canvas.rootId)
+  const tree = extractTree(canvas, canvas.rootId, options.tags)
   return tree ? treeToMarkdown(tree, options) : { text: '\n', images: options.images ?? [] }
 }
 
@@ -87,7 +111,8 @@ export function treeToMarkdown(
   while (stack.length > 0) {
     const { node, depth } = stack.pop()!
     const id = node.ref
-    const [text, ...rest] = linesOf(node.content).map((line) => line.trim())
+    const [title, ...rest] = linesOf(node.content).map((line) => line.trim())
+    const text = [escapeTagLike(title), ...(node.tags ?? []).map((tag) => `#${tag.name}`)].join(' ').trim()
     const first = id !== undefined && anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
     // 備註：每行前面加 > ，保留行首縮排
     const note = node.note ? linesOf(node.note).map((line) => trimBlankEnd(line)).map((line) => (line ? `> ${line}` : '>')) : []
@@ -135,6 +160,7 @@ function lineContent(line: string, images: Map<string, DocImage>): Segment[] {
 
 interface Draft {
   lines: string[]
+  tags: string[]
   /** 備註的各行（已去掉開頭的 >） */
   note: string[]
   children: Draft[]
@@ -179,7 +205,8 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
   let fence: string | null = null
 
   const attach = (depth: number, line: string): number => {
-    const draft: Draft = { lines: [line], note: [], children: [] }
+    const { text, tags } = splitTags(line)
+    const draft: Draft = { lines: [text], tags, note: [], children: [] }
     while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop()
     const parent = stack[stack.length - 1]
     parent.draft.children.push(draft)
@@ -198,7 +225,8 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
     const heading = code ? null : HEADING.exec(raw)
     const item = heading || code ? null : LIST_ITEM.exec(raw)
     if (!root) {
-      root = { lines: [heading ? trimBlankEnd(heading[2]) : raw.trim()], note: [], children: [] }
+      const first = heading ? splitTags(trimBlankEnd(heading[2])) : { text: raw.trim(), tags: [] }
+      root = { lines: [first.text], tags: first.tags, note: [], children: [] }
       baseLevel = heading ? heading[1].length : 1
       stack = [{ draft: root, depth: 0 }]
       current = root
@@ -233,6 +261,7 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
     const clip: ClipNode = { content: normalizeContent(joinLines(draft.lines)), style: {}, collapsed: false, children: [] }
     const note = normalizeNote(joinLines(draft.note))
     if (note) clip.note = note
+    if (draft.tags.length > 0) clip.tags = draft.tags.map((name) => ({ name }))
     return clip
   }
   const tree = toClip(root)

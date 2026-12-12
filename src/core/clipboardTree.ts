@@ -1,10 +1,12 @@
 import { isNoteField, isSegment, normalizeContent } from './content'
 import { createId } from './id'
-import type { Canvas, MindNode, NodeStyle, Segment } from './model'
+import type { Canvas, MindNode, NodeStyle, Segment, Tag } from './model'
 import { normalizeNote } from './note'
 import { sanitizeStyle } from './nodeStyle'
 import type { RelationBody } from './relations'
 import { parseRelationBody, relationsOf } from './relations'
+import type { ClipTag } from './tags'
+import { clipTagIds, clipTagsOf } from './tags'
 
 /** 複製出來的分支（不含 ID） */
 export interface ClipNode {
@@ -14,6 +16,8 @@ export interface ClipNode {
   children: ClipNode[]
   /** 備註；沒有時省略 */
   note?: Segment[]
+  /** 標籤（依名稱對應）；沒有時省略 */
+  tags?: ClipTag[]
   /** 原本的節點 ID，只用來對應同一次複製中的關聯線兩端 */
   ref?: string
 }
@@ -30,12 +34,15 @@ export type ClipPayload =
   | { kind: 'nodes'; fileId: string; trees: ClipNode[]; relations?: ClipRelation[] }
   | { kind: 'content'; fileId: string; content: Segment[] }
 
-export function extractTree(canvas: Canvas, nodeId: string): ClipNode | null {
+/** 複製分支；tags 為檔案的標籤清單，用來帶入節點標籤的名稱與顏色 */
+export function extractTree(canvas: Canvas, nodeId: string, tags?: Record<string, Tag>): ClipNode | null {
   const clip = (id: string): ClipNode | null => {
     const node = canvas.nodes[id]
     if (!node) return null
     const clip: ClipNode = { content: node.content, style: node.style, collapsed: node.collapsed, children: [], ref: id }
     if (node.note) clip.note = node.note
+    const clipTags = clipTagsOf(tags, node)
+    if (clipTags.length > 0) clip.tags = clipTags
     return clip
   }
   const root = clip(nodeId)
@@ -78,9 +85,21 @@ export function extractRelations(canvas: Canvas, trees: ClipNode[]): ClipRelatio
     }))
 }
 
+/** 分支中所有節點的標籤（依出現順序） */
+export function collectTags(trees: ClipNode[]): ClipTag[] {
+  const tags: ClipTag[] = []
+  const stack = [...trees].reverse()
+  while (stack.length > 0) {
+    const tree = stack.pop()!
+    tags.push(...(tree.tags ?? []))
+    for (let i = tree.children.length - 1; i >= 0; i--) stack.push(tree.children[i])
+  }
+  return tags
+}
+
 /**
  * 把分支加到 parentId 最後面（展開 parent），回傳新檔案與新增的頂層節點 ID；
- * 兩端都在貼上內容中的關聯線改連到新節點
+ * 兩端都在貼上內容中的關聯線改連到新節點；標籤以 tagIdOf 依名稱轉為 ID
  */
 export function insertTrees(
   canvas: Canvas,
@@ -88,6 +107,7 @@ export function insertTrees(
   trees: ClipNode[],
   now: number = Date.now(),
   relations: ClipRelation[] = [],
+  tagIdOf: (name: string) => string | undefined = () => undefined,
 ): { canvas: Canvas; ids: string[] } {
   const parent = canvas.nodes[parentId]
   if (!parent || trees.length === 0) return { canvas, ids: [] }
@@ -109,6 +129,8 @@ export function insertTrees(
     }
     const note = tree.note && normalizeNote(tree.note)
     if (note) node.note = note
+    const tags = clipTagIds(tree.tags, tagIdOf)
+    if (tags.length > 0) node.tags = tags
     nodes[id] = node
     if (tree.ref !== undefined && !refs.has(tree.ref)) refs.set(tree.ref, id)
     siblings.push(id)
@@ -195,6 +217,11 @@ function isClipRelation(value: unknown): value is ClipRelation {
   )
 }
 
+const isClipTags = (value: unknown) =>
+  value === undefined ||
+  (Array.isArray(value) &&
+    value.every((tag) => isObject(tag) && typeof tag.name === 'string' && (tag.color === undefined || typeof tag.color === 'string')))
+
 function isClipNode(value: unknown): value is ClipNode {
   const stack = [value]
   while (stack.length > 0) {
@@ -207,6 +234,7 @@ function isClipNode(value: unknown): value is ClipNode {
       typeof item.collapsed !== 'boolean' ||
       !Array.isArray(item.children) ||
       !isNoteField(item.note) ||
+      !isClipTags(item.tags) ||
       (item.ref !== undefined && typeof item.ref !== 'string')
     ) {
       return false

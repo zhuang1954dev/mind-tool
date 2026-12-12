@@ -262,3 +262,42 @@ describe('分支轉 Markdown（複製到其他 App）', () => {
     expect(hasMarkdownHeading('```\n# 註解\n```\n內容')).toBe(false)
   })
 })
+
+describe('Markdown 標籤', () => {
+  const tags = {
+    t1: { id: 't1', name: '待辦', color: '#e53e3e', updatedAt: 100 },
+    t2: { id: 't2', name: '前端', color: '#3182ce', updatedAt: 100 },
+  }
+
+  it('標籤以 #名稱 寫在第一行最後，套用時還原', () => {
+    const canvas = build([[text('根')], [[[text('登入\n說明')], []]]])
+    const child = canvas.nodes[canvas.rootId].children[0]
+    const tagged: Canvas = { ...canvas, nodes: { ...canvas.nodes, [child]: { ...canvas.nodes[child], tags: ['t1', 't2'] } } }
+    const doc = toMarkdownDoc(tagged, { tags })
+    expect(doc.text).toBe('# 根\n\n## 登入 #待辦 #前端\n說明\n')
+    const tree = parseMarkdownDoc(doc.text, [])!
+    expect(tree.tags).toBeUndefined()
+    expect(tree.children[0].tags).toEqual([{ name: '待辦' }, { name: '前端' }])
+    expect(tree.children[0].content).toEqual([text('登入\n說明')])
+  })
+
+  it('第一行最後本來就以 # 開頭時加上跳脫，往返不變成標籤', () => {
+    const canvas = build([[text('根 #1')], [[[text('#甲')], []], [[text('a \\#b')], []]]])
+    const doc = toMarkdownDoc(canvas)
+    expect(doc.text).toBe('# 根 \\#1\n\n## \\#甲\n\n## a \\\\#b\n')
+    const tree = parseMarkdownDoc(doc.text, [])!
+    expect(tree.content).toEqual([text('根 #1')])
+    expect(tree.children.map((c) => [c.content, c.tags])).toEqual([
+      [[text('#甲')], undefined],
+      [[text('a \\#b')], undefined],
+    ])
+  })
+
+  it('清單項目的標籤也還原；名稱不合法的 # 文字保留為內容', () => {
+    const tree = parseMarkdownDoc('# 根\n## a\n### b\n#### c\n##### d\n###### e\n- 深 #甲\n- 只有井號 #', [])!
+    let deep = tree
+    while (deep.children.length > 0) deep = deep.children[0]
+    expect(deep.tags).toEqual([{ name: '甲' }])
+    expect(deep.content).toEqual([text('深')])
+  })
+})

@@ -40,6 +40,7 @@ import { createFirestorePaletteRemote, createFirestoreRemote, createFirestoreSho
 import { connectSettingsSync } from './sync/settingsSync'
 import { parsePalette } from './core/palette'
 import { createPaletteStore } from './store/paletteStore'
+import { newTagColors } from './core/tags'
 import { connectShortcutSync } from './sync/shortcutSync'
 import { createSyncEngine } from './sync/syncEngine'
 import { FONT_FAMILY } from './components/nodeAppearance'
@@ -52,10 +53,16 @@ const guestMode = createGuestModeStorage()
 
 /** 工作區：本機快照依帳號分開，登入時與雲端同步；uid 為 null 表示免登入，只存本機 */
 function Workspace({ uid, account }: { uid: string | null; account: string }) {
-  const [store] = useState(() => createEditorStore(newFile(), { onNodeLimit: () => showToast(NODE_LIMIT_TEXT) }))
   const [tooLarge, setTooLarge] = useState<string[]>([])
   const dbName = `sprout-${uid ?? 'guest'}`
   const [local] = useState(() => createIndexedDbStorage(indexedDB, dbName))
+  const [palette] = useState(() => createPaletteStore(local))
+  const [store] = useState(() =>
+    createEditorStore(newFile(), {
+      onNodeLimit: () => showToast(NODE_LIMIT_TEXT),
+      tagColors: () => newTagColors(palette.getState()),
+    }),
+  )
   const [engine] = useState(() =>
     uid
       ? createSyncEngine(local, createFirestoreRemote(firestore, uid), {
@@ -66,7 +73,6 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [session] = useState(() => createFileSession(store, engine?.storage ?? local))
   const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [shortcuts] = useState(() => createShortcutStore(local))
-  const [palette] = useState(() => createPaletteStore(local))
   const [status, setStatus] = useState<Status>('syncing')
   /** 還原的畫面位置，只用於還原時的畫布 */
   const [restored, setRestored] = useState<{ key: string; view: ViewCenter } | null>(null)

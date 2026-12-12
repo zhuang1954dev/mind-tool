@@ -494,6 +494,37 @@ describe('editorStore', () => {
   describe('標籤', () => {
     const tagsOfNode = (store: ReturnType<typeof setup>['store'], id: string) => file(store).nodes[id].tags ?? []
 
+    it('貼上分支依名稱對應標籤：同名沿用目前檔案的顏色，沒有就新增；整個貼上一步復原', () => {
+      const { store, a, b } = setup()
+      store.addTag(a, '待辦', '#e53e3e')
+      const tree: ClipNode = {
+        content: [{ type: 'text', text: '貼上' }],
+        style: {},
+        collapsed: false,
+        children: [],
+        tags: [{ name: '待辦', color: '#3182ce' }, { name: '新的', color: '#38a169' }],
+      }
+      store.pasteChildren(b, [tree])
+      const pasted = file(store).nodes[b].children.at(-1)!
+      const all = currentFile(store.getState()).tags!
+      expect(tagsOfNode(store, pasted).map((id) => [all[id].name, all[id].color])).toEqual([
+        ['待辦', '#e53e3e'],
+        ['新的', '#38a169'],
+      ])
+      store.undo()
+      expect(Object.values(currentFile(store.getState()).tags!).map((t) => t.name)).toEqual(['待辦'])
+    })
+
+    it('套用 Markdown 還原標籤，缺少的依 tagColors 新增', () => {
+      const base = setup()
+      const store = createEditorStore(currentFile(base.store.getState()), { tagColors: () => ['#805ad5'] })
+      const root: ClipNode = { content: [{ type: 'text', text: '根' }], style: {}, collapsed: false, children: [], tags: [{ name: '甲' }] }
+      expect(store.replaceTree(root)).toBe(true)
+      const all = currentFile(store.getState()).tags!
+      const id = file(store).nodes[file(store).rootId].tags![0]
+      expect(all[id]).toMatchObject({ name: '甲', color: '#805ad5' })
+    })
+
     it('加入、撕下各算一步，可以復原', () => {
       const { store, a } = setup()
       store.addTag(a, '待辦', '#e53e3e')

@@ -1,5 +1,5 @@
 import type { ClipNode, ClipRelation } from '../core/clipboardTree'
-import { insertTrees } from '../core/clipboardTree'
+import { collectTags, insertTrees } from '../core/clipboardTree'
 import { replaceTree } from '../core/replaceTree'
 import type { Canvas, Layout, MindFile, NodeStyle, Segment } from '../core/model'
 import type { CanvasTarget } from '../core/linkSyntax'
@@ -12,6 +12,7 @@ import { addRelation, deleteRelation, relationsOf, updateRelation } from '../cor
 import type { NoteTarget } from '../core/note'
 import { setNote } from '../core/note'
 import * as tags from '../core/tags'
+import { DEFAULT_PALETTE } from '../core/palette'
 
 /** 新畫布與新檔案的根節點文字 */
 export const NEW_ROOT_TEXT = '中心主題'
@@ -158,9 +159,14 @@ function keepSelection(canvas: Canvas, selectedId: string | null): string {
 export interface EditorStoreOptions {
   /** 修改會讓畫布超過節點上限而被擋下時通知 */
   onNodeLimit?: () => void
+  /** 貼上或套用 Markdown 時新增標籤所用的顏色（依序使用）；預設為預設色票的第 2～7 色 */
+  tagColors?: () => readonly string[]
 }
 
-export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOptions = {}): EditorStore {
+export function createEditorStore(
+  file: MindFile,
+  { onNodeLimit, tagColors = () => tags.newTagColors(DEFAULT_PALETTE) }: EditorStoreOptions = {},
+): EditorStore {
   let state: EditorState = {
     history: history.createHistory(file),
     canvasId: file.canvases[0].id,
@@ -202,17 +208,26 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
   /** 預覽樣式前的復原紀錄；setStyle 以它為基準 */
   let previewBase: History<MindFile> | null = null
 
-  /** 套用目前畫布的修改；畫布沒變時不新增紀錄 */
-  const applyCanvas = (next: Canvas, selectedId = state.selectedId, editingId: string | null = null): boolean => {
+  /** 套用目前畫布的修改（base 為修改前已更新的檔案，例如新增了標籤）；都沒變時不新增紀錄 */
+  const applyCanvas = (
+    next: Canvas,
+    selectedId = state.selectedId,
+    editingId: string | null = null,
+    base: MindFile = currentFile(state),
+  ): boolean => {
     const current = canvas()
     if (next === current) return true
     if (!canvasWithinLimit(next) && Object.keys(next.nodes).length > Object.keys(current.nodes).length) {
       onNodeLimit?.()
       return false
     }
-    apply(ops.replaceCanvas(currentFile(state), next), selectedId, editingId)
+    apply(ops.replaceCanvas(base, next), selectedId, editingId)
     return true
   }
+
+  /** 依名稱對應分支中的標籤，沒有的新增到檔案 */
+  const resolveClipTags = (trees: ClipNode[], now: number) =>
+    tags.resolveTags(currentFile(state), collectTags(trees), tagColors(), now)
 
   /** 套用整個檔案的修改（例如標籤清單），保留選取；檔案沒變時不新增紀錄 */
   const applyFile = (next: MindFile) => {
@@ -319,12 +334,16 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       applyCanvas(ops.deleteNode(current, selectedId), nextSelectionAfterDelete(current, selectedId))
     },
     pasteChildren(parentId, trees, relations = []) {
-      const { canvas: next, ids } = insertTrees(canvas(), parentId, trees, Date.now(), relations)
-      if (ids.length > 0) applyCanvas(next, ids[0])
+      const now = Date.now()
+      const { file: base, idOf } = resolveClipTags(trees, now)
+      const { canvas: next, ids } = insertTrees(canvas(), parentId, trees, now, relations, idOf)
+      if (ids.length > 0) applyCanvas(next, ids[0], null, base)
     },
     replaceTree(root) {
-      const next = replaceTree(canvas(), root)
-      return applyCanvas(next, state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId)
+      const now = Date.now()
+      const { file: base, idOf } = resolveClipTags([root], now)
+      const next = replaceTree(canvas(), root, now, idOf)
+      return applyCanvas(next, state.selectedId && next.nodes[state.selectedId] ? state.selectedId : next.rootId, null, base)
     },
     updateContent(id, content) {
       const next = ops.updateContent(canvas(), id, content)

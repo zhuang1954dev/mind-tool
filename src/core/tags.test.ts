@@ -3,6 +3,8 @@ import type { MindFile } from './model'
 import { addCanvas, addChild, createFile, replaceCanvas } from './operations'
 import {
   addTagByName,
+  clipTagIds,
+  DEFAULT_TAG_COLOR,
   deleteTag,
   findTagByName,
   MAX_NODE_TAGS,
@@ -10,6 +12,8 @@ import {
   normalizeTagName,
   recolorTag,
   renameTag,
+  resolveTags,
+  sanitizeTags,
   setNodeTag,
   sortedTags,
   tagsOf,
@@ -178,5 +182,51 @@ describe('nextTagColor 與 sortedTags', () => {
     f = addTagByName(f, canvasId, rootId, 'a', nextTagColor(f, colors))
     expect(nextTagColor(f, colors)).toBe(RED)
     expect(sortedTags(f).map((t) => t.name)).toEqual(['a', 'b'])
+  })
+})
+
+describe('依名稱對應標籤（複製貼上、Markdown）', () => {
+  it('同名沿用目前檔案的標籤與顏色，沒有就新增；新增時用帶來的顏色', () => {
+    const { file, canvasId, rootId } = setup()
+    const existing = addTagByName(file, canvasId, rootId, '待辦', RED, 0)
+    const { file: next, idOf } = resolveTags(existing, [{ name: 'TODO', color: BLUE }, { name: '待辦', color: BLUE }], [RED], 1)
+    expect(idOf('待辦')).toBe(findTagByName(existing, '待辦')!.id)
+    expect(tagsOf(next)[idOf('待辦')!].color).toBe(RED)
+    expect(tagsOf(next)[idOf('todo')!]).toMatchObject({ name: 'TODO', color: BLUE })
+  })
+
+  it('沒有顏色或顏色不正確時依序使用 colors；名稱不正確的略過', () => {
+    const { file } = setup()
+    const { file: next, idOf } = resolveTags(file, [{ name: '甲' }, { name: '乙', color: 'abc' }, { name: '有 空白' }], [RED, BLUE], 1)
+    expect(tagsOf(next)[idOf('甲')!].color).toBe(RED)
+    expect(tagsOf(next)[idOf('乙')!].color).toBe(BLUE)
+    expect(idOf('有 空白')).toBeUndefined()
+    expect(Object.keys(tagsOf(next))).toHaveLength(2)
+  })
+
+  it('全部已存在時回傳原檔案', () => {
+    const { file, canvasId, rootId } = setup()
+    const existing = addTagByName(file, canvasId, rootId, '待辦', RED, 0)
+    expect(resolveTags(existing, [{ name: '待辦' }], [BLUE], 1).file).toBe(existing)
+  })
+
+  it('轉為 ID 時不重複、最多 10 個', () => {
+    const names = Array.from({ length: 12 }, (_, i) => ({ name: `t${i}` }))
+    const ids = clipTagIds([{ name: 't0' }, ...names], (name) => name)
+    expect(ids).toHaveLength(MAX_NODE_TAGS)
+    expect(ids[0]).toBe('t0')
+  })
+})
+
+describe('標籤顏色檢查', () => {
+  it('不正確的顏色改回預設，其他保留；都正確時回傳原檔案', () => {
+    const { file, canvasId, rootId } = setup()
+    const tagged = addTagByName(addTagByName(file, canvasId, rootId, '甲', RED, 0), canvasId, rootId, '乙', BLUE, 0)
+    expect(sanitizeTags(tagged)).toBe(tagged)
+    const id = findTagByName(tagged, '甲')!.id
+    const broken = { ...tagged, tags: { ...tagsOf(tagged), [id]: { ...tagsOf(tagged)[id], color: 'abc' } } }
+    const fixed = sanitizeTags(broken)
+    expect(tagsOf(fixed)[id].color).toBe(DEFAULT_TAG_COLOR)
+    expect(findTagByName(fixed, '乙')!.color).toBe(BLUE)
   })
 })

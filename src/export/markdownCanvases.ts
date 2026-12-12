@@ -75,7 +75,8 @@ export function toMarkdownExport(file: MindFile, extensionOf?: (assetId: string)
   const docs = file.canvases.map((canvas) => ({
     canvasId: canvas.id,
     fileName: names.get(canvas.id)!,
-    text: toMarkdownDoc(canvas, { extensionOf, images, anchors, rewriteText: (text) => toPathLinks(text, names) }).text,
+    text: toMarkdownDoc(canvas, { extensionOf, images, anchors, tags: file.tags, rewriteText: (text) => toPathLinks(text, names) })
+      .text,
   }))
   return { docs, images }
 }

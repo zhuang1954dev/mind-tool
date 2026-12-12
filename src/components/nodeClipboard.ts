@@ -13,7 +13,7 @@ import { isTextInput } from './useShortcuts'
 export function selectedClipData(store: EditorStore): ClipData | null {
   const state = store.getState()
   const file = currentFile(state)
-  const tree = state.selectedId ? extractTree(currentCanvas(state), state.selectedId) : null
+  const tree = state.selectedId ? extractTree(currentCanvas(state), state.selectedId, file.tags) : null
   if (!tree) return null
   const text = treeToMarkdown(tree).text
   const relations = extractRelations(currentCanvas(state), [tree])
