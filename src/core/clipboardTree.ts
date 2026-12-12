@@ -2,6 +2,8 @@ import { normalizeContent, plainText } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode, NodeStyle, Segment } from './model'
 import { sanitizeStyle } from './nodeStyle'
+import type { RelationBody } from './relations'
+import { parseRelationBody, relationsOf } from './relations'
 
 /** 複製出來的分支（不含 ID） */
 export interface ClipNode {
@@ -9,17 +11,25 @@ export interface ClipNode {
   style: NodeStyle
   collapsed: boolean
   children: ClipNode[]
+  /** 原本的節點 ID，只用來對應同一次複製中的關聯線兩端 */
+  ref?: string
+}
+
+/** 隨分支複製的關聯線：兩端以 ClipNode 的 ref 表示 */
+export interface ClipRelation extends RelationBody {
+  sourceRef: string
+  targetRef: string
 }
 
 /** 本工具剪貼簿格式：節點分支或編輯中選取的內容 */
 export type ClipPayload =
-  | { kind: 'nodes'; fileId: string; trees: ClipNode[] }
+  | { kind: 'nodes'; fileId: string; trees: ClipNode[]; relations?: ClipRelation[] }
   | { kind: 'content'; fileId: string; content: Segment[] }
 
 export function extractTree(canvas: Canvas, nodeId: string): ClipNode | null {
   const clip = (id: string): ClipNode | null => {
     const node = canvas.nodes[id]
-    return node ? { content: node.content, style: node.style, collapsed: node.collapsed, children: [] } : null
+    return node ? { content: node.content, style: node.style, collapsed: node.collapsed, children: [], ref: id } : null
   }
   const root = clip(nodeId)
   if (!root) return null
@@ -38,16 +48,43 @@ export function extractTree(canvas: Canvas, nodeId: string): ClipNode | null {
   return root
 }
 
-/** 把分支加到 parentId 最後面（展開 parent），回傳新檔案與新增的頂層節點 ID */
+/** 兩端都在分支內的關聯線 */
+export function extractRelations(canvas: Canvas, trees: ClipNode[]): ClipRelation[] {
+  const refs = new Set<string>()
+  const stack = [...trees]
+  while (stack.length > 0) {
+    const tree = stack.pop()!
+    if (tree.ref) refs.add(tree.ref)
+    stack.push(...tree.children)
+  }
+  return Object.values(relationsOf(canvas))
+    .filter((relation) => refs.has(relation.sourceId) && refs.has(relation.targetId))
+    .map(({ sourceId, targetId, sourceControl, targetControl, label, labelPosition, style }) => ({
+      sourceRef: sourceId,
+      targetRef: targetId,
+      label,
+      style,
+      ...(sourceControl && { sourceControl }),
+      ...(targetControl && { targetControl }),
+      ...(labelPosition !== undefined && { labelPosition }),
+    }))
+}
+
+/**
+ * 把分支加到 parentId 最後面（展開 parent），回傳新檔案與新增的頂層節點 ID；
+ * 兩端都在貼上內容中的關聯線改連到新節點
+ */
 export function insertTrees(
   canvas: Canvas,
   parentId: string,
   trees: ClipNode[],
   now: number = Date.now(),
+  relations: ClipRelation[] = [],
 ): { canvas: Canvas; ids: string[] } {
   const parent = canvas.nodes[parentId]
   if (!parent || trees.length === 0) return { canvas, ids: [] }
   const nodes = { ...canvas.nodes }
+  const refs = new Map<string, string>()
   const ids: string[] = []
   const stack = trees.map((tree) => ({ tree, parentId, siblings: ids })).reverse()
   while (stack.length > 0) {
@@ -63,13 +100,23 @@ export function insertTrees(
       updatedAt: now,
     }
     nodes[id] = node
+    if (tree.ref !== undefined && !refs.has(tree.ref)) refs.set(tree.ref, id)
     siblings.push(id)
     for (let i = tree.children.length - 1; i >= 0; i--) {
       stack.push({ tree: tree.children[i], parentId: id, siblings: node.children })
     }
   }
   nodes[parentId] = { ...parent, collapsed: false, children: [...parent.children, ...ids], updatedAt: now }
-  return { canvas: { ...canvas, nodes, updatedAt: now }, ids }
+  const added = relations.flatMap((clip) => {
+    const sourceId = refs.get(clip.sourceRef)
+    const targetId = refs.get(clip.targetRef)
+    if (!sourceId || !targetId || sourceId === targetId) return []
+    const body = parseRelationBody(clip)
+    return body ? [{ ...body, id: createId(), sourceId, targetId, updatedAt: now }] : []
+  })
+  const next: Canvas = { ...canvas, nodes, updatedAt: now }
+  if (added.length > 0) next.relations = { ...relationsOf(canvas), ...Object.fromEntries(added.map((r) => [r.id, r])) }
+  return { canvas: next, ids }
 }
 
 /** 縮排大綱文字：一個節點一行，子節點多一個 tab；節點內換行改為空白 */
@@ -152,6 +199,15 @@ export function isSegment(value: unknown): value is Segment {
   }
 }
 
+function isClipRelation(value: unknown): value is ClipRelation {
+  return (
+    isObject(value) &&
+    typeof value.sourceRef === 'string' &&
+    typeof value.targetRef === 'string' &&
+    parseRelationBody(value) !== null
+  )
+}
+
 function isClipNode(value: unknown): value is ClipNode {
   const stack = [value]
   while (stack.length > 0) {
@@ -162,7 +218,8 @@ function isClipNode(value: unknown): value is ClipNode {
       !item.content.every(isSegment) ||
       !isObject(item.style) ||
       typeof item.collapsed !== 'boolean' ||
-      !Array.isArray(item.children)
+      !Array.isArray(item.children) ||
+      (item.ref !== undefined && typeof item.ref !== 'string')
     ) {
       return false
     }
@@ -187,7 +244,8 @@ export function decodePayload(json: string): ClipPayload | null {
     return null
   }
   if (value.kind === 'nodes' && Array.isArray(value.trees) && value.trees.every(isClipNode)) {
-    return { kind: 'nodes', fileId: value.fileId, trees: value.trees }
+    const relations = Array.isArray(value.relations) ? value.relations.filter(isClipRelation) : []
+    return { kind: 'nodes', fileId: value.fileId, trees: value.trees, ...(relations.length > 0 && { relations }) }
   }
   if (value.kind === 'content' && Array.isArray(value.content) && value.content.every(isSegment)) {
     return { kind: 'content', fileId: value.fileId, content: value.content }

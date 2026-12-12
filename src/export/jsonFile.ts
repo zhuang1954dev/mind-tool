@@ -1,7 +1,8 @@
 import { isSegment } from '../core/clipboardTree'
 import { remapCanvasLinks } from '../core/linkSyntax'
-import type { Canvas, MindFile, MindNode, Segment } from '../core/model'
+import type { Canvas, MindFile, MindNode, Relation, Segment } from '../core/model'
 import { sanitizeStyle } from '../core/nodeStyle'
+import { isRelation, relationsOf, sanitizeRelation } from '../core/relations'
 
 export const EXPORT_FORMAT = 'sprout'
 export const EXPORT_VERSION = 2
@@ -100,7 +101,9 @@ function isCanvas(value: unknown): value is Canvas {
     (value.layout === 'mindmap' || value.layout === 'logic') &&
     typeof value.updatedAt === 'number' &&
     Object.entries(nodes).every(([id, node]) => isNode(id, node)) &&
-    isTree(nodes as Record<string, MindNode>, value.rootId)
+    isTree(nodes as Record<string, MindNode>, value.rootId) &&
+    (value.relations === undefined ||
+      (isObject(value.relations) && Object.entries(value.relations).every(([id, relation]) => isRelation(id, relation, nodes))))
   )
 }
 
@@ -149,8 +152,8 @@ function renewSegment(segment: Segment, ids: IdMaps): Segment {
   return segment
 }
 
-/** 畫布與節點換新 ID，父子關係、圖片 ID 與畫布連結一併換掉 */
-function renewCanvas(canvas: Canvas, ids: IdMaps): Canvas {
+/** 畫布、節點與關聯線換新 ID，父子關係、關聯線兩端、圖片 ID 與畫布連結一併換掉 */
+function renewCanvas(canvas: Canvas, ids: IdMaps, createId: () => string): Canvas {
   const nodes: Record<string, MindNode> = {}
   for (const node of Object.values(canvas.nodes)) {
     const id = ids.nodes.get(node.id)!
@@ -163,7 +166,16 @@ function renewCanvas(canvas: Canvas, ids: IdMaps): Canvas {
       style: sanitizeStyle(node.style),
     }
   }
-  return { ...canvas, id: ids.canvases.get(canvas.id)!, rootId: ids.nodes.get(canvas.rootId)!, nodes }
+  const renewed: Canvas = { ...canvas, id: ids.canvases.get(canvas.id)!, rootId: ids.nodes.get(canvas.rootId)!, nodes }
+  delete renewed.relations
+  const relations = Object.values(relationsOf(canvas)).map((relation): Relation => ({
+    ...sanitizeRelation(relation),
+    id: createId(),
+    sourceId: ids.nodes.get(relation.sourceId)!,
+    targetId: ids.nodes.get(relation.targetId)!,
+  }))
+  if (relations.length > 0) renewed.relations = Object.fromEntries(relations.map((relation) => [relation.id, relation]))
+  return renewed
 }
 
 /** 匯入為新檔案：檔案、畫布、節點與圖片換新 ID，內容不變 */
@@ -180,7 +192,7 @@ export function prepareImport(data: ExportedFile, createId: () => string, now: n
     nodes: new Map(data.file.canvases.flatMap((canvas) => Object.keys(canvas.nodes).map((id) => [id, createId()]))),
     assets: assetIds,
   }
-  const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, ids))
+  const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, ids, createId))
   return { file: { ...data.file, id: createId(), canvases, updatedAt: now }, assets }
 }
 

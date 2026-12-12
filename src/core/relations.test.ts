@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addChild, createFile, deleteNode } from './operations'
-import { addRelation, deleteRelation, relationsOf, removeDanglingRelations, updateRelation } from './relations'
+import { addRelation, deleteRelation, isRelation, parseRelationBody, relationsOf, removeDanglingRelations, sanitizeRelationStyle, updateRelation } from './relations'
 
 function setup() {
   let canvas = createFile('根').canvases[0]
@@ -69,5 +69,31 @@ describe('relations', () => {
     const reset = updateRelation(labeled, relationId!, { labelPosition: undefined }, 6)
     expect(relationsOf(reset)[relationId!].labelPosition).toBeUndefined()
     expect(updateRelation(reset, relationId!, { label: '依據' })).toBe(reset)
+  })
+})
+
+describe('關聯線的格式檢查', () => {
+  const nodes = { a: {}, b: {} }
+  const valid = { id: 'r1', sourceId: 'a', targetId: 'b', label: '', style: {}, updatedAt: 1 }
+
+  it('isRelation：ID 一致、兩端是不同的既有節點', () => {
+    expect(isRelation('r1', valid, nodes)).toBe(true)
+    expect(isRelation('r2', valid, nodes)).toBe(false)
+    expect(isRelation('r1', { ...valid, targetId: 'a' }, nodes)).toBe(false)
+    expect(isRelation('r1', { ...valid, targetId: 'toString' }, nodes)).toBe(false)
+    expect(isRelation('__proto__', { ...valid, id: '__proto__' }, nodes)).toBe(false)
+  })
+
+  it('sanitizeRelationStyle 只保留合法值', () => {
+    expect(sanitizeRelationStyle({ color: 'rgba(1, 2, 3, 0.5)', arrow: 'up', lineStyle: 'dotted' })).toEqual({
+      color: 'rgba(1, 2, 3, 0.5)',
+      lineStyle: 'dotted',
+    })
+    expect(sanitizeRelationStyle(null)).toEqual({})
+  })
+
+  it('parseRelationBody 捨棄不合法的把手與標籤位置', () => {
+    expect(parseRelationBody({ label: 'x', style: {}, sourceControl: { x: 'a', y: 1 }, labelPosition: 2 })).toEqual({ label: 'x', style: {} })
+    expect(parseRelationBody({ style: {} })).toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode, ClipPayload } from './clipboardTree'
-import { decodePayload, encodePayload, extractTree, insertTrees, outlineText, outlineTrees } from './clipboardTree'
+import { decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineText, outlineTrees } from './clipboardTree'
+import { addRelation, relationsOf, updateRelation } from './relations'
 import type { Canvas, Segment } from './model'
 import { addChild, createCanvas, setStyle, updateContent } from './operations'
 
@@ -22,6 +23,12 @@ function sample() {
   const { canvas: f2, nodeId: b } = addChild(f1, a!, T0)
   const f3 = updateContent(updateContent(f2, a!, [text('A '), formula], T0), b!, [image], T0)
   return { file: setStyle(f3, a!, { color: '#e53e3e' }, T0), a: a!, b: b! }
+}
+
+/** 去掉 ref，只比對內容與結構 */
+const stripRefs = (tree: ClipNode): ClipNode => {
+  const { ref: _ref, ...rest } = tree
+  return { ...rest, children: tree.children.map(stripRefs) }
 }
 
 /** n 層單線節點鏈（#140） */
@@ -65,12 +72,13 @@ function cyclic(): Canvas {
 
 describe('clipboardTree', () => {
   it('extractTree 取出整個分支', () => {
-    const { file, a } = sample()
+    const { file, a, b } = sample()
     expect(extractTree(file, a)).toEqual({
       content: [text('A '), formula],
       style: { color: '#e53e3e' },
       collapsed: false,
-      children: [leaf([image])],
+      children: [{ ...leaf([image]), ref: b }],
+      ref: a,
     })
     expect(extractTree(file, 'missing')).toBeNull()
   })
@@ -87,7 +95,49 @@ describe('clipboardTree', () => {
     expect(copy.content).toEqual(tree.content)
     expect(copy.style).toEqual({ color: '#e53e3e' })
     expect(next.nodes[copy.children[0]]).toMatchObject({ parentId: ids[0], content: [image], updatedAt: T1 })
-    expect(extractTree(next, ids[0])).toEqual(tree)
+    expect(stripRefs(extractTree(next, ids[0])!)).toEqual(stripRefs(tree))
+  })
+
+  it('複製分支帶上兩端都在分支內的關聯線，貼上後改連到新節點', () => {
+    const { file, a, b } = sample()
+    const inside = addRelation(file, a, b, T0)
+    const outside = addRelation(inside.canvas, file.rootId, b, T0)
+    const styled = updateRelation(outside.canvas, inside.relationId!, { label: '依據', sourceControl: { x: 1, y: 2 }, style: { arrow: 'both' } }, T0)
+    const tree = extractTree(styled, a)!
+    const relations = extractRelations(styled, [tree])
+    expect(relations).toEqual([{ sourceRef: a, targetRef: b, label: '依據', sourceControl: { x: 1, y: 2 }, style: { arrow: 'both' } }])
+    const { canvas: next, ids } = insertTrees(styled, styled.rootId, [tree], T1, relations)
+    const copy = next.nodes[ids[0]]
+    const added = Object.values(relationsOf(next)).filter((r) => r.sourceId === ids[0])
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ targetId: copy.children[0], label: '依據', style: { arrow: 'both' }, updatedAt: T1 })
+    expect(Object.keys(relationsOf(next))).toHaveLength(3)
+  })
+
+  it('貼上時兩端不在貼上內容中、或樣式不合法的關聯線：前者略過，後者捨棄不合法的欄位', () => {
+    const { file, a } = sample()
+    const tree = extractTree(file, a)!
+    const { canvas: next, ids } = insertTrees(file, file.rootId, [tree], T1, [
+      { sourceRef: a, targetRef: 'elsewhere', label: '', style: {} },
+      { sourceRef: a, targetRef: tree.children[0].ref!, label: 'x', style: { color: 'red;', arrow: 'none' } },
+    ])
+    const relations = Object.values(relationsOf(next))
+    expect(relations).toHaveLength(1)
+    expect(relations[0]).toMatchObject({ sourceId: ids[0], style: { arrow: 'none' } })
+    expect(relations[0].style.color).toBeUndefined()
+  })
+
+  it('decodePayload 只保留格式正確的關聯線', () => {
+    const json = JSON.stringify({
+      app: 'sprout',
+      version: 1,
+      kind: 'nodes',
+      fileId: 'f',
+      trees: [leaf([text('A')])],
+      relations: [{ sourceRef: 'a', targetRef: 'b', label: 'ok', style: {} }, { sourceRef: 1, targetRef: 'b', label: 'bad', style: {} }],
+    })
+    const payload = decodePayload(json)
+    expect(payload?.kind === 'nodes' && payload.relations).toEqual([{ sourceRef: 'a', targetRef: 'b', label: 'ok', style: {} }])
   })
 
   it('insertTrees 捨棄不合法的樣式值', () => {
