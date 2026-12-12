@@ -6,19 +6,18 @@ import type { Segment } from '../core/model'
 import { formulaToText, textToFormula } from '../core/plainTextFormula'
 import { comboFromEvent, matchAction } from '../core/shortcuts'
 import type { EditPanelMode } from '../storage/editPanelMode'
-import { createEditPanelModeStorage } from '../storage/editPanelMode'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import type { FileSession } from '../store/fileSession'
 import { contentToHtml } from './contentDom'
-import { Icon } from './Icon'
 import type { LinkTarget } from './contentEditor'
 import { createActions, hydrateImages, padImages, skipPadding } from './contentEditor'
 import {
   commitEditing,
   currentDraft,
   focusEditor,
+  focusNodeEditor,
   inputEditor,
   isInEditPanel,
   publishDraft,
@@ -28,6 +27,8 @@ import {
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import { EditToolbar } from './EditToolbar'
 import { LinkDialog } from './LinkDialog'
+import { ModeSwitch } from './ModeSwitch'
+import { usePanelMode } from './usePanelMode'
 import { NodeContent } from './NodeContent'
 import { useShortcutStore } from './shortcutKeys'
 import { SidePanel } from './SidePanel'
@@ -40,15 +41,10 @@ interface Props {
   content: Segment[]
 }
 
-const MODE_NAMES: Record<EditPanelMode, string> = { source: '原始碼', render: '渲染結果', both: '原始碼與渲染結果' }
-const MODE_ICONS = { source: 'source', render: 'preview', both: 'split' } as const
-const MODES = Object.keys(MODE_NAMES) as EditPanelMode[]
-const modeStorage = createEditPanelModeStorage()
-
 /** 節點編輯面板（桌面）：編輯節點時開啟，和節點即時同步；結束編輯時關閉 */
 export function EditPanel({ store, session, content: initial }: Props) {
   const ref = useRef<HTMLElement>(null)
-  const [mode, setModeState] = useState(() => modeStorage.get())
+  const [mode, saveMode] = usePanelMode()
   const [content, setContent] = useState(() => currentDraft() ?? initial)
   const [styleOpen, setStyleOpen] = useState(false)
   const state = useEditorState(store)
@@ -58,31 +54,11 @@ export function EditPanel({ store, session, content: initial }: Props) {
 
   const setMode = (next: EditPanelMode) => {
     // 原始碼區要隱藏時，焦點先回到節點，不結束編輯
-    if (next === 'render' && ref.current?.contains(document.activeElement)) {
-      document.querySelector<HTMLElement>('.mind-editor')?.focus({ preventScroll: true })
-    }
-    modeStorage.set(next)
-    setModeState(next)
+    if (next === 'render') focusNodeEditor(ref.current)
+    saveMode(next)
   }
 
-  const modes = (
-    <div role="group" aria-label="顯示模式" className="mr-1 flex rounded-lg bg-segment p-0.75">
-      {MODES.map((item) => (
-        <button
-          key={item}
-          type="button"
-          aria-pressed={mode === item}
-          aria-label={MODE_NAMES[item]}
-          title={MODE_NAMES[item]}
-          className="flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-subtle aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-segment"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setMode(item)}
-        >
-          <Icon name={MODE_ICONS[item]} size={16} />
-        </button>
-      ))}
-    </div>
-  )
+  const modes = <ModeSwitch mode={mode} onChange={setMode} />
 
   return (
     <SidePanel ref={ref} title="編輯" onClose={commitEditing} headerExtra={modes} panel="edit" keepFocus desktopOnly>

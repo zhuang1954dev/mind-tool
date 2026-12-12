@@ -5,11 +5,10 @@ import type { Segment } from '../core/model'
 import { comboFromEvent, matchAction } from '../core/shortcuts'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
-import type { ContentPos } from './contentDom'
 import { contentToHtml } from './contentDom'
-import type { LinkTarget, SaveImage } from './contentEditor'
-import { createActions, hydrateImages, padImages, placeCaret, skipPadding } from './contentEditor'
-import { formulaToText } from '../core/plainTextFormula'
+import type { ContentEditorActions, LinkTarget, SaveImage } from './contentEditor'
+import { createActions, hydrateImages, padImages, skipPadding } from './contentEditor'
+import { formulaToText, textToFormula } from '../core/plainTextFormula'
 import type { LoadImage } from './imageUrl'
 import { LinkDialog } from './LinkDialog'
 import { useShortcutStore } from './shortcutKeys'
@@ -23,19 +22,19 @@ interface Props {
   saveImage: SaveImage
   /** 保存備註（內容沒變時由 store 略過，不算一步）；以掛載時的為準，切換目標時重新掛載 */
   onSave: (note: Segment[]) => void
-  /** 進入編輯時點擊的內容位置；沒有時游標放在最後 */
-  caretPos: ContentPos | null
-  /** 保存後結束編輯（失去焦點、按「結束編輯」），回到顯示渲染結果 */
-  onDone: () => void
+  /** 輸入時收到目前的內容（顯示渲染結果用） */
+  onDraft: (note: Segment[]) => void
   /** 按 Esc：保存並關閉面板 */
   onEscape: () => void
+  /** 供工具列操作（行內格式、插入公式與圖片等） */
+  actionsRef: { current: ContentEditorActions | null }
 }
 
 /** 備註編輯器：以原始語法編輯；失去焦點、按「結束編輯」或卸載時保存；按鍵依快捷鍵設定的「編輯中」情境 */
-export function NoteEditor({ note, store, loadImage, saveImage, caretPos, onSave, onDone, onEscape }: Props) {
+export function NoteEditor({ note, store, loadImage, saveImage, onSave, onDraft, onEscape, actionsRef }: Props) {
   const shortcuts = useShortcutStore()
   const ref = useRef<HTMLDivElement>(null)
-  const initial = useRef({ note, loadImage, caretPos })
+  const initial = useRef({ note, loadImage })
   const [link, setLink] = useState<LinkTarget | null>(null)
   const [actions] = useState(() =>
     createActions(
@@ -44,7 +43,7 @@ export function NoteEditor({ note, store, loadImage, saveImage, caretPos, onSave
       store,
       loadImage,
       saveImage,
-      () => undefined,
+      (draft) => onDraft(textToFormula(draft)),
       setLink,
     ),
   )
@@ -53,20 +52,18 @@ export function NoteEditor({ note, store, loadImage, saveImage, caretPos, onSave
     const el = ref.current
     if (!el) return
     actions.attach(el)
-    const { note: content, loadImage: load, caretPos: pos } = initial.current
+    actionsRef.current = actions
+    const { note: content, loadImage: load } = initial.current
     el.innerHTML = contentToHtml(formulaToText(content), { filler: true })
     hydrateImages(el, load)
     padImages(el)
-    el.focus({ preventScroll: true })
-    if (pos) placeCaret(el, content, pos)
-    else window.getSelection()?.collapse(el, el.childNodes.length)
-    actions.saveSelection()
     document.addEventListener('selectionchange', actions.saveSelection)
     return () => {
       document.removeEventListener('selectionchange', actions.saveSelection)
+      if (actionsRef.current === actions) actionsRef.current = null
       actions.commit()
     }
-  }, [actions])
+  }, [actions, actionsRef])
 
   /** 備註在編輯器以外改變（例如面板加入公式、復原）時重新載入 */
   useEffect(() => {
@@ -88,7 +85,7 @@ export function NoteEditor({ note, store, loadImage, saveImage, caretPos, onSave
     if (action || e.key === 'Enter' || e.key === 'Tab') e.preventDefault()
     switch (action) {
       case 'finishEditing':
-        if (actions.commit()) onDone()
+        if (actions.commit()) ref.current?.blur()
         break
       case 'newLine':
         document.execCommand('insertLineBreak')
@@ -130,9 +127,7 @@ export function NoteEditor({ note, store, loadImage, saveImage, caretPos, onSave
           actions.copy(e.clipboardData, true)
         }}
         onDrop={(e) => e.preventDefault()}
-        onBlur={() => {
-          if (actions.commit()) onDone()
-        }}
+        onBlur={() => actions.commit()}
       />
       {link && (
         <LinkDialog

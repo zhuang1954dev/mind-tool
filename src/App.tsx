@@ -13,6 +13,9 @@ import { Sidebar } from './components/Sidebar'
 import { FormulaPanel } from './components/FormulaPanel'
 import { ImagePanel } from './components/ImagePanel'
 import { EditPanel } from './components/EditPanel'
+import { commitEditing, focusNodeEditor } from './components/editorBridge'
+import type { SideView } from './components/SideSwitch'
+import { SideSwitch } from './components/SideSwitch'
 import { NotePanel } from './components/NotePanel'
 import { StylePanel } from './components/StylePanel'
 import { MobileHistory, Toolbar, type Panel } from './components/Toolbar'
@@ -96,6 +99,24 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const fileId = currentFile(editorState).id
   const { id: canvasId, layout, title: canvasTitle, nodes } = currentCanvas(editorState)
   const editingNode = editorState.editingId ? nodes[editorState.editingId] : undefined
+  const [sideView, setSideViewState] = useState<SideView>('edit')
+  const [viewFor, setViewFor] = useState<string | null>(null)
+  // 開始編輯時：備註開著為並列，否則只有編輯面板
+  if (editorState.editingId !== viewFor) {
+    setViewFor(editorState.editingId)
+    if (editorState.editingId) setSideViewState(noteOpen ? 'both' : 'edit')
+  }
+  const setSideView = (view: SideView) => {
+    if (view === 'note') focusNodeEditor(document.querySelector('[data-panel="edit"]'))
+    if (view !== 'edit') setNoteOpen(true)
+    setSideViewState(view)
+  }
+  const closeSide = () => {
+    commitEditing()
+    closeNote()
+  }
+  const showEdit = editingNode !== undefined && sideView !== 'note'
+  const showNote = noteOpen && (editingNode === undefined || sideView !== 'edit')
   const viewKey = `${fileId}:${canvasId}:${layout}`
   if (restored && restored.key !== viewKey) setRestored(null)
   const imageIo = useMemo(() => ({ load: session.loadImage, save: session.saveImage }), [session])
@@ -231,8 +252,9 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
             </main>
             {(editingNode || noteOpen || (panel !== null && panel !== 'more')) && (
               <div className={`flex ${editingNode ? 'w-110' : 'w-80'} flex-none flex-col mobile:contents`}>
-                {editingNode && <EditPanel key={editingNode.id} store={store} session={session} content={editingNode.content} />}
-                {noteOpen && <NotePanel store={store} session={session} onClose={closeNote} />}
+                {editingNode && <SideSwitch view={sideView} onChange={setSideView} onClose={closeSide} />}
+                {showEdit && <EditPanel key={editingNode.id} store={store} session={session} content={editingNode.content} />}
+                {showNote && <NotePanel store={store} session={session} onClose={closeNote} closable={!editingNode} />}
                 {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
                 {panel === 'formula' && (
                   <FormulaPanel store={store} noteOpen={noteOpen} onClose={closePanel} onCoverChange={setCover} />

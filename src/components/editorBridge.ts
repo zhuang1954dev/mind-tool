@@ -83,3 +83,8 @@ export function currentDraft(): Segment[] | null {
 export function isInEditPanel(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-panel="edit"]') !== null
 }
+
+/** 焦點在 container 內時移回節點編輯器（例如要隱藏面板的輸入區時），不結束編輯 */
+export function focusNodeEditor(container: Element | null) {
+  if (container?.contains(document.activeElement)) document.querySelector<HTMLElement>('.mind-editor')?.focus({ preventScroll: true })
+}
