@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode, ClipPayload } from './clipboardTree'
-import { decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineText, outlineTrees } from './clipboardTree'
+import { decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineTrees } from './clipboardTree'
 import { addRelation, relationsOf, updateRelation } from './relations'
 import type { Canvas, Segment } from './model'
+import { setNote } from './note'
 import { addChild, createCanvas, setStyle, updateContent } from './operations'
 
 const T0 = 1000
@@ -153,11 +154,6 @@ describe('clipboardTree', () => {
     expect(insertTrees(file, 'missing', [leaf([text('x')])], T1).canvas).toBe(file)
   })
 
-  it('outlineText 以 tab 縮排，公式寫成 $...$', () => {
-    const tree = leaf([text('A '), formula], [leaf([text('B\nC')], [leaf([image])])])
-    expect(outlineText([tree])).toBe('A $x^2$\n\tB C\n\t\t[圖片]')
-  })
-
   it('outlineTrees 每行一個節點，縮排成為子節點，空行略過', () => {
     const trees = outlineTrees([text('甲\n  乙 '), formula, text('\n    丙\n\n  丁\n戊')])
     expect(trees).toEqual([
@@ -192,11 +188,6 @@ describe('clipboardTree', () => {
     expect(depthOf(extractTree(next, ids[0])!)).toBe(10000)
   })
 
-  it('10000 層的分支也能轉成大綱文字（#140）', () => {
-    const lines = outlineText([chainTree(10000)]).split('\n')
-    expect(lines).toHaveLength(10000)
-    expect(lines[9999]).toBe('\t'.repeat(9999) + '9999')
-  })
 
   it('10000 層的分支也能從剪貼簿解析（#140）', () => {
     const node = '{"content":[{"type":"text","text":"x"}],"style":{},"collapsed":false,"children":['
@@ -213,5 +204,39 @@ describe('循環資料（#140）', () => {
     expect(tree.children).toHaveLength(1)
     expect(tree.children[0].children).toHaveLength(1)
     expect(tree.children[0].children[0].children).toHaveLength(0)
+  })
+})
+
+describe('備註隨分支複製', () => {
+  it('節點與關聯線的備註一起複製、貼上', () => {
+    const { file, a, b } = sample()
+    let canvas = setNote(file, { kind: 'node', id: b }, [text('節點備註'), image], T0)
+    const added = addRelation(canvas, a, b, T0)
+    canvas = setNote(added.canvas, { kind: 'relation', id: added.relationId! }, [text('線備註')], T0)
+    const tree = extractTree(canvas, a)!
+    const relations = extractRelations(canvas, [tree])
+    expect(tree.note).toBeUndefined()
+    expect(tree.children[0].note).toEqual([text('節點備註'), image])
+    expect(relations[0].note).toEqual([text('線備註')])
+
+    const payload = decodePayload(encodePayload({ kind: 'nodes', fileId: 'f', trees: [tree], relations }))!
+    expect(payload.kind === 'nodes' && payload.trees[0].children[0].note).toEqual([text('節點備註'), image])
+    const { canvas: pasted, ids } = insertTrees(canvas, canvas.rootId, payload.kind === 'nodes' ? payload.trees : [], T1, relations)
+    const newB = pasted.nodes[pasted.nodes[ids[0]].children[0]]
+    expect(pasted.nodes[ids[0]].note).toBeUndefined()
+    expect(newB.note).toEqual([text('節點備註'), image])
+    const copied = Object.values(relationsOf(pasted)).find((r) => r.sourceId === ids[0])!
+    expect(copied.note).toEqual([text('線備註')])
+  })
+
+  it('空白備註貼上後視為沒有備註', () => {
+    const { file } = sample()
+    const { canvas, ids } = insertTrees(file, file.rootId, [{ ...leaf([text('x')]), note: [text('')] }], T1)
+    expect('note' in canvas.nodes[ids[0]]).toBe(false)
+  })
+
+  it('備註格式不符時不視為本工具內容', () => {
+    const bad = { app: 'sprout', version: 1, kind: 'nodes', fileId: 'f', trees: [{ ...leaf([text('x')]), note: 'x' }] }
+    expect(decodePayload(JSON.stringify(bad))).toBeNull()
   })
 })

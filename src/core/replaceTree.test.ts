@@ -128,3 +128,15 @@ describe('關聯線（#175）', () => {
     expect(replaceTree(linked, extractTree(linked, linked.rootId)!, 200)).toBe(linked)
   })
 })
+
+describe('套用 Markdown 時的備註', () => {
+  it('備註依內容更新；沒有變化時回傳原畫布', () => {
+    const { file, a } = sample()
+    const withNote = { ...node('根', [{ ...node('甲', [node('甲一')]), note: [{ type: 'text' as const, text: '新備註' }] }, node('乙')]) }
+    const next = replaceTree(file, withNote, 200)
+    expect(next.nodes[a].note).toEqual([{ type: 'text', text: '新備註' }])
+    expect(replaceTree(next, withNote, 300)).toBe(next)
+    const cleared = replaceTree(next, node('根', [node('甲', [node('甲一')]), node('乙')]), 400)
+    expect('note' in cleared.nodes[a]).toBe(false)
+  })
+})

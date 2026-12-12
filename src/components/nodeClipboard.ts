@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import type { ClipNode, ClipRelation } from '../core/clipboardTree'
-import { extractRelations, extractTree, outlineText, outlineTrees } from '../core/clipboardTree'
+import { extractRelations, extractTree } from '../core/clipboardTree'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { ClipData, ImageIo } from './clipboardContent'
-import { localizeTrees, payloadHtml, readPayload, textSegments } from './clipboardContent'
+import { treeToMarkdown } from '../export/markdownDoc'
+import { localizeRelations, localizeTrees, payloadHtml, plainTextTrees, readPayload } from './clipboardContent'
 import { imageFromClipboard, storeImage } from './imageFile'
 import { isTextInput } from './useShortcuts'
 
@@ -14,7 +15,7 @@ export function selectedClipData(store: EditorStore): ClipData | null {
   const file = currentFile(state)
   const tree = state.selectedId ? extractTree(currentCanvas(state), state.selectedId) : null
   if (!tree) return null
-  const text = outlineText([tree])
+  const text = treeToMarkdown(tree).text
   const relations = extractRelations(currentCanvas(state), [tree])
   return { text, html: payloadHtml({ kind: 'nodes', fileId: file.id, trees: [tree], relations }, text) }
 }
@@ -37,10 +38,10 @@ export async function pasteAsChildren(store: EditorStore, io: ImageIo, data: Cli
   let relations: ClipRelation[] = []
   if (payload) {
     trees = await localizeTrees(payload, fileId, io)
-    if (payload.kind === 'nodes') relations = payload.relations ?? []
+    relations = await localizeRelations(payload, fileId, io)
   } else if (data.image) {
     trees = [{ content: [await storeImage(io.save, data.image)], style: {}, collapsed: false, children: [] }]
-  } else trees = outlineTrees(textSegments(data.html, data.text))
+  } else trees = plainTextTrees(data.html, data.text)
   // 讀取期間換了檔案或刪掉節點時不貼上
   if (currentFile(store.getState()).id !== fileId) return
   store.pasteChildren(parentId, trees, relations)

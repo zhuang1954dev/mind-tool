@@ -9,12 +9,12 @@ export interface NoteTarget {
 }
 
 /** 整理後的備註；清空時為 undefined（沒有備註） */
-function normalizeNote(note: Segment[]): Segment[] | undefined {
+export function normalizeNote(note: Segment[]): Segment[] | undefined {
   const next = normalizeContent(note)
   return next.length > 0 ? next : undefined
 }
 
-const noteEquals = (a: Segment[] | undefined, b: Segment[] | undefined) =>
+export const noteEquals = (a: Segment[] | undefined, b: Segment[] | undefined) =>
   a === undefined || b === undefined ? a === b : contentEquals(a, b)
 
 export function noteOf(canvas: Canvas, target: NoteTarget): Segment[] | undefined {

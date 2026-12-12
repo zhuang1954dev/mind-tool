@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { ClipNode } from '../core/clipboardTree'
 import { extractTree } from '../core/clipboardTree'
 import type { Canvas, Segment } from '../core/model'
+import { setNote } from '../core/note'
 import { addChild, createCanvas, updateContent } from '../core/operations'
-import { parseMarkdownDoc, toMarkdownDoc } from './markdownDoc'
+import { hasMarkdownHeading, parseMarkdownDoc, toMarkdownDoc, treeToMarkdown } from './markdownDoc'
 
 const text = (value: string): Segment => ({ type: 'text', text: value })
 
@@ -202,5 +204,61 @@ describe('深層節點（#140）', () => {
 describe('循環資料（#140）', () => {
   it('轉成 Markdown 時每個節點只走一次', () => {
     expect(toMarkdownDoc(cyclic()).text.match(/^#+/gm)).toHaveLength(3)
+  })
+})
+
+describe('Markdown 備註', () => {
+  it('備註寫成節點下方 > 開頭的行，保留行首縮排與空行，圖片列入清單', () => {
+    let canvas = build([[text('根')], [[[text('甲\n第二行')], []]]])
+    const a = canvas.nodes[canvas.rootId].children[0]
+    canvas = setNote(canvas, { kind: 'node', id: a }, [text('備註一\n  縮排\n\n'), image('n'), text(' 與 '), { type: 'formula', latex: 'x' }], 100)
+    const doc = toMarkdownDoc(canvas)
+    expect(doc.text).toBe('# 根\n\n## 甲\n第二行\n> 備註一\n>   縮排\n>\n> ![圖片 40x20](images/1.png) 與 $x$\n')
+    expect(doc.images.map((item) => item.assetId)).toEqual(['n'])
+  })
+
+  it('往返：備註還原到原節點，第 6 層以下的清單節點也可以', () => {
+    let canvas = build(chain(7))
+    const deep = Object.values(canvas.nodes).find((node) => node.content[0]?.type === 'text' && node.content[0].text === 'L7')!
+    canvas = setNote(canvas, { kind: 'node', id: deep.id }, [text('深層備註\n  第二行')], 100)
+    canvas = setNote(canvas, { kind: 'node', id: canvas.rootId }, [text('根備註'), image('n')], 100)
+    const doc = toMarkdownDoc(canvas)
+    const tree = parseMarkdownDoc(doc.text, doc.images)!
+    expect(tree).toEqual(stripRefs(extractTree(canvas, canvas.rootId)!))
+  })
+
+  it('段落開頭的 > 跳脫後仍是內容，程式碼區塊內的 > 不是備註', () => {
+    const tree = parseMarkdownDoc('# 根\n\\> 引用\n```\n> 程式\n```\n> 備註', [])!
+    expect(tree.content).toEqual([text('根\n> 引用\n```\n> 程式\n```')])
+    expect(tree.note).toEqual([text('備註')])
+  })
+})
+
+/** 去掉 ref、style，只比對內容、備註與結構 */
+function stripRefs(tree: ReturnType<typeof extractTree> & object): unknown {
+  const { ref: _ref, ...rest } = tree
+  return { ...rest, style: {}, children: tree.children.map(stripRefs) }
+}
+
+describe('分支轉 Markdown（複製到其他 App）', () => {
+  it('只含複製的分支，分支頂端為 #，含備註', () => {
+    let canvas = build([[text('根')], [[[text('甲')], [[[text('甲一')], []]]], [[text('乙')], []]]])
+    const a = canvas.nodes[canvas.rootId].children[0]
+    canvas = setNote(canvas, { kind: 'node', id: a }, [text('備註')], 100)
+    expect(treeToMarkdown(extractTree(canvas, a)!).text).toBe('# 甲\n> 備註\n\n## 甲一\n')
+  })
+
+  it('10000 層的分支也能轉成 Markdown（#140）', () => {
+    let tree: ClipNode = { content: [text('9999')], style: {}, collapsed: false, children: [] }
+    for (let i = 9998; i >= 0; i--) tree = { content: [text(`${i}`)], style: {}, collapsed: false, children: [tree] }
+    const lines = treeToMarkdown(tree).text.trimEnd().split('\n')
+    expect(lines[lines.length - 1]).toBe(`${'  '.repeat(9999 - 6)}- 9999`)
+  })
+
+  it('hasMarkdownHeading：程式碼區塊外有 # 標題行才算', () => {
+    expect(hasMarkdownHeading('前言\n## 標題')).toBe(true)
+    expect(hasMarkdownHeading('#')).toBe(true)
+    expect(hasMarkdownHeading('甲\n\t乙\n#標籤')).toBe(false)
+    expect(hasMarkdownHeading('```\n# 註解\n```\n內容')).toBe(false)
   })
 })

@@ -1,6 +1,7 @@
-import { isSegment, normalizeContent, plainText } from './content'
+import { isNoteField, isSegment, normalizeContent } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode, NodeStyle, Segment } from './model'
+import { normalizeNote } from './note'
 import { sanitizeStyle } from './nodeStyle'
 import type { RelationBody } from './relations'
 import { parseRelationBody, relationsOf } from './relations'
@@ -11,6 +12,8 @@ export interface ClipNode {
   style: NodeStyle
   collapsed: boolean
   children: ClipNode[]
+  /** 備註；沒有時省略 */
+  note?: Segment[]
   /** 原本的節點 ID，只用來對應同一次複製中的關聯線兩端 */
   ref?: string
 }
@@ -19,6 +22,7 @@ export interface ClipNode {
 export interface ClipRelation extends RelationBody {
   sourceRef: string
   targetRef: string
+  note?: Segment[]
 }
 
 /** 本工具剪貼簿格式：節點分支或編輯中選取的內容 */
@@ -29,7 +33,10 @@ export type ClipPayload =
 export function extractTree(canvas: Canvas, nodeId: string): ClipNode | null {
   const clip = (id: string): ClipNode | null => {
     const node = canvas.nodes[id]
-    return node ? { content: node.content, style: node.style, collapsed: node.collapsed, children: [], ref: id } : null
+    if (!node) return null
+    const clip: ClipNode = { content: node.content, style: node.style, collapsed: node.collapsed, children: [], ref: id }
+    if (node.note) clip.note = node.note
+    return clip
   }
   const root = clip(nodeId)
   if (!root) return null
@@ -59,7 +66,7 @@ export function extractRelations(canvas: Canvas, trees: ClipNode[]): ClipRelatio
   }
   return Object.values(relationsOf(canvas))
     .filter((relation) => refs.has(relation.sourceId) && refs.has(relation.targetId))
-    .map(({ sourceId, targetId, sourceControl, targetControl, label, labelPosition, style }) => ({
+    .map(({ sourceId, targetId, sourceControl, targetControl, label, labelPosition, style, note }) => ({
       sourceRef: sourceId,
       targetRef: targetId,
       label,
@@ -67,6 +74,7 @@ export function extractRelations(canvas: Canvas, trees: ClipNode[]): ClipRelatio
       ...(sourceControl && { sourceControl }),
       ...(targetControl && { targetControl }),
       ...(labelPosition !== undefined && { labelPosition }),
+      ...(note && { note }),
     }))
 }
 
@@ -99,6 +107,8 @@ export function insertTrees(
       style: sanitizeStyle(tree.style),
       updatedAt: now,
     }
+    const note = tree.note && normalizeNote(tree.note)
+    if (note) node.note = note
     nodes[id] = node
     if (tree.ref !== undefined && !refs.has(tree.ref)) refs.set(tree.ref, id)
     siblings.push(id)
@@ -112,23 +122,13 @@ export function insertTrees(
     const targetId = refs.get(clip.targetRef)
     if (!sourceId || !targetId || sourceId === targetId) return []
     const body = parseRelationBody(clip)
-    return body ? [{ ...body, id: createId(), sourceId, targetId, updatedAt: now }] : []
+    if (!body) return []
+    const note = clip.note && normalizeNote(clip.note)
+    return [{ ...body, ...(note && { note }), id: createId(), sourceId, targetId, updatedAt: now }]
   })
   const next: Canvas = { ...canvas, nodes, updatedAt: now }
   if (added.length > 0) next.relations = { ...relationsOf(canvas), ...Object.fromEntries(added.map((r) => [r.id, r])) }
   return { canvas: next, ids }
-}
-
-/** 縮排大綱文字：一個節點一行，子節點多一個 tab；節點內換行改為空白 */
-export function outlineText(trees: ClipNode[]): string {
-  const lines: string[] = []
-  const stack = trees.map((tree) => ({ tree, depth: 0 })).reverse()
-  while (stack.length > 0) {
-    const { tree, depth } = stack.pop()!
-    lines.push('\t'.repeat(depth) + plainText(tree.content).replace(/\n/g, ' '))
-    for (let i = tree.children.length - 1; i >= 0; i--) stack.push({ tree: tree.children[i], depth: depth + 1 })
-  }
-  return lines.join('\n')
 }
 
 function splitLines(content: Segment[]): Segment[][] {
@@ -190,6 +190,7 @@ function isClipRelation(value: unknown): value is ClipRelation {
     isObject(value) &&
     typeof value.sourceRef === 'string' &&
     typeof value.targetRef === 'string' &&
+    isNoteField(value.note) &&
     parseRelationBody(value) !== null
   )
 }
@@ -205,6 +206,7 @@ function isClipNode(value: unknown): value is ClipNode {
       !isObject(item.style) ||
       typeof item.collapsed !== 'boolean' ||
       !Array.isArray(item.children) ||
+      !isNoteField(item.note) ||
       (item.ref !== undefined && typeof item.ref !== 'string')
     ) {
       return false

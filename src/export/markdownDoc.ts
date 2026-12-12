@@ -1,5 +1,7 @@
 import type { ClipNode } from '../core/clipboardTree'
+import { extractTree } from '../core/clipboardTree'
 import { normalizeContent } from '../core/content'
+import { normalizeNote } from '../core/note'
 import type { Canvas, ImageSegment, Segment } from '../core/model'
 import { formulaToText, parseFormulaText } from '../core/plainTextFormula'
 
@@ -43,8 +45,14 @@ function unescapeLine(line: string): string {
 }
 
 /** 心智圖轉為完整 Markdown：標題層級、段落、$...$ 公式、圖片以相對路徑引用 */
-export function toMarkdownDoc(
-  canvas: Canvas,
+export function toMarkdownDoc(canvas: Canvas, options: DocOptions = {}): MarkdownDoc {
+  const tree = extractTree(canvas, canvas.rootId)
+  return tree ? treeToMarkdown(tree, options) : { text: '\n', images: options.images ?? [] }
+}
+
+/** 分支轉為 Markdown：分支頂端為 #，格式同 toMarkdownDoc；錨點依節點的 ref */
+export function treeToMarkdown(
+  root: ClipNode,
   { extensionOf = () => 'png', images = [], rewriteText = (text) => text, anchors = new Set() }: DocOptions = {},
 ): MarkdownDoc {
   const pathOf = (image: ImageSegment) => {
@@ -71,20 +79,19 @@ export function toMarkdownDoc(
         lines.push(...rest)
       }
     }
-    return lines.map((line) => line.trim())
+    return lines
   }
 
   const blocks: { item: boolean; text: string }[] = []
-  const seen = new Set<string>()
-  const stack = [{ id: canvas.rootId, depth: 0 }]
+  const stack = [{ node: root, depth: 0 }]
   while (stack.length > 0) {
-    const { id, depth } = stack.pop()!
-    if (seen.has(id)) continue
-    seen.add(id)
-    const node = canvas.nodes[id]
-    const [text, ...rest] = linesOf(node.content)
-    const first = anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
-    const body = rest.filter((line) => line !== '').map(escapeLine)
+    const { node, depth } = stack.pop()!
+    const id = node.ref
+    const [text, ...rest] = linesOf(node.content).map((line) => line.trim())
+    const first = id !== undefined && anchors.has(id) ? `${text} <a id="${id}"></a>`.trimStart() : text
+    // 備註：每行前面加 > ，保留行首縮排
+    const note = node.note ? linesOf(node.note).map((line) => trimBlankEnd(line)).map((line) => (line ? `> ${line}` : '>')) : []
+    const body = [...rest.filter((line) => line !== '').map(escapeLine), ...note]
     if (depth <= MAX_HEADING_DEPTH) {
       const heading = `${'#'.repeat(depth + 1)} ${first}`.trimEnd()
       blocks.push({ item: false, text: [heading, ...body].join('\n') })
@@ -93,7 +100,7 @@ export function toMarkdownDoc(
       const item = `${indent}- ${first}`.trimEnd()
       blocks.push({ item: true, text: [item, ...body.map((line) => `${indent}${INDENT}${line}`)].join('\n') })
     }
-    for (let i = node.children.length - 1; i >= 0; i--) stack.push({ id: node.children[i], depth: depth + 1 })
+    for (let i = node.children.length - 1; i >= 0; i--) stack.push({ node: node.children[i], depth: depth + 1 })
   }
 
   let text = ''
@@ -128,12 +135,27 @@ function lineContent(line: string, images: Map<string, DocImage>): Segment[] {
 
 interface Draft {
   lines: string[]
+  /** 備註的各行（已去掉開頭的 >） */
+  note: string[]
   children: Draft[]
 }
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 const LIST_ITEM = /^([ \t]*)[-*+](?:[ \t]+(.*))?$/
 const FENCE = /^[ \t]*(```|~~~)/
+
+/** 文字中有程式碼區塊以外的 # 標題行 */
+export function hasMarkdownHeading(text: string): boolean {
+  let fence: string | null = null
+  for (const line of text.split(/\r?\n/)) {
+    const marker = FENCE.exec(line)?.[1] ?? null
+    if (fence === null && marker === null && HEADING.test(line)) return true
+    if (fence === null) fence = marker
+    else if (marker === fence) fence = null
+  }
+  return false
+}
+const NOTE_LINE = /^[ \t]*> ?(.*)$/
 
 /** 去掉行尾空白與 tab（不用 regex，避免長空白造成平方時間） */
 function trimBlankEnd(line = ''): string {
@@ -157,7 +179,7 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
   let fence: string | null = null
 
   const attach = (depth: number, line: string): number => {
-    const draft: Draft = { lines: [line], children: [] }
+    const draft: Draft = { lines: [line], note: [], children: [] }
     while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop()
     const parent = stack[stack.length - 1]
     parent.draft.children.push(draft)
@@ -176,7 +198,7 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
     const heading = code ? null : HEADING.exec(raw)
     const item = heading || code ? null : LIST_ITEM.exec(raw)
     if (!root) {
-      root = { lines: [heading ? trimBlankEnd(heading[2]) : raw.trim()], children: [] }
+      root = { lines: [heading ? trimBlankEnd(heading[2]) : raw.trim()], note: [], children: [] }
       baseLevel = heading ? heading[1].length : 1
       stack = [{ draft: root, depth: 0 }]
       current = root
@@ -192,18 +214,26 @@ export function parseMarkdownDoc(text: string, images: DocImage[]): ClipNode | n
       listIndents.push(indent)
       attach(headingDepth + 1 + level, trimBlankEnd(item[2]))
     } else {
-      current!.lines.push(code ? raw.trim() : unescapeLine(raw.trim()))
+      const note = code ? null : NOTE_LINE.exec(raw)
+      if (note) current!.note.push(trimBlankEnd(note[1]))
+      else current!.lines.push(code ? raw.trim() : unescapeLine(raw.trim()))
     }
   }
   if (!root) return null
 
-  const toClip = (draft: Draft): ClipNode => {
+  const joinLines = (lines: string[]): Segment[] => {
     const content: Segment[] = []
-    draft.lines.forEach((line, i) => {
+    lines.forEach((line, i) => {
       if (i > 0) content.push({ type: 'text', text: '\n' })
       content.push(...lineContent(line, byPath))
     })
-    return { content: normalizeContent(content), style: {}, collapsed: false, children: [] }
+    return content
+  }
+  const toClip = (draft: Draft): ClipNode => {
+    const clip: ClipNode = { content: normalizeContent(joinLines(draft.lines)), style: {}, collapsed: false, children: [] }
+    const note = normalizeNote(joinLines(draft.note))
+    if (note) clip.note = note
+    return clip
   }
   const tree = toClip(root)
   const pending: [Draft, ClipNode][] = [[root, tree]]
