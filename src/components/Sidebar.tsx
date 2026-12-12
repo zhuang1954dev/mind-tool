@@ -8,12 +8,14 @@ import { currentCanvas, currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import type { FolderSession } from '../store/folderSession'
 import { useEditorState } from '../store/useEditor'
-import type { Folder } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { FileSummary } from '../storage/storage'
 import { createFolderExpandedStorage } from '../storage/folderExpanded'
 import { downloadBlob } from '../export/download'
 import { exportFileName } from '../export/fileName'
+import { buildFolderZipEntries, parseFolderZip } from '../export/folderZip'
 import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../export/jsonFile'
+import { createZip, readZip } from '../export/zip'
 import { addCanvas, deleteCanvas, renameCanvas, switchCanvas } from './canvasActions'
 import { commitEditing } from './editorBridge'
 import { FileList } from './FileList'
@@ -127,8 +129,58 @@ export function Sidebar(props: Props) {
     }
   }
 
+  const exportFolderZip = async (folder: Folder) => {
+    commitEditing()
+    try {
+      const members = (await session.list()).filter((item) => item.folderId === folder.id)
+      const contents: MindFile[] = []
+      for (const item of members) {
+        const content = await session.read(item.id)
+        if (content) contents.push(content)
+      }
+      const entries = await buildFolderZipEntries(folder, contents, session.loadImage)
+      downloadBlob(exportFileName(folder.name, 'zip'), new Blob([createZip(entries)], { type: 'application/zip' }))
+    } catch {
+      showToast('匯出失敗，請再試一次。')
+    }
+  }
+
+  const importFolderZip = async (picked: File) => {
+    const entries = await readZip(new Uint8Array(await picked.arrayBuffer()))
+    const parsed = entries ? parseFolderZip(entries) : ({ ok: false, reason: 'format' } as const)
+    if (!parsed.ok) {
+      showToast(parsed.reason === 'limit' ? `無法匯入：${NODE_LIMIT_TEXT}` : '無法匯入：檔案格式不正確')
+      return
+    }
+    try {
+      const { name, color, files: exported } = parsed.folder
+      const folder = await folderSession.importFolder(
+        name,
+        color,
+        exported.map((data) => {
+          const { file: imported, assets } = prepareImport(data, createId)
+          return {
+            file: imported,
+            pinned: data.file.pinned === true,
+            assets: assets.map(({ id, dataUrl }) => ({ id, blob: dataUrlToBlob(dataUrl) })),
+          }
+        }),
+      )
+      const next = new Set(expanded).add(folder.id)
+      expandedStorage.set(next)
+      setExpanded(next)
+      await refresh()
+    } catch {
+      showToast('匯入失敗，請再試一次。')
+    }
+  }
+
   const importJson = async (picked: File | undefined) => {
     if (!picked) return
+    if (/\.zip$/i.test(picked.name) || picked.type === 'application/zip') {
+      await importFolderZip(picked)
+      return
+    }
     const data = parseExport(await picked.text())
     if (!data) {
       showToast('無法匯入：檔案格式不正確')
@@ -237,6 +289,7 @@ export function Sidebar(props: Props) {
     { label: '重新命名', run: () => void renameFolder(folder) },
     { label: '顏色', run: () => setColorFor(folder) },
     { label: folder.pinned ? '取消釘選' : '釘選', run: run(() => folderSession.setPinned(folder.id, !folder.pinned)) },
+    { label: '匯出 zip', run: () => void exportFolderZip(folder) },
     { label: '刪除', danger: true, run: () => setDeleting({ folder, count }) },
   ]
 
@@ -305,7 +358,7 @@ export function Sidebar(props: Props) {
         <input
           ref={importInput}
           type="file"
-          accept=".json,application/json"
+          accept=".json,application/json,.zip,application/zip"
           hidden
           onChange={(e) => {
             void importJson(e.target.files?.[0])

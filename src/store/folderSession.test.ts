@@ -71,6 +71,17 @@ describe('folderSession', () => {
     expect((await storage.getFile(b.id))?.updatedAt).toBe(200)
   })
 
+  it('匯入資料夾：建立新資料夾，檔案放入並保留釘選，不開啟', async () => {
+    const { storage, store, files, folders } = setup()
+    await files.create()
+    const openId = currentFile(store.getState()).id
+    const a = newFile(100)
+    const folder = await folders.importFolder('工作', '#00ff00', [{ file: a, pinned: true, assets: [] }])
+    expect(folder).toMatchObject({ name: '工作', color: '#00ff00' })
+    expect(await storage.getFile(a.id)).toMatchObject({ folderId: folder.id, pinned: true, updatedAt: 100 })
+    expect(currentFile(store.getState()).id).toBe(openId)
+  })
+
   it('釘選目前開啟的檔案：存檔後保留，更新時間不變', async () => {
     const { storage, store, files, folders } = setup()
     await files.create()

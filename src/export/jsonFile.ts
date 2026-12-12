@@ -210,7 +210,7 @@ function renewCanvas(canvas: Canvas, ids: IdMaps, createId: () => string): Canva
   return renewed
 }
 
-/** 匯入為新檔案：檔案、畫布、節點與圖片換新 ID，內容不變 */
+/** 匯入為新檔案：檔案、畫布、節點與圖片換新 ID，內容不變；不帶入所屬資料夾與釘選 */
 export function prepareImport(data: ExportedFile, createId: () => string, now: number = Date.now()): ImportedFile {
   const assetIds = new Map<string, string>()
   const assets: ImportedFile['assets'] = []
@@ -225,7 +225,12 @@ export function prepareImport(data: ExportedFile, createId: () => string, now: n
     assets: assetIds,
   }
   const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, ids, createId))
-  return { file: sanitizeTags({ ...data.file, id: createId(), canvases, updatedAt: now }), assets }
+  const file = sanitizeTags({ ...data.file, id: createId(), canvases, updatedAt: now })
+  // 匯入的檔案不放資料夾、不釘選（資料夾 zip 匯入時另外設定）
+  delete file.folderId
+  delete file.pinned
+  delete file.organizedAt
+  return { file, assets }
 }
 
 export function dataUrlToBlob(dataUrl: string): Blob {

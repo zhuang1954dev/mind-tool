@@ -1,5 +1,5 @@
 import { createFolder, moveFileToFolder, renameFolder, setFilePinned, setFolderColor, setFolderPinned } from '../core/folders'
-import type { Folder } from '../core/model'
+import type { Folder, MindFile } from '../core/model'
 import type { FolderStorage } from '../storage/storage'
 import type { FileSession } from './fileSession'
 
@@ -16,6 +16,12 @@ export interface FolderSession {
   setFilePinned(fileId: string, pinned: boolean): Promise<void>
   /** 把檔案移到資料夾；folderId 為 undefined 時改為不放資料夾。已在目標中的檔案不變 */
   moveFiles(fileIds: string[], folderId: string | undefined): Promise<void>
+  /** 建立新資料夾並匯入其中的檔案（不開啟）；pinned 為檔案在原資料夾中的釘選。回傳新資料夾 */
+  importFolder(
+    name: string,
+    color: string | undefined,
+    files: { file: MindFile; pinned: boolean; assets: { id: string; blob: Blob }[] }[],
+  ): Promise<Folder>
 }
 
 export function createFolderSession(
@@ -48,6 +54,15 @@ export function createFolderSession(
       await folders.deleteFolder(id)
     },
     setFilePinned: (fileId, pinned) => files.organize(fileId, (file) => setFilePinned(file, pinned, now())),
+    async importFolder(name, color, imported) {
+      const time = now()
+      const folder = setFolderColor(createFolder(time, name), color, time)
+      await folders.saveFolder(folder)
+      for (const { file, pinned, assets } of imported) {
+        await files.importFile(setFilePinned(moveFileToFolder(file, folder.id, time), pinned, time), assets, { open: false })
+      }
+      return folder
+    },
     async moveFiles(fileIds, folderId) {
       for (const id of fileIds) {
         await files.organize(id, (file) => (file.folderId === folderId ? file : moveFileToFolder(file, folderId, now())))

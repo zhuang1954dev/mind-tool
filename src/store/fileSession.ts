@@ -20,8 +20,10 @@ export interface FileSession {
   organize(id: string, change: (file: MindFile) => MindFile): Promise<void>
   /** 立即儲存尚未存檔的變更 */
   flush(): Promise<void>
-  /** 儲存匯入的檔案與其圖片並開啟 */
-  importFile(file: MindFile, assets: { id: string; blob: Blob }[]): Promise<void>
+  /** 儲存匯入的檔案與其圖片；open 為 false 時不開啟（預設開啟） */
+  importFile(file: MindFile, assets: { id: string; blob: Blob }[], options?: { open?: boolean }): Promise<void>
+  /** 讀取檔案目前的內容（目前開啟的檔案先存檔），不開啟 */
+  read(id: string): Promise<MindFile | undefined>
   /** 將圖片存到目前檔案，回傳圖片 ID */
   saveImage(blob: Blob): Promise<string>
   loadImage(id: string): Promise<Blob | undefined>
@@ -126,13 +128,17 @@ export function createFileSession(
       await openLatest()
     },
     flush,
-    async importFile(file, assets) {
+    async importFile(file, assets, { open = true } = {}) {
       await flush()
       for (const { id, blob } of assets) {
         await storage.saveAsset({ id, fileId: file.id, blob, updatedAt: file.updatedAt })
       }
       await storage.saveFile(file)
-      show(file)
+      if (open) show(file)
+    },
+    async read(id) {
+      await flush()
+      return storage.getFile(id)
     },
     async saveImage(blob) {
       const id = createId()

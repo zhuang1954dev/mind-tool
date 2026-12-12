@@ -93,3 +93,55 @@ export function createZip(entries: ZipEntry[], date: Date = new Date()): Uint8Ar
   ])
   return out.result()
 }
+
+const inflateRaw = async (data: Uint8Array<ArrayBuffer>): Promise<Uint8Array> => {
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+/** 讀取 zip 檔的所有檔案（不含資料夾項目）；支援不壓縮（store）與 deflate；格式不符時回傳 null */
+export async function readZip(bytes: Uint8Array<ArrayBuffer>): Promise<ZipEntry[] | null> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const u16 = (at: number) => view.getUint16(at, true)
+  const u32 = (at: number) => view.getUint32(at, true)
+  let end = -1
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--) {
+    if (u32(i) === 0x06054b50) {
+      end = i
+      break
+    }
+  }
+  if (end < 0) return null
+  const count = u16(end + 10)
+  let at = u32(end + 16)
+  const decoder = new TextDecoder()
+  const entries: ZipEntry[] = []
+  try {
+    for (let i = 0; i < count; i++) {
+      if (u32(at) !== 0x02014b50) return null
+      const method = u16(at + 10)
+      const crc = u32(at + 16)
+      const compressedSize = u32(at + 20)
+      const nameLength = u16(at + 28)
+      const extraLength = u16(at + 30)
+      const commentLength = u16(at + 32)
+      const localOffset = u32(at + 42)
+      const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength))
+      at += 46 + nameLength + extraLength + commentLength
+      if (name.endsWith('/')) continue
+      if (u32(localOffset) !== 0x04034b50) return null
+      const start = localOffset + 30 + u16(localOffset + 26) + u16(localOffset + 28)
+      const raw = bytes.slice(start, start + compressedSize)
+      if (raw.length !== compressedSize) return null
+      let data: Uint8Array
+      if (method === 0) data = raw
+      else if (method === 8) data = await inflateRaw(raw)
+      else return null
+      if (crc32(data) !== crc) return null
+      entries.push({ name, data })
+    }
+  } catch {
+    return null
+  }
+  return entries
+}
