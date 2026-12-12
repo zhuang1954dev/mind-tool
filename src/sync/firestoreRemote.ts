@@ -13,7 +13,9 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import type { MindFile } from '../core/model'
-import type { RemoteChange, RemoteStore, ShortcutRemote } from './remote'
+import type { Palette } from '../core/palette'
+import type { ShortcutSettings } from '../core/shortcuts'
+import type { RemoteChange, RemoteStore, SettingsRemote, ShortcutRemote } from './remote'
 
 interface AssetDoc {
   fileId: string
@@ -75,17 +77,28 @@ export function createFirestoreRemote(db: Firestore, uid: string): RemoteStore {
   }
 }
 
-/** 快捷鍵設定放在 users/{uid}/settings/shortcuts */
-export function createFirestoreShortcutRemote(db: Firestore, uid: string): ShortcutRemote {
-  const ref = doc(db, 'users', uid, 'settings', 'shortcuts')
+/** 個人設定放在 users/{uid}/settings/{name} */
+export function createFirestoreSettingsRemote<T extends object>(db: Firestore, uid: string, name: string): SettingsRemote<T> {
+  const ref = doc(db, 'users', uid, 'settings', name)
   return {
-    watchShortcutSettings: (onChange, onError) =>
+    watch: (onChange, onError) =>
       onSnapshot(ref, (snapshot) => onChange(snapshot.exists() ? snapshot.data() : undefined), onError),
-    updateShortcutSettings: (update) =>
+    update: (update) =>
       runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(ref)
         const next = update(snapshot.exists() ? snapshot.data() : undefined)
         if (next) transaction.set(ref, next)
       }),
   }
+}
+
+/** 快捷鍵設定放在 users/{uid}/settings/shortcuts */
+export function createFirestoreShortcutRemote(db: Firestore, uid: string): ShortcutRemote {
+  const remote = createFirestoreSettingsRemote<ShortcutSettings>(db, uid, 'shortcuts')
+  return { watchShortcutSettings: remote.watch, updateShortcutSettings: remote.update }
+}
+
+/** 色票放在 users/{uid}/settings/palette */
+export function createFirestorePaletteRemote(db: Firestore, uid: string): SettingsRemote<Palette> {
+  return createFirestoreSettingsRemote<Palette>(db, uid, 'palette')
 }

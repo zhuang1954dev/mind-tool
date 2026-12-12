@@ -27,7 +27,10 @@ import { useEditorState } from './store/useEditor'
 import { createIndexedDbStorage, deleteIndexedDbStorage } from './storage/indexedDbStorage'
 import { createGuestModeStorage } from './storage/guestMode'
 import { firestore, signIn, signOutUser, watchUser } from './sync/firebase'
-import { createFirestoreRemote, createFirestoreShortcutRemote } from './sync/firestoreRemote'
+import { createFirestorePaletteRemote, createFirestoreRemote, createFirestoreShortcutRemote } from './sync/firestoreRemote'
+import { connectSettingsSync } from './sync/settingsSync'
+import { parsePalette } from './core/palette'
+import { createPaletteStore } from './store/paletteStore'
 import { connectShortcutSync } from './sync/shortcutSync'
 import { createSyncEngine } from './sync/syncEngine'
 import { FONT_FAMILY } from './components/nodeAppearance'
@@ -54,6 +57,7 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [session] = useState(() => createFileSession(store, engine?.storage ?? local))
   const [recorder] = useState(() => createLastSessionRecorder(store, local))
   const [shortcuts] = useState(() => createShortcutStore(local))
+  const [palette] = useState(() => createPaletteStore(local))
   const [status, setStatus] = useState<Status>('syncing')
   /** 還原的畫面位置，只用於還原時的畫布 */
   const [restored, setRestored] = useState<{ key: string; view: ViewCenter } | null>(null)
@@ -113,6 +117,12 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
     if (!uid) return
     return connectShortcutSync(shortcuts, createFirestoreShortcutRemote(firestore, uid))
   }, [shortcuts, uid])
+
+  useEffect(() => {
+    void palette.load().catch(() => undefined)
+    if (!uid) return
+    return connectSettingsSync(palette, createFirestorePaletteRemote(firestore, uid), parsePalette)
+  }, [palette, uid])
 
   useEffect(() => {
     const notice = noticeRef.current
