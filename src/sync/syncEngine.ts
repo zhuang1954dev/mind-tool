@@ -2,11 +2,12 @@ import { mergeFile, sameFile } from '../core/mergeFile'
 import type { MindFile } from '../core/model'
 import { fileWithinLimit } from '../core/nodeLimit'
 import { sanitizeStyle } from '../core/nodeStyle'
+import { relationsOf, sanitizeRelation } from '../core/relations'
 import { isMindFile } from '../export/jsonFile'
 import type { MindStorage, SyncStorage } from '../storage/storage'
 import type { RemoteChange, RemoteStore } from './remote'
 
-/** 驗證雲端檔案結構與節點上限並只保留合法樣式；不符時回傳 undefined */
+/** 驗證雲端檔案結構與節點上限，並只保留合法的節點樣式與關聯線樣式；不符時回傳 undefined */
 const readRemoteFile = (value: unknown): MindFile | undefined =>
   isMindFile(value) && fileWithinLimit(value)
     ? {
@@ -16,6 +17,9 @@ const readRemoteFile = (value: unknown): MindFile | undefined =>
           nodes: Object.fromEntries(
             Object.entries(canvas.nodes).map(([id, node]) => [id, { ...node, style: sanitizeStyle(node.style) }]),
           ),
+          ...(canvas.relations && {
+            relations: Object.fromEntries(Object.entries(relationsOf(canvas)).map(([id, r]) => [id, sanitizeRelation(r)])),
+          }),
         })),
       }
     : undefined

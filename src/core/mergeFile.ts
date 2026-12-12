@@ -1,11 +1,16 @@
-import type { Canvas, MindFile, MindNode } from './model'
+import type { Canvas, MindFile, MindNode, Relation } from './model'
+import { relationsOf, removeDanglingRelations } from './relations'
 
 type Nodes = Record<string, MindNode>
 
-const changed = (node: MindNode, base: MindNode | undefined) => !base || node.updatedAt !== base.updatedAt
+interface Versioned {
+  updatedAt: number
+}
 
-/** 兩邊都有的節點：只有一邊改過取那邊，都改過取修改時間較晚者 */
-function pickNode(local: MindNode, remote: MindNode, base: MindNode | undefined): MindNode {
+const changed = (item: Versioned, base: Versioned | undefined) => !base || item.updatedAt !== base.updatedAt
+
+/** 兩邊都有的節點或關聯線：只有一邊改過取那邊，都改過取修改時間較晚者 */
+function pickNode<T extends Versioned>(local: T, remote: T, base: T | undefined): T {
   if (base) {
     if (!changed(local, base)) return remote
     if (!changed(remote, base)) return local
@@ -93,13 +98,40 @@ export function mergeCanvas(base: Canvas | undefined, local: Canvas, remote: Can
   }
   for (const [id, source] of rescued) rescue(id, source, nodes)
 
-  return {
+  const merged: Canvas = {
     ...local,
     title: pickField(local, remote, base, (canvas) => canvas.title),
     layout: pickField(local, remote, base, (canvas) => canvas.layout),
     nodes: repairTree(nodes, local.rootId, local.nodes, remote.nodes),
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
   }
+  delete merged.relations
+  const relations = mergeRelations(base, local, remote)
+  if (Object.keys(relations).length > 0) merged.relations = relations
+  // 合併後任一端節點已不存在的線刪除
+  return removeDanglingRelations(merged, merged.updatedAt)
+}
+
+/**
+ * 關聯線一條一條比對：兩邊都有時只有一邊改過取那邊、都改過取較晚者；
+ * 只有一邊有時，上次同步時沒有就是新增（保留），有就是另一邊刪除（這邊改過才保留）
+ */
+function mergeRelations(base: Canvas | undefined, local: Canvas, remote: Canvas): Record<string, Relation> {
+  const baseRelations = base ? relationsOf(base) : {}
+  const localRelations = relationsOf(local)
+  const remoteRelations = relationsOf(remote)
+  const result: Record<string, Relation> = {}
+  for (const id of new Set([...Object.keys(localRelations), ...Object.keys(remoteRelations)])) {
+    const l = localRelations[id]
+    const r = remoteRelations[id]
+    const b = baseRelations[id]
+    if (l && r) result[id] = pickNode(l, r, b)
+    else {
+      const relation = l ?? r
+      if (!b || changed(relation, b)) result[id] = relation
+    }
+  }
+  return result
 }
 
 /**
