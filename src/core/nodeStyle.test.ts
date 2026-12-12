@@ -31,6 +31,13 @@ describe('sanitizeStyle', () => {
     expect(sanitizeStyle({ fontSize: 0 })).toEqual({})
   })
 
+  it('字級只保留 12／14／16／20／24（#134）', () => {
+    for (const fontSize of [12, 14, 16, 20, 24]) expect(sanitizeStyle({ fontSize })).toEqual({ fontSize })
+    expect(sanitizeStyle({ fontSize: 99999 })).toEqual({})
+    expect(sanitizeStyle({ fontSize: 15 })).toEqual({})
+    expect(sanitizeStyle({ fontSize: 14.5 })).toEqual({})
+  })
+
   it('捨棄未知欄位，非物件回傳空樣式', () => {
     expect(sanitizeStyle({ backgroundImage: 'url(x)', color: '#ffffff' })).toEqual({ color: '#ffffff' })
     expect(sanitizeStyle(null)).toEqual({})
