@@ -240,6 +240,30 @@ describe('editorStore', () => {
     expect(file(store).nodes[a].style.color).toBeUndefined()
   })
 
+  it('previewStyle 立即更新畫面但不新增復原紀錄；setStyle 以預覽前為基準算一步', () => {
+    const { store, a } = setup()
+    store.select(a)
+    store.previewStyle({ background: 'rgba(0, 0, 0, 0.5)' })
+    store.previewStyle({ background: 'rgba(0, 0, 0, 0.25)' })
+    expect(file(store).nodes[a].style.background).toBe('rgba(0, 0, 0, 0.25)')
+    expect(store.getState().history.past).toHaveLength(0)
+    store.setStyle({ background: 'rgba(0, 0, 0, 0.25)' })
+    expect(store.getState().history.past).toHaveLength(1)
+    store.undo()
+    expect(file(store).nodes[a].style.background).toBeUndefined()
+  })
+
+  it('預覽後其他修改成為基準，之後的 setStyle 不會蓋掉它', () => {
+    const { store, a, b } = setup()
+    store.select(a)
+    store.previewStyle({ color: '#e53e3e' })
+    store.setCollapsed(a, true)
+    store.select(b)
+    store.setStyle({ color: '#3182ce' })
+    expect(file(store).nodes[a].collapsed).toBe(true)
+    expect(file(store).nodes[b].style.color).toBe('#3182ce')
+  })
+
   it('replaceTree 取代整個節點樹，可以一步復原；沒有變化時不新增復原紀錄', () => {
     const store = createEditorStore(createFile('根'))
     const before = file(store)

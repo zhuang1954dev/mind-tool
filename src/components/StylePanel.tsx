@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { NodeShape, NodeStyle } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import { useCoverHeight } from './useCoverHeight'
+import { ColorPicker } from './ColorPicker'
 import { SidePanel } from './SidePanel'
 import { toolbarButtonBase } from './ui'
 
@@ -42,26 +43,26 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [store, onClose])
 
-  const option = (key: string, label: string, active: boolean, patch: Partial<NodeStyle>, swatch?: string) => (
+  const setStyle = useCallback(
+    (patch: Partial<NodeStyle>) => {
+      commitEditing()
+      store.setStyle(patch)
+    },
+    [store],
+  )
+
+  const option = (key: string, label: string, active: boolean, patch: Partial<NodeStyle>) => (
     <button
       key={key}
       type="button"
       title={label}
       aria-pressed={active}
-      className={`${toolbarButtonBase} text-13 mobile:min-h-9 mobile:min-w-0 mobile:px-1 mobile:py-0 mobile:text-13 ${
-        swatch
-          ? 'h-6 w-6 p-0 hover:enabled:brightness-95 disabled:opacity-40 mobile:h-9 mobile:w-auto mobile:flex-1'
-          : 'px-2.5 py-1 mobile:flex-[1_0_auto] mobile:whitespace-nowrap'
-      } aria-pressed:ring-1 aria-pressed:ring-accent`}
-      style={swatch ? { background: swatch } : undefined}
+      className={`${toolbarButtonBase} px-2.5 py-1 text-13 aria-pressed:ring-1 aria-pressed:ring-accent mobile:min-h-9 mobile:min-w-0 mobile:flex-[1_0_auto] mobile:px-1 mobile:py-0 mobile:text-13 mobile:whitespace-nowrap`}
       disabled={!node}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        commitEditing()
-        store.setStyle(patch)
-      }}
+      onClick={() => setStyle(patch)}
     >
-      {swatch ? '' : label}
+      {label}
     </button>
   )
 
@@ -70,15 +71,25 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
       <div className="flex flex-col gap-1 px-4 py-3">
         {!node && <p className="m-0 mb-1 text-12 text-subtle">請先選取節點</p>}
         <div className="text-12 text-muted">背景色</div>
-        <div className="mb-1 flex flex-wrap items-center gap-1">
-          {option('bg-default', '預設', style.background === undefined, { background: undefined })}
-          {BACKGROUNDS.map((c) => option(`bg-${c}`, c, style.background === c, { background: c }, c))}
-        </div>
+        <ColorPicker
+          key={`bg-${node?.id}`}
+          value={style.background}
+          presets={BACKGROUNDS}
+          fallback="#ffffff"
+          disabled={!node}
+          onPreview={(background) => store.previewStyle({ background })}
+          onChange={(background) => setStyle({ background })}
+        />
         <div className="text-12 text-muted">文字色</div>
-        <div className="mb-1 flex flex-wrap items-center gap-1">
-          {option('color-default', '預設', style.color === undefined, { color: undefined })}
-          {COLORS.map((c) => option(`color-${c}`, c, style.color === c, { color: c }, c))}
-        </div>
+        <ColorPicker
+          key={`color-${node?.id}`}
+          value={style.color}
+          presets={COLORS}
+          fallback="#1a202c"
+          disabled={!node}
+          onPreview={(color) => store.previewStyle({ color })}
+          onChange={(color) => setStyle({ color })}
+        />
         <div className="text-12 text-muted">字體大小</div>
         <div className="mb-1 flex flex-wrap items-center gap-1">
           {option('size-default', '預設', style.fontSize === undefined, { fontSize: undefined })}
