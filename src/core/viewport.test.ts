@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, Viewport } from './viewport'
-import { MAX_SCALE, MIN_SCALE, centerOn, ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from './viewport'
+import { MAX_SCALE, MIN_SCALE, centerAt, centerOn, easeViewport, ensureVisible, pinch, viewCenter, viewportAt, zoomAt } from './viewport'
 
 const toScreen = (v: Viewport, world: Point): Point => ({
   x: v.x + world.x * v.scale,
@@ -156,5 +156,30 @@ describe('centerOn', () => {
   it('比例限制在範圍內', () => {
     const box = { x: 0, y: 0, width: 10, height: 10 }
     expect(centerOn(box, { width: 100, height: 100 }, 10).scale).toBe(MAX_SCALE)
+  })
+})
+
+describe('centerAt', () => {
+  it('保持縮放比例，範圍中心落在畫面中央', () => {
+    const v: Viewport = { x: 30, y: -20, scale: 2 }
+    const next = centerAt(v, { x: 100, y: 40, width: 60, height: 20 }, { width: 800, height: 400 })
+    expect(next.scale).toBe(2)
+    expect(toScreen(next, { x: 130, y: 50 })).toEqual({ x: 400, y: 200 })
+  })
+})
+
+describe('easeViewport', () => {
+  const from: Viewport = { x: 0, y: 0, scale: 1 }
+  const to: Viewport = { x: 100, y: -50, scale: 1 }
+
+  it('進度 0 為起點、1 為終點，超出範圍取端點', () => {
+    expect(easeViewport(from, to, 0)).toEqual(from)
+    expect(easeViewport(from, to, 1)).toEqual(to)
+    expect(easeViewport(from, to, -0.5)).toEqual(from)
+    expect(easeViewport(from, to, 1.5)).toEqual(to)
+  })
+
+  it('先快後慢：進度一半時已超過一半距離', () => {
+    expect(easeViewport(from, to, 0.5).x).toBeGreaterThan(50)
   })
 })

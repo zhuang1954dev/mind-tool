@@ -109,3 +109,23 @@ export function centerOn(box: Rect, size: ViewSize, scale: number): Viewport {
     y: size.height / 2 - (box.y + box.height / 2) * s,
   }
 }
+
+/** 保持縮放比例，把範圍移到畫面中央 */
+export function centerAt(viewport: Viewport, box: Rect, size: ViewSize): Viewport {
+  return {
+    scale: viewport.scale,
+    x: size.width / 2 - (box.x + box.width / 2) * viewport.scale,
+    y: size.height / 2 - (box.y + box.height / 2) * viewport.scale,
+  }
+}
+
+/** 動畫進度 progress（0～1，超出範圍時取端點）對應的畫面位置，先快後慢 */
+export function easeViewport(from: Viewport, to: Viewport, progress: number): Viewport {
+  const p = Math.min(1, Math.max(0, progress))
+  const k = 1 - (1 - p) ** 3
+  return {
+    x: from.x + (to.x - from.x) * k,
+    y: from.y + (to.y - from.y) * k,
+    scale: from.scale + (to.scale - from.scale) * k,
+  }
+}
