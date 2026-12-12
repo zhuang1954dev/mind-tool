@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { NodeShape, NodeStyle } from '../core/model'
+import type { BorderStyle, BorderWidth, NodeShape, NodeStyle } from '../core/model'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
@@ -12,6 +12,17 @@ import { toolbarButtonBase } from './ui'
 const BACKGROUNDS = ['#ffffff', '#fed7d7', '#feebc8', '#fefcbf', '#c6f6d5', '#bee3f8', '#e9d8fd', '#2d3748']
 const COLORS = ['#1a202c', '#e53e3e', '#dd6b20', '#b7791f', '#38a169', '#3182ce', '#805ad5', '#ffffff']
 const FONT_SIZES = [12, 14, 16, 20, 24]
+const BORDER_WIDTHS: [BorderWidth, string][] = [
+  [0, '無'],
+  [1, '1px'],
+  [2, '2px'],
+  [3, '3px'],
+]
+const BORDER_STYLES: [BorderStyle, string][] = [
+  ['solid', '實線'],
+  ['dashed', '虛線'],
+  ['dotted', '點線'],
+]
 const SHAPES: [NodeShape, string][] = [
   ['rounded', '圓角矩形'],
   ['rect', '矩形'],
@@ -90,6 +101,32 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
           onPreview={(color) => store.previewStyle({ color })}
           onChange={(color) => setStyle({ color })}
         />
+        <div className="text-12 text-muted">框線色</div>
+        <ColorPicker
+          key={`border-${node?.id}`}
+          value={style.borderColor}
+          presets={COLORS}
+          fallback="#a8a59c"
+          disabled={!node}
+          onPreview={(borderColor) => store.previewStyle({ borderColor })}
+          onChange={(borderColor) => setStyle({ borderColor })}
+        />
+        <div className="text-12 text-muted">框線粗細</div>
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          {option('border-width-default', '預設', style.borderWidth === undefined, { borderWidth: undefined })}
+          {BORDER_WIDTHS.map(([w, label]) => option(`border-width-${w}`, label, style.borderWidth === w, { borderWidth: w }))}
+        </div>
+        <div className="text-12 text-muted">框線線型</div>
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          {BORDER_STYLES.map(([value, label]) =>
+            option(
+              `border-style-${value}`,
+              label,
+              (style.borderStyle ?? 'solid') === value,
+              { borderStyle: value === 'solid' ? undefined : value },
+            ),
+          )}
+        </div>
         <div className="text-12 text-muted">字體大小</div>
         <div className="mb-1 flex flex-wrap items-center gap-1">
           {option('size-default', '預設', style.fontSize === undefined, { fontSize: undefined })}
