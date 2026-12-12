@@ -9,6 +9,8 @@ import type { History } from './history'
 import * as history from './history'
 import type { RelationPatch } from '../core/relations'
 import { addRelation, deleteRelation, relationsOf, updateRelation } from '../core/relations'
+import type { NoteTarget } from '../core/note'
+import { setNote } from '../core/note'
 
 /** 新畫布與新檔案的根節點文字 */
 export const NEW_ROOT_TEXT = '中心主題'
@@ -55,6 +57,8 @@ export interface EditorStore {
   /** 以新的節點樹取代目前畫布（一步復原）；超過節點上限時不套用並回傳 false */
   replaceTree(root: ClipNode): boolean
   updateContent(id: string, content: Segment[]): void
+  /** 保存節點或關聯線的備註（預設為目前畫布）；內容有改變才算一步，保留選取與編輯狀態；清空即刪除備註 */
+  setNote(target: NoteTarget, note: Segment[], canvasId?: string): void
   moveNode(id: string, parentId: string, index: number): void
   /** 選取節點與同層的前一個（-1）或後一個（1）交換位置 */
   moveSelected(offset: -1 | 1): void
@@ -314,6 +318,14 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
         return
       }
       applyCanvas(next)
+    },
+    setNote(target, note, canvasId = state.canvasId) {
+      const current = ops.findCanvas(currentFile(state), canvasId)
+      if (!current) return
+      const next = setNote(current, target, note)
+      if (next === current) return
+      previewBase = null
+      setState({ ...state, history: history.commit(state.history, ops.replaceCanvas(currentFile(state), next)) })
     },
     moveNode(id, parentId, index) {
       const expanded = ops.setCollapsed(canvas(), parentId, false)

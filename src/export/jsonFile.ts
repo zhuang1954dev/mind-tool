@@ -1,4 +1,4 @@
-import { isSegment } from '../core/clipboardTree'
+import { isNoteField, isSegment } from '../core/content'
 import { remapCanvasLinks } from '../core/linkSyntax'
 import type { Canvas, MindFile, MindNode, Relation, Segment } from '../core/model'
 import { sanitizeStyle } from '../core/nodeStyle'
@@ -69,6 +69,7 @@ function isNode(id: string, value: unknown): value is MindNode {
     value.content.every(isSegment) &&
     typeof value.collapsed === 'boolean' &&
     isObject(value.style) &&
+    isNoteField(value.note) &&
     typeof value.updatedAt === 'number'
   )
 }

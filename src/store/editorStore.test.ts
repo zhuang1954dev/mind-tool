@@ -423,6 +423,60 @@ describe('editorStore', () => {
     expect(store.getState().selectedId).toBe(b)
   })
 
+  describe('setNote', () => {
+    it('保存備註算一步，保留選取與編輯狀態；復原後回到原狀', () => {
+      const { store, a, b } = setup()
+      store.select(b)
+      store.startEditing(b)
+      store.setNote({ kind: 'node', id: a }, [{ type: 'text', text: '備註' }])
+      expect(file(store).nodes[a].note).toEqual([{ type: 'text', text: '備註' }])
+      expect(store.getState().selectedId).toBe(b)
+      expect(store.getState().editingId).toBe(b)
+      store.undo()
+      expect(file(store).nodes[a].note).toBeUndefined()
+      store.redo()
+      expect(file(store).nodes[a].note).toEqual([{ type: 'text', text: '備註' }])
+    })
+
+    it('內容沒有改變時不新增復原紀錄', () => {
+      const { store, a } = setup()
+      const before = store.getState().history
+      store.setNote({ kind: 'node', id: a }, [])
+      expect(store.getState().history).toBe(before)
+    })
+
+    it('刪除節點時備註一起刪除，復原時一起恢復', () => {
+      const { store, a } = setup()
+      store.setNote({ kind: 'node', id: a }, [{ type: 'text', text: '備註' }])
+      store.select(a)
+      store.deleteSelected()
+      expect(file(store).nodes[a]).toBeUndefined()
+      store.undo()
+      expect(file(store).nodes[a].note).toEqual([{ type: 'text', text: '備註' }])
+    })
+
+    it('關聯線備註隨線刪除，復原時恢復', () => {
+      const { store, a, b } = setup()
+      store.select(a)
+      store.startConnecting()
+      store.connectTo(b)
+      const id = store.getState().selectedRelationId!
+      store.setNote({ kind: 'relation', id }, [{ type: 'text', text: '依據' }])
+      store.deleteSelected()
+      expect(relationsOf(file(store))[id]).toBeUndefined()
+      store.undo()
+      expect(relationsOf(file(store))[id].note).toEqual([{ type: 'text', text: '依據' }])
+    })
+
+    it('指定畫布時保存到該畫布', () => {
+      const { store, a } = setup()
+      const canvasId = store.getState().canvasId
+      store.addCanvas()
+      store.setNote({ kind: 'node', id: a }, [{ type: 'text', text: '備註' }], canvasId)
+      expect(currentFile(store.getState()).canvases[0].nodes[a].note).toEqual([{ type: 'text', text: '備註' }])
+    })
+  })
+
   describe('畫布', () => {
     const state = (store: ReturnType<typeof setup>['store']) => store.getState()
     const canvases = (store: ReturnType<typeof setup>['store']) => currentFile(state(store)).canvases

@@ -1,4 +1,4 @@
-import { normalizeContent, plainText } from './content'
+import { isSegment, normalizeContent, plainText } from './content'
 import { createId } from './id'
 import type { Canvas, MindNode, NodeStyle, Segment } from './model'
 import { sanitizeStyle } from './nodeStyle'
@@ -184,20 +184,6 @@ export function outlineTrees(content: Segment[]): ClipNode[] {
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
-
-export function isSegment(value: unknown): value is Segment {
-  if (!isObject(value)) return false
-  switch (value.type) {
-    case 'text':
-      return typeof value.text === 'string'
-    case 'formula':
-      return typeof value.latex === 'string'
-    case 'image':
-      return typeof value.assetId === 'string' && typeof value.width === 'number' && typeof value.height === 'number'
-    default:
-      return false
-  }
-}
 
 function isClipRelation(value: unknown): value is ClipRelation {
   return (
