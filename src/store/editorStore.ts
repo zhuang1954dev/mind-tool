@@ -45,8 +45,10 @@ export interface EditorStore {
   /** 全部收合（保留根節點與第一層）或全部展開 */
   setAllCollapsed(collapsed: boolean): void
   setLayout(layout: Layout): void
-  /** 套用樣式到選取節點 */
+  /** 套用樣式到選取節點；有預覽時以預覽前的狀態為基準，算一步 */
   setStyle(patch: Partial<NodeStyle>): void
+  /** 預覽選取節點的樣式：畫面立即更新，不新增復原紀錄（例如拖曳透明度滑桿時） */
+  previewStyle(patch: Partial<NodeStyle>): void
   /** 切換到另一個畫布並選取其根節點 */
   switchCanvas(canvasId: string): void
   /** 在最後新增畫布並切換過去 */
@@ -149,10 +151,14 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     editingId: string | null = null,
     canvasId = state.canvasId,
   ) => {
+    previewBase = null
     setState({ history: history.commit(state.history, next), canvasId, selectedId, editingId, focusId: state.focusId })
   }
 
   const canvas = () => currentCanvas(state)
+
+  /** 預覽樣式前的復原紀錄；setStyle 以它為基準 */
+  let previewBase: History<MindFile> | null = null
 
   /** 套用目前畫布的修改；畫布沒變時不新增紀錄 */
   const applyCanvas = (next: Canvas, selectedId = state.selectedId, editingId: string | null = null): boolean => {
@@ -173,6 +179,7 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
 
   const moveInHistory = (h: History<MindFile>) => {
     if (h === state.history) return
+    previewBase = null
     const target = canvasAfterHistoryMove(state.history.present, h.present, state.canvasId)
     const selectedId = target.id === state.canvasId ? keepSelection(target, state.selectedId) : target.rootId
     setState({ history: h, canvasId: target.id, selectedId, editingId: null, focusId: null })
@@ -255,9 +262,23 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       applyCanvas(ops.setLayout(canvas(), layout))
     },
     setStyle(patch) {
+      if (previewBase) {
+        setState({ ...state, history: previewBase })
+        previewBase = null
+      }
       const { selectedId } = state
       if (!selectedId) return
       applyCanvas(ops.setStyle(canvas(), selectedId, patch))
+    },
+    previewStyle(patch) {
+      const { selectedId } = state
+      if (!selectedId) return
+      previewBase ??= state.history
+      const base = previewBase.present
+      const current = ops.findCanvas(base, state.canvasId)
+      if (!current) return
+      const present = ops.replaceCanvas(base, ops.setStyle(current, selectedId, patch))
+      setState({ ...state, history: { ...previewBase, present } })
     },
     switchCanvas(canvasId) {
       const target = ops.findCanvas(currentFile(state), canvasId)
@@ -315,6 +336,7 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     },
     loadFile(next) {
       const [first] = next.canvases
+      previewBase = null
       setState({
         history: history.createHistory(next),
         canvasId: first.id,
@@ -326,6 +348,7 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     applyRemote(next) {
       const target = ops.findCanvas(next, state.canvasId) ?? next.canvases[0]
       const selectedId = state.selectedId && target.nodes[state.selectedId] ? state.selectedId : target.rootId
+      previewBase = null
       setState({ history: history.createHistory(next), canvasId: target.id, selectedId, editingId: null, focusId: null })
     },
     setTitle(title) {
