@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { DragEvent } from 'react'
-import { arrangeFiles } from '../core/fileList'
+import { arrangeFiles, isFiltering } from '../core/fileList'
+import type { FileFilter, FileSort } from '../core/fileList'
 import type { Folder } from '../core/model'
 import type { FileSummary } from '../storage/storage'
 import { TIME_FORMAT } from './fileTime'
@@ -23,6 +24,8 @@ interface Props {
   /** 選取模式中勾選的檔案；不在選取模式時省略 */
   selected?: ReadonlySet<string>
   onSelect?: (fileId: string) => void
+  sort: FileSort
+  filter: FileFilter
   /** 拖曳檔案放下：folderId 為 undefined 時移出資料夾 */
   onDropFile?: (fileId: string, folderId: string | undefined) => void
 }
@@ -41,8 +44,10 @@ const pinMark = (
 
 /** 檔案列表：資料夾在前（可展開收合）、不放資料夾的檔案在後；釘選的排在同一組最前面 */
 export function FileList(props: Props) {
-  const { files, folders, currentId, expanded, preview, onToggle, onOpen, fileMenu, folderMenu, selected, onSelect, onDropFile } = props
-  const arranged = arrangeFiles(files, folders)
+  const { files, folders, currentId, expanded, preview, onToggle, onOpen, fileMenu, folderMenu, selected, onSelect, onDropFile, sort, filter } =
+    props
+  const filtering = isFiltering(filter)
+  const arranged = arrangeFiles(files, folders, sort, filter)
   const [dragging, setDragging] = useState<FileSummary | null>(null)
   const [over, setOver] = useState<DropTarget | null>(null)
   const draggable = !selected && onDropFile !== undefined && canDrag()
@@ -119,7 +124,8 @@ export function FileList(props: Props) {
   return (
     <>
       {arranged.folders.map(({ folder, files: members }) => {
-        const open = expanded.has(folder.id)
+        // 篩選時含符合檔案的資料夾自動展開
+        const open = filtering || expanded.has(folder.id)
         const color = preview?.id === folder.id ? preview.color : folder.color
         return (
           <div key={folder.id} role="group" aria-label={folder.name}>
@@ -128,6 +134,7 @@ export function FileList(props: Props) {
                 type="button"
                 className={`${rowButton} flex-row! items-center! justify-start! gap-1.5`}
                 aria-expanded={open}
+                disabled={filtering}
                 onClick={() => onToggle(folder.id)}
               >
                 <Icon name={open ? 'collapse' : 'expand'} size={14} />
@@ -143,6 +150,9 @@ export function FileList(props: Props) {
           </div>
         )
       })}
+      {filtering && arranged.folders.length === 0 && arranged.files.length === 0 && (
+        <p className="m-0 px-2.5 py-2 text-13 text-subtle">沒有符合的檔案</p>
+      )}
       <div className={`flex min-h-2 flex-col rounded-lg ${dragging ? 'min-h-9' : ''} ${dropHighlight('')}`} {...dropZone('')}>
         {arranged.files.map((item) => fileRow(item, false))}
       </div>
