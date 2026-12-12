@@ -6,11 +6,10 @@ import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import { useCoverHeight } from './useCoverHeight'
 import { ColorPicker } from './ColorPicker'
+import { usePalette } from './paletteContext'
 import { SidePanel } from './SidePanel'
 import { toolbarButtonBase } from './ui'
 
-const BACKGROUNDS = ['#ffffff', '#fed7d7', '#feebc8', '#fefcbf', '#c6f6d5', '#bee3f8', '#e9d8fd', '#2d3748']
-const COLORS = ['#1a202c', '#e53e3e', '#dd6b20', '#b7791f', '#38a169', '#3182ce', '#805ad5', '#ffffff']
 const FONT_SIZES = [12, 14, 16, 20, 24]
 const BORDER_WIDTHS: [BorderWidth, string][] = [
   [0, '無'],
@@ -40,6 +39,7 @@ interface Props {
 export function StylePanel({ store, onClose, onCoverChange }: Props) {
   const ref = useRef<HTMLElement>(null)
   const state = useEditorState(store)
+  const palette = usePalette()
   const node = state.selectedId ? currentCanvas(state).nodes[state.selectedId] : undefined
   const style: NodeStyle = node?.style ?? {}
   const shape = style.shape ?? 'rounded'
@@ -85,7 +85,7 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
         <ColorPicker
           key={`bg-${node?.id}`}
           value={style.background}
-          presets={BACKGROUNDS}
+          presets={palette.light}
           fallback="#ffffff"
           disabled={!node}
           onPreview={(background) => store.previewStyle({ background })}
@@ -95,7 +95,7 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
         <ColorPicker
           key={`color-${node?.id}`}
           value={style.color}
-          presets={COLORS}
+          presets={palette.dark}
           fallback="#1a202c"
           disabled={!node}
           onPreview={(color) => store.previewStyle({ color })}
@@ -105,7 +105,7 @@ export function StylePanel({ store, onClose, onCoverChange }: Props) {
         <ColorPicker
           key={`border-${node?.id}`}
           value={style.borderColor}
-          presets={COLORS}
+          presets={palette.dark}
           fallback="#a8a59c"
           disabled={!node}
           onPreview={(borderColor) => store.previewStyle({ borderColor })}

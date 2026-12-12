@@ -7,6 +7,8 @@ import { FilePicker } from './components/FilePicker'
 import { Icon } from './components/Icon'
 import { MarkdownPanel } from './components/MarkdownPanel'
 import { ShortcutSettingsDialog } from './components/ShortcutSettingsDialog'
+import { PaletteSettingsDialog } from './components/PaletteSettingsDialog'
+import { PaletteStoreContext } from './components/paletteContext'
 import { Sidebar } from './components/Sidebar'
 import { FormulaPanel } from './components/FormulaPanel'
 import { ImagePanel } from './components/ImagePanel'
@@ -67,11 +69,13 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [markdownOpen, setMarkdownOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
   const closePanel = useCallback(() => setPanel(null), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   const closeMarkdown = useCallback(() => setMarkdownOpen(false), [])
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), [])
+  const closePalette = useCallback(() => setPaletteOpen(false), [])
   const editorState = useEditorState(store)
   const fileId = currentFile(editorState).id
   const { id: canvasId, layout, title: canvasTitle } = currentCanvas(editorState)
@@ -173,62 +177,66 @@ function Workspace({ uid, account }: { uid: string | null; account: string }) {
 
   return status === 'ready' ? (
     <ShortcutStoreContext value={shortcuts}>
-      <Sidebar
-        store={store}
-        session={session}
-        account={account}
-        collapsed={collapsed}
-        onToggleCollapsed={() => setCollapsed((value) => !value)}
-        drawerOpen={drawerOpen}
-        onCloseDrawer={closeDrawer}
-        onOpenMarkdown={() => setMarkdownOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        accountAction={accountAction}
-      />
-      <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
-        <Toolbar store={store} session={session} panel={panel} onPanelChange={setPanel} />
-        <ToastHost />
-        {tooLarge.length > 0 && (
-          <p className="m-0 border-b border-b-warn-line bg-warn-bg px-3 py-1.5 text-13 text-warn-text">
-            {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
-          </p>
-        )}
-        <div className="relative flex min-h-0 flex-1">
-          <main className="min-w-0 flex-1">
-            <MindMapCanvas
-              key={viewKey}
-              store={store}
-              loadImage={session.loadImage}
-              saveImage={session.saveImage}
-              bottomInset={cover}
-              onViewChange={recorder.setView}
-              initialView={restored?.view}
-            />
-          </main>
-          {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
-          {panel === 'formula' && <FormulaPanel store={store} onClose={closePanel} onCoverChange={setCover} />}
-          {panel === 'image' && (
-            <ImagePanel store={store} session={session} onClose={closePanel} onCoverChange={setCover} />
+      <PaletteStoreContext value={palette}>
+        <Sidebar
+          store={store}
+          session={session}
+          account={account}
+          collapsed={collapsed}
+          onToggleCollapsed={() => setCollapsed((value) => !value)}
+          drawerOpen={drawerOpen}
+          onCloseDrawer={closeDrawer}
+          onOpenMarkdown={() => setMarkdownOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          accountAction={accountAction}
+        />
+        <div className="flex min-w-0 flex-1 flex-col mobile:flex-col-reverse">
+          <Toolbar store={store} session={session} panel={panel} onPanelChange={setPanel} />
+          <ToastHost />
+          {tooLarge.length > 0 && (
+            <p className="m-0 border-b border-b-warn-line bg-warn-bg px-3 py-1.5 text-13 text-warn-text">
+              {tooLarge.map((title) => `「${title}」`).join('、')}檔案太大，無法同步，資料保留在本機。
+            </p>
           )}
-        </div>
-        <header className="hidden h-13 flex-none items-center border-b border-b-line-soft bg-surface px-1 mobile:flex">
-          <button
-            type="button"
-            aria-label="開啟側欄"
-            className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-xl border-none bg-transparent p-0 text-icon"
-            onClick={() => setDrawerOpen(true)}
-          >
-            <Icon name="menu" size={22} />
-          </button>
-          <div className="min-w-0 flex-1 truncate text-center text-15 font-semibold">
-            {currentFile(editorState).title}
-            <span className="font-normal text-subtle">・{canvasTitle}</span>
+          <div className="relative flex min-h-0 flex-1">
+            <main className="min-w-0 flex-1">
+              <MindMapCanvas
+                key={viewKey}
+                store={store}
+                loadImage={session.loadImage}
+                saveImage={session.saveImage}
+                bottomInset={cover}
+                onViewChange={recorder.setView}
+                initialView={restored?.view}
+              />
+            </main>
+            {panel === 'style' && <StylePanel store={store} onClose={closePanel} onCoverChange={setCover} />}
+            {panel === 'formula' && <FormulaPanel store={store} onClose={closePanel} onCoverChange={setCover} />}
+            {panel === 'image' && (
+              <ImagePanel store={store} session={session} onClose={closePanel} onCoverChange={setCover} />
+            )}
           </div>
-          <MobileHistory store={store} />
-        </header>
-      </div>
-      {markdownOpen && <MarkdownPanel store={store} session={session} onClose={closeMarkdown} />}
-      {shortcutsOpen && <ShortcutSettingsDialog onClose={closeShortcuts} />}
+          <header className="hidden h-13 flex-none items-center border-b border-b-line-soft bg-surface px-1 mobile:flex">
+            <button
+              type="button"
+              aria-label="開啟側欄"
+              className="flex size-11 flex-none cursor-pointer items-center justify-center rounded-xl border-none bg-transparent p-0 text-icon"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Icon name="menu" size={22} />
+            </button>
+            <div className="min-w-0 flex-1 truncate text-center text-15 font-semibold">
+              {currentFile(editorState).title}
+              <span className="font-normal text-subtle">・{canvasTitle}</span>
+            </div>
+            <MobileHistory store={store} />
+          </header>
+        </div>
+        {markdownOpen && <MarkdownPanel store={store} session={session} onClose={closeMarkdown} />}
+        {shortcutsOpen && <ShortcutSettingsDialog onClose={closeShortcuts} />}
+        {paletteOpen && <PaletteSettingsDialog onClose={closePalette} />}
+      </PaletteStoreContext>
     </ShortcutStoreContext>
   ) : status === 'picking' ? (
     <>
