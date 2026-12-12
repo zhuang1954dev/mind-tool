@@ -29,7 +29,7 @@ describe('資料夾', () => {
     expect(renameFolder(createFolder(100), '工作', 200)).toMatchObject({ name: '工作', updatedAt: 200 })
   })
 
-  it('設定與清除底色', () => {
+  it('設定與清除顏色', () => {
     const colored = setFolderColor(createFolder(100), '#ff0000', 200)
     expect(colored).toMatchObject({ color: '#ff0000', updatedAt: 200 })
     const cleared = setFolderColor(colored, undefined, 300)
@@ -76,7 +76,7 @@ describe('資料夾合併與驗證', () => {
     expect(mergeFolder(undefined, renameFolder(base, '晚', 500), remote).name).toBe('晚')
   })
 
-  it('驗證資料夾：結構不符回傳 undefined，不正確的底色與釘選移除', () => {
+  it('驗證資料夾：結構不符回傳 undefined，不正確的顏色與釘選移除', () => {
     expect(readFolder({ ...base, name: 1 })).toBeUndefined()
     expect(readFolder({ ...base, id: '__proto__' })).toBeUndefined()
     expect(readFolder({ ...base, color: 'abc', pinned: 'yes' })).toEqual(base)

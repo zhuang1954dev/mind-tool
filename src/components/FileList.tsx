@@ -12,7 +12,7 @@ interface Props {
   folders: Folder[]
   currentId: string
   expanded: ReadonlySet<string>
-  /** 調整底色時的預覽：資料夾 ID → 顏色（undefined 為無底色） */
+  /** 調整顏色時的預覽：資料夾 ID → 圖示顏色（undefined 為預設） */
   preview?: { id: string; color: string | undefined }
   onToggle: (folderId: string) => void
   onOpen: (fileId: string) => void
@@ -50,7 +50,7 @@ export function FileList({ files, folders, currentId, expanded, preview, onToggl
         const color = preview?.id === folder.id ? preview.color : folder.color
         return (
           <div key={folder.id} role="group" aria-label={folder.name}>
-            <div className={rowClass(false)} style={color ? { backgroundColor: color } : undefined}>
+            <div className={rowClass(false)}>
               <button
                 type="button"
                 className={`${rowButton} flex-row! items-center! justify-start! gap-1.5`}
@@ -58,7 +58,9 @@ export function FileList({ files, folders, currentId, expanded, preview, onToggl
                 onClick={() => onToggle(folder.id)}
               >
                 <Icon name={open ? 'collapse' : 'expand'} size={14} />
-                <Icon name="folder" size={18} />
+                <span className="flex" style={color ? { color } : undefined}>
+                  <Icon name="folder" size={18} />
+                </span>
                 <span className="truncate">{folder.name}</span>
                 {folder.pinned && pinMark}
               </button>

@@ -33,7 +33,7 @@ function SidebarDialog({ label, onClose, children }: { label: string; onClose: (
   )
 }
 
-/** 資料夾底色：選色方式同節點樣式，「預設」為清除底色；調整中即時預覽 */
+/** 資料夾顏色（只套用在圖示）：選色方式同節點樣式，「預設」為清除顏色；調整中即時預覽 */
 export function FolderColorDialog({
   name,
   color,
@@ -50,11 +50,11 @@ export function FolderColorDialog({
   const palette = usePalette()
   const [value, setValue] = useState(color)
   return (
-    <SidebarDialog label={`「${name}」的底色`} onClose={onClose}>
+    <SidebarDialog label={`「${name}」的顏色`} onClose={onClose}>
       <ColorPicker
         value={value}
-        presets={palette.light}
-        fallback="#ffffff"
+        presets={palette.dark}
+        fallback="#1a202c"
         disabled={false}
         onPreview={onPreview}
         onChange={(next) => {

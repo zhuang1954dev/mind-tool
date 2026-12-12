@@ -17,7 +17,7 @@ function setup() {
 }
 
 describe('folderSession', () => {
-  it('新增、改名、設定底色與釘選', async () => {
+  it('新增、改名、設定顏色與釘選', async () => {
     const { folders } = setup()
     const folder = await folders.create()
     expect(folder.name).toBe('未命名資料夾')

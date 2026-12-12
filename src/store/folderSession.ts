@@ -8,7 +8,7 @@ export interface FolderSession {
   list(): Promise<Folder[]>
   create(): Promise<Folder>
   rename(id: string, name: string): Promise<void>
-  /** color 為 undefined 時清除底色 */
+  /** color 為 undefined 時清除顏色 */
   setColor(id: string, color: string | undefined): Promise<void>
   setPinned(id: string, pinned: boolean): Promise<void>
   /** withFiles：一併刪除其中的檔案；否則其中的檔案改為不放資料夾 */

@@ -201,7 +201,7 @@ export function Sidebar(props: Props) {
 
   const folderMenu = (folder: Folder, count: number) => [
     { label: '重新命名', run: () => void renameFolder(folder) },
-    { label: '底色', run: () => setColorFor(folder) },
+    { label: '顏色', run: () => setColorFor(folder) },
     { label: folder.pinned ? '取消釘選' : '釘選', run: run(() => folderSession.setPinned(folder.id, !folder.pinned)) },
     { label: '刪除', danger: true, run: () => setDeleting({ folder, count }) },
   ]

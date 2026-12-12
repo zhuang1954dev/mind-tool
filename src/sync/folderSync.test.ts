@@ -91,7 +91,7 @@ describe('資料夾同步', () => {
     expect(await names(b.local)).toEqual(['乙', '甲'])
   })
 
-  it('兩邊都改同一個資料夾：名稱、底色、釘選以修改時間較晚的為準', async () => {
+  it('兩邊都改同一個資料夾：名稱、顏色、釘選以修改時間較晚的為準', async () => {
     const cloud = fakeRemote()
     const folder = createFolder(100, '工作')
     cloud.folders.set(folder.id, folder)
@@ -99,7 +99,7 @@ describe('資料夾同步', () => {
     const stop = sync.connect()
     await sync.idle()
     stop()
-    // 離線時本機改名（時間 300），其他裝置之後改底色並釘選（時間 400）
+    // 離線時本機改名（時間 300），其他裝置之後改顏色並釘選（時間 400）
     await local.saveFolder(renameFolder(folder, '本機名稱', 300))
     cloud.folders.set(folder.id, setFolderPinned(setFolderColor(folder, '#ff0000', 400), true, 400))
     sync.connect()
@@ -167,7 +167,7 @@ describe('資料夾同步', () => {
     expect(await local.listFolderSyncRecords()).toEqual([])
   })
 
-  it('雲端資料夾結構不符時不讀取，本機版本保留；不正確的底色移除', async () => {
+  it('雲端資料夾結構不符時不讀取，本機版本保留；不正確的顏色移除', async () => {
     const cloud = fakeRemote()
     const folder = createFolder(100, '工作')
     const { local, sync } = device(cloud)

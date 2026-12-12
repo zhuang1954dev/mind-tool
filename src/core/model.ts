@@ -126,7 +126,7 @@ export interface MindFile {
 export interface Folder {
   id: string
   name: string
-  /** 底色；沒有底色時省略 */
+  /** 圖示顏色；沒有設定時省略 */
   color?: string
   /** 釘選；沒有釘選時省略 */
   pinned?: boolean
