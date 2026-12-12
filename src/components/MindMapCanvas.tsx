@@ -3,7 +3,6 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as Reac
 import type { DropTarget } from '../core/dropTarget'
 import { findDropTarget } from '../core/dropTarget'
 import { computeLayout } from '../core/layout'
-import { parseCanvasLink } from '../core/linkSyntax'
 import type { BorderStyle } from '../core/model'
 import type { RelationPatch } from '../core/relations'
 import { relationsOf } from '../core/relations'
@@ -13,37 +12,21 @@ import type { NodeBox } from '../core/layout'
 import type { Point, ViewCenter, ViewSize, Viewport } from '../core/viewport'
 import { centerOn, ensureVisible, MAX_SCALE, MIN_SCALE, pinch, viewCenter, viewportAt, zoomAt } from '../core/viewport'
 import { Icon } from './Icon'
-import type { EditorStore, GoToResult } from '../store/editorStore'
+import type { EditorStore } from '../store/editorStore'
 import { currentCanvas } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
 import { commitEditing } from './editorBridge'
 import type { ContentPos } from './contentDom'
 import { contentPosAt } from './contentDom'
 import { ImagePreview } from './ImagePreview'
+import { followLink, PREVIEW_DELAY_MS } from './followLink'
 import { NodeEditor } from './NodeEditor'
 import { RelationLabelEditor } from './RelationLabelEditor'
 import { borderOf, FONT_FAMILY, fontSizeOf, lineHeightOf, paddingOf } from './nodeAppearance'
 import type { LoadImage } from './imageUrl'
 import { NodeContent } from './NodeContent'
-import { showToast } from './toast'
 import { useNodeMeasure } from './useNodeMeasure'
 import { useShortcuts } from './useShortcuts'
-
-const GO_TO_MESSAGES: Partial<Record<GoToResult, string>> = {
-  'missing-canvas': '連結的畫布已刪除',
-  'missing-node': '連結的節點已刪除',
-}
-
-/** 開啟連結：畫布連結在本工具中跳轉，其他網址開新分頁 */
-function followLink(store: EditorStore, href: string) {
-  const target = parseCanvasLink(href)
-  if (!target) {
-    window.open(href, '_blank', 'noopener,noreferrer')
-    return
-  }
-  const message = GO_TO_MESSAGES[store.goTo(target)]
-  if (message) showToast(message)
-}
 
 type Gesture =
   | { kind: 'pan'; pointerId: number; start: Point; origin: Viewport; moved: boolean }
@@ -78,7 +61,6 @@ const DROP_LEAF_REACH = 120
 /** 手機拖曳預覽與手指的間距（螢幕座標），避免被手指遮住 */
 const GHOST_LIFT = 24
 /** 點圖片或連結後等這段時間沒有變成雙擊（進入編輯）才開預覽或連結 */
-const PREVIEW_DELAY_MS = 450
 /** 在連線模式中點節點之後，這段時間內的雙擊不進入編輯 */
 const DOUBLE_CLICK_GUARD_MS = 600
 /** 關聯線箭頭大小（畫布座標） */

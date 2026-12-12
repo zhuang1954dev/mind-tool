@@ -1,9 +1,10 @@
 import type { IndentDirection } from '../core/lineIndent'
 import { plainText } from '../core/content'
 import type { Segment } from '../core/model'
-import { formulaToText, textToFormula } from '../core/plainTextFormula'
+import { editableOffset, formulaToText, textToFormula } from '../core/plainTextFormula'
 import type { EditorStore } from '../store/editorStore'
 import { currentFile } from '../store/editorStore'
+import type { ContentPos } from './contentDom'
 import { ZERO_WIDTH_SPACE, contentFromDom, contentToHtml, rangeAtUnits } from './contentDom'
 import { localizePayloadContent, payloadHtml, readPayload, textSegments } from './clipboardContent'
 import { OBJECT_CHAR, indentEditor, unitText, unitsAt } from './editorIndent'
@@ -38,6 +39,20 @@ function hydrateImage(span: HTMLElement, load: LoadImage) {
     img.draggable = false
     span.replaceChildren(img)
   })
+}
+
+/** 依內容位置放游標（公式展開後寬度改變，不能用點擊座標）；沒有位置時全選 */
+export function placeCaret(el: HTMLElement, content: Segment[], pos: ContentPos | null) {
+  const selection = window.getSelection()
+  if (!selection) return
+  let range: Range
+  if (pos) range = rangeAtUnits(el, editableOffset(content, pos.segment, pos.offset))
+  else {
+    range = document.createRange()
+    range.selectNodeContents(el)
+  }
+  selection.removeAllRanges()
+  selection.addRange(range)
 }
 
 export function hydrateImages(el: HTMLElement, load: LoadImage) {
@@ -160,10 +175,13 @@ export function createActions(
     update,
     /** 編輯器目前的內容 */
     content: () => textToFormula(read()),
-    commit() {
-      if (done || linkOpen) return
+    /** 保存內容；連結視窗開著時不保存，回傳 false */
+    commit(): boolean {
+      if (linkOpen) return false
+      if (done) return true
       if (once) done = true
       onCommit(textToFormula(read()))
+      return true
     },
     /** 以新內容取代編輯器的內容（例如面板在備註最後加入公式、圖片之後） */
     reset(content: Segment[]) {
