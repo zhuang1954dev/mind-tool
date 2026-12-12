@@ -55,6 +55,22 @@ describe('folderSession', () => {
     expect(currentFile(store.getState()).id).toBe(other.id)
   })
 
+  it('多個檔案一次移到資料夾與移出，更新時間不變；已在目標中的檔案不變', async () => {
+    const { storage, files, folders } = setup()
+    const folder = await folders.create()
+    const a = newFile(100)
+    const b = moveFileToFolder(newFile(200), folder.id, 300)
+    await storage.saveFile(a)
+    await storage.saveFile(b)
+    await files.create()
+    await folders.moveFiles([a.id, b.id], folder.id)
+    expect(await storage.getFile(a.id)).toMatchObject({ folderId: folder.id, updatedAt: 100 })
+    expect(await storage.getFile(b.id)).toEqual(b)
+    await folders.moveFiles([a.id, b.id], undefined)
+    expect((await storage.getFile(a.id))?.folderId).toBeUndefined()
+    expect((await storage.getFile(b.id))?.updatedAt).toBe(200)
+  })
+
   it('釘選目前開啟的檔案：存檔後保留，更新時間不變', async () => {
     const { storage, store, files, folders } = setup()
     await files.create()

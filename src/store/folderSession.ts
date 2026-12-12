@@ -14,6 +14,8 @@ export interface FolderSession {
   /** withFiles：一併刪除其中的檔案；否則其中的檔案改為不放資料夾 */
   remove(id: string, withFiles: boolean): Promise<void>
   setFilePinned(fileId: string, pinned: boolean): Promise<void>
+  /** 把檔案移到資料夾；folderId 為 undefined 時改為不放資料夾。已在目標中的檔案不變 */
+  moveFiles(fileIds: string[], folderId: string | undefined): Promise<void>
 }
 
 export function createFolderSession(
@@ -46,5 +48,10 @@ export function createFolderSession(
       await folders.deleteFolder(id)
     },
     setFilePinned: (fileId, pinned) => files.organize(fileId, (file) => setFilePinned(file, pinned, now())),
+    async moveFiles(fileIds, folderId) {
+      for (const id of fileIds) {
+        await files.organize(id, (file) => (file.folderId === folderId ? file : moveFileToFolder(file, folderId, now())))
+      }
+    },
   }
 }

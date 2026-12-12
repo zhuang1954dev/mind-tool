@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { arrangeFiles } from '../core/fileList'
 import { createId } from '../core/id'
 import { fileWithinLimit, NODE_LIMIT_TEXT } from '../core/nodeLimit'
 import type { EditorStore } from '../store/editorStore'
@@ -16,13 +17,13 @@ import { buildExport, dataUrlToBlob, parseExport, prepareImport } from '../expor
 import { addCanvas, deleteCanvas, renameCanvas, switchCanvas } from './canvasActions'
 import { commitEditing } from './editorBridge'
 import { FileList } from './FileList'
-import { DeleteFolderDialog, FolderColorDialog } from './FolderDialogs'
+import { DeleteFolderDialog, FolderColorDialog, MoveToFolderDialog } from './FolderDialogs'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
 import type { IconName } from './Icon'
 import { ItemMenu } from './ItemMenu'
 import { showToast } from './toast'
-import { rowButton, rowClass } from './ui'
+import { panelButton, rowButton, rowClass } from './ui'
 
 /** 背景同步可能新增或刪除其他檔案，側欄開著時定期重新讀取清單 */
 const LIST_REFRESH_INTERVAL = 10_000
@@ -64,6 +65,10 @@ export function Sidebar(props: Props) {
   const [colorFor, setColorFor] = useState<Folder | null>(null)
   const [preview, setPreview] = useState<{ id: string; color: string | undefined } | undefined>()
   const [deleting, setDeleting] = useState<{ folder: Folder; count: number } | null>(null)
+  /** 選取模式中勾選的檔案；null 為不在選取模式 */
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  /** 要移到資料夾的檔案；只有一個時記下它目前的資料夾 */
+  const [moving, setMoving] = useState<{ ids: string[]; current?: string | null } | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(async () => {
@@ -189,8 +194,31 @@ export function Sidebar(props: Props) {
       await refresh()
     })()
 
+  const folderIds = new Set(folders.map((folder) => folder.id))
+  const toggleSelect = (id: string) => {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelected(next)
+  }
+
+  const moveFiles = async (folderId: string | undefined) => {
+    if (!moving) return
+    const { ids } = moving
+    setMoving(null)
+    commitEditing()
+    await folderSession.moveFiles(ids, folderId)
+    if (selected) setSelected(null)
+    await refresh()
+  }
+
   const fileMenu = (item: FileSummary) => [
     { label: '重新命名', run: () => void renameFile(item) },
+    {
+      label: '移到資料夾',
+      run: () =>
+        setMoving({ ids: [item.id], current: item.folderId !== undefined && folderIds.has(item.folderId) ? item.folderId : null }),
+    },
     {
       label: item.pinned ? '取消釘選' : '釘選',
       run: run(() => folderSession.setFilePinned(item.id, !item.pinned)),
@@ -315,20 +343,42 @@ export function Sidebar(props: Props) {
               </button>
             </>,
           )}
-          {section(
-            '最近檔案',
-            <FileList
-              files={files}
-              folders={folders}
-              currentId={file.id}
-              expanded={expanded}
-              preview={preview}
-              onToggle={toggleFolder}
-              onOpen={(id) => void done(() => session.open(id))()}
-              fileMenu={fileMenu}
-              folderMenu={folderMenu}
-            />,
+          <div className="mt-3.5 mb-1 flex items-center gap-1 pr-1 pl-2.5">
+            <span className="min-w-0 flex-1 truncate text-12 text-subtle">最近檔案</span>
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border-none bg-transparent px-2 py-0.5 font-inherit text-12 text-accent hover:bg-sidebar-hover mobile:min-h-9 mobile:text-14"
+              onClick={() => setSelected(selected ? null : new Set())}
+            >
+              {selected ? '完成' : '選取'}
+            </button>
+          </div>
+          {selected && (
+            <div className="mb-1 flex items-center gap-1.5 px-2.5">
+              <span className="min-w-0 flex-1 text-13 text-muted">已選 {selected.size} 個</span>
+              <button
+                type="button"
+                className={panelButton}
+                disabled={selected.size === 0}
+                onClick={() => setMoving({ ids: [...selected] })}
+              >
+                移到資料夾
+              </button>
+            </div>
           )}
+          <FileList
+            files={files}
+            folders={folders}
+            currentId={file.id}
+            expanded={expanded}
+            preview={preview}
+            onToggle={toggleFolder}
+            onOpen={(id) => void done(() => session.open(id))()}
+            fileMenu={fileMenu}
+            folderMenu={folderMenu}
+            selected={selected ?? undefined}
+            onSelect={toggleSelect}
+          />
         </div>
         <div className="flex flex-none items-center gap-2.5 border-t border-t-line-soft pt-2 pl-1.5">
           {avatar}
@@ -368,6 +418,15 @@ export function Sidebar(props: Props) {
             setColorFor(null)
             setPreview(undefined)
           }}
+        />
+      )}
+      {moving && (
+        <MoveToFolderDialog
+          count={moving.ids.length}
+          folders={arrangeFiles([], folders).folders.map((group) => group.folder)}
+          current={moving.current}
+          onMove={(folderId) => void moveFiles(folderId)}
+          onClose={() => setMoving(null)}
         />
       )}
       {deleting && (
