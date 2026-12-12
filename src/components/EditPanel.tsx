@@ -11,6 +11,7 @@ import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import type { FileSession } from '../store/fileSession'
 import { contentToHtml } from './contentDom'
+import { Icon } from './Icon'
 import type { LinkTarget } from './contentEditor'
 import { createActions, hydrateImages, padImages, skipPadding } from './contentEditor'
 import {
@@ -35,7 +36,8 @@ interface Props {
   content: Segment[]
 }
 
-const MODE_NAMES: Record<EditPanelMode, string> = { source: '原始碼', render: '渲染', both: '兩者' }
+const MODE_NAMES: Record<EditPanelMode, string> = { source: '原始碼', render: '渲染結果', both: '原始碼與渲染結果' }
+const MODE_ICONS = { source: 'source', render: 'preview', both: 'split' } as const
 const MODES = Object.keys(MODE_NAMES) as EditPanelMode[]
 const modeStorage = createEditPanelModeStorage()
 
@@ -63,11 +65,13 @@ export function EditPanel({ store, session, content: initial }: Props) {
           key={item}
           type="button"
           aria-pressed={mode === item}
-          className="h-7 cursor-pointer rounded-md border-none bg-transparent px-2.5 font-family-inherit text-12 text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-segment"
+          aria-label={MODE_NAMES[item]}
+          title={MODE_NAMES[item]}
+          className="flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-subtle aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-segment"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setMode(item)}
         >
-          {MODE_NAMES[item]}
+          <Icon name={MODE_ICONS[item]} size={16} />
         </button>
       ))}
     </div>
