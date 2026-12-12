@@ -11,8 +11,8 @@ import { ColorPicker } from './ColorPicker'
 import { usePalette } from './paletteContext'
 import { SidePanel } from './SidePanel'
 import { toolbarButtonBase } from './ui'
+import { FONT_SIZES } from '../core/nodeStyle'
 
-const FONT_SIZES = [12, 14, 16, 20, 24]
 const BORDER_WIDTHS: [BorderWidth, string][] = [
   [0, '無'],
   [1, '1px'],
