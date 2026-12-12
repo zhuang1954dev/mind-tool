@@ -40,3 +40,23 @@ export function SideSwitch({ view, onChange, onClose }: { view: SideView; onChan
     </div>
   )
 }
+
+/** 手機全螢幕面板標題列的「編輯／備註」切換（編輯節點時；不提供並列） */
+export function MobileSideTabs({ view, onChange }: { view: SideView; onChange: (view: SideView) => void }) {
+  return (
+    <div role="group" aria-label="切換編輯或備註" className="flex rounded-lg bg-segment p-0.75">
+      {VIEWS.filter(([value]) => value !== 'both').map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={view === value}
+          className="h-8 cursor-pointer rounded-md border-none bg-transparent px-3 font-family-inherit text-14 text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-segment"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onChange(value)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}

@@ -26,7 +26,7 @@ const FORMATS: { icon: IconName; label: string; marker: string }[] = [
 ]
 
 const iconButton =
-  'flex size-8 flex-none cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-icon hover:bg-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-strong'
+  'flex size-8 mobile:size-10 flex-none cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-icon hover:bg-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-strong'
 
 const divider = <span className="mx-1 h-4.5 w-px flex-none bg-line" />
 
@@ -75,8 +75,8 @@ export function EditToolbar({ target, saveImage, style }: Props) {
   }
 
   return (
-    <div className="relative flex-none border-b border-b-divider">
-      <div role="toolbar" aria-label="編輯工具" className="flex flex-wrap items-center gap-0.5 px-2 py-1">
+    <div className="relative flex-none border-b border-b-divider mobile:order-last mobile:border-t mobile:border-b-0 mobile:border-t-divider">
+      <div role="toolbar" aria-label="編輯工具" className="flex flex-wrap items-center gap-0.5 px-2 py-1 mobile:flex-nowrap mobile:overflow-x-auto mobile:pb-[calc(--spacing(1)+env(safe-area-inset-bottom))]">
         {FORMATS.map(({ icon, label, marker }) => button(icon, label, label, () => target()?.wrap?.(marker)))}
         {divider}
         {button('link', '連結', withKey('插入連結', keys, 'insertLink'), () => target()?.openLink())}
@@ -103,7 +103,7 @@ export function EditToolbar({ target, saveImage, style }: Props) {
         <input ref={fileInput} type="file" accept="image/*" hidden onChange={pickImage} />
       </div>
       {formulaOpen && (
-        <div className="absolute top-full right-2 left-2 z-21 flex flex-col gap-2 rounded-md border border-line bg-white p-3 shadow-panel">
+        <div className="absolute top-full right-2 left-2 z-21 mobile:top-auto mobile:bottom-full flex flex-col gap-2 rounded-md border border-line bg-white p-3 shadow-panel">
           <textarea
             aria-label="LaTeX"
             autoFocus

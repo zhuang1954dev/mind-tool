@@ -305,13 +305,6 @@ export function Toolbar({ store, session, panel, onPanelChange: setPanel, noteOp
         </div>
       </div>
       <div className="hidden mobile:block">
-        {editing && (
-          <div role="group" aria-label="編輯" className="flex gap-0.5 border-b border-b-line-soft px-1.5 pt-1">
-            {editingActions.map((action) => (
-              <ActionButton key={action.label} action={action} className={barButton} withLabel size={22} />
-            ))}
-          </div>
-        )}
         <div className="flex gap-0.5 px-1.5 pt-1.5 pb-[calc(--spacing(1.5)+env(safe-area-inset-bottom))]">
           {mobileActions.map((action) => (
             <ActionButton key={action.label} action={action} className={barButton} withLabel size={22} />

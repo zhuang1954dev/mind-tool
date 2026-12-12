@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { plainText } from '../core/content'
 import type { Segment } from '../core/model'
 import { noteOf } from '../core/note'
@@ -26,12 +26,14 @@ interface Props {
   onClose: () => void
   /** 顯示標題列的關閉按鈕（右側欄有切換列時由切換列關閉） */
   closable?: boolean
+  /** 手機標題列的「編輯／備註」切換（編輯節點時） */
+  tabs?: ReactNode
 }
 
 const EMPTY: Segment[] = []
 
 /** 備註面板：跟著選取切換到該節點或關聯線的備註；桌面在右側欄上半部，手機全螢幕 */
-export function NotePanel({ store, session, onClose, closable = true }: Props) {
+export function NotePanel({ store, session, onClose, closable = true, tabs }: Props) {
   const [mode, setMode] = usePanelMode()
   const ref = useRef<HTMLElement>(null)
   const state = useEditorState(store)
@@ -67,6 +69,7 @@ export function NotePanel({ store, session, onClose, closable = true }: Props) {
       onClose={onClose}
       fullScreenOnMobile
       closable={closable}
+      mobileTitle={tabs}
       headerExtra={<ModeSwitch mode={mode} onChange={setMode} />}
     >
       {!target ? (

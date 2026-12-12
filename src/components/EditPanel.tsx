@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { contentEquals, normalizeContent, plainText } from '../core/content'
 import { formatLink } from '../core/linkSyntax'
 import type { Segment } from '../core/model'
@@ -27,6 +27,7 @@ import {
 import { clearFormulaHighlight, highlightFormulas } from './formulaHighlight'
 import { EditToolbar } from './EditToolbar'
 import { LinkDialog } from './LinkDialog'
+import { isMobile } from './mobile'
 import { ModeSwitch } from './ModeSwitch'
 import { usePanelMode } from './usePanelMode'
 import { NodeContent } from './NodeContent'
@@ -39,10 +40,12 @@ interface Props {
   session: FileSession
   /** 編輯中的節點內容（開啟時沒有編輯中的內容才使用） */
   content: Segment[]
+  /** 手機標題列的「編輯／備註」切換 */
+  tabs?: ReactNode
 }
 
-/** 節點編輯面板（桌面）：編輯節點時開啟，和節點即時同步；結束編輯時關閉 */
-export function EditPanel({ store, session, content: initial }: Props) {
+/** 節點編輯面板：編輯節點時開啟（桌面在右側欄，手機全螢幕），和節點即時同步；結束編輯時關閉 */
+export function EditPanel({ store, session, content: initial, tabs }: Props) {
   const ref = useRef<HTMLElement>(null)
   const [mode, saveMode] = usePanelMode()
   const [content, setContent] = useState(() => currentDraft() ?? initial)
@@ -53,23 +56,23 @@ export function EditPanel({ store, session, content: initial }: Props) {
   useEffect(() => subscribeDraft((next) => setContent(next)), [])
 
   const setMode = (next: EditPanelMode) => {
-    // 原始碼區要隱藏時，焦點先回到節點，不結束編輯
-    if (next === 'render') focusNodeEditor(ref.current)
+    // 原始碼區要隱藏時，焦點先回到節點，不結束編輯（手機的節點在面板下方，不取得焦點）
+    if (next === 'render' && !isMobile()) focusNodeEditor(ref.current)
     saveMode(next)
   }
 
   const modes = <ModeSwitch mode={mode} onChange={setMode} />
 
   return (
-    <SidePanel ref={ref} title="編輯" onClose={commitEditing} headerExtra={modes} panel="edit" keepFocus desktopOnly>
-      <div className="flex h-full flex-col">
+    <SidePanel ref={ref} title="編輯" onClose={commitEditing} headerExtra={modes} panel="edit" keepFocus fullScreenOnMobile mobileTitle={tabs}>
+      <div className="relative flex h-full flex-col">
         <p className="m-0 flex-none truncate px-4 pt-2 pb-1 text-12 text-subtle">節點：{plainText(content) || '（空白）'}</p>
         <EditToolbar
           target={inputEditor}
           saveImage={session.saveImage}
           style={{ open: styleOpen, onToggle: () => setStyleOpen((open) => !open) }}
         />
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 mobile:flex-col">
           {mode !== 'render' && (
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
               <SourceEditor store={store} session={session} initial={content} />
@@ -78,8 +81,8 @@ export function EditPanel({ store, session, content: initial }: Props) {
           {mode !== 'source' && (
             <div
               aria-label="渲染結果"
-              className={`box-border min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink [overflow-wrap:anywhere] ${
-                mode === 'both' ? 'border-l border-l-divider' : ''
+              className={`box-border min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink mobile:text-16 [overflow-wrap:anywhere] ${
+                mode === 'both' ? 'border-l border-l-divider mobile:border-t mobile:border-l-0 mobile:border-t-divider' : ''
               }`}
             >
               {content.length > 0 ? <NodeContent content={content} loadImage={session.loadImage} /> : <span className="text-faint">（空白）</span>}
@@ -87,7 +90,21 @@ export function EditPanel({ store, session, content: initial }: Props) {
           )}
         </div>
         {styleOpen && (
-          <div aria-label="節點樣式" className="max-h-[45%] flex-none overflow-y-auto border-t border-t-divider">
+          <div
+            aria-label="節點樣式"
+            className="max-h-[45%] flex-none overflow-y-auto border-t border-t-divider bg-white mobile:absolute mobile:inset-x-0 mobile:bottom-0 mobile:z-20 mobile:max-h-[60%] mobile:rounded-t-xl mobile:border-t-0 mobile:shadow-panel-up"
+          >
+            <div className="sticky top-0 z-1 hidden h-11 items-center justify-between border-b border-b-divider bg-white pr-2 pl-4 mobile:flex">
+              <span className="text-15 font-semibold">節點樣式</span>
+              <button
+                type="button"
+                className="h-9 cursor-pointer rounded-lg border-none bg-transparent px-2 font-family-inherit text-15 font-semibold text-accent-strong"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setStyleOpen(false)}
+              >
+                完成
+              </button>
+            </div>
             <NodeStyleFields store={store} node={node} optionClass={styleOptionClass} keepEditing />
           </div>
         )}
@@ -136,6 +153,8 @@ function SourceEditor({ store, session, initial }: SourceProps) {
       release = focusEditor(actions)
     }
     el.addEventListener('focus', onFocus)
+    // 手機在面板輸入：開啟時游標放在內容最後
+    if (isMobile()) actions.focus()
     return () => {
       document.removeEventListener('selectionchange', actions.saveSelection)
       el.removeEventListener('focus', onFocus)
@@ -194,7 +213,7 @@ function SourceEditor({ store, session, initial }: SourceProps) {
         role="textbox"
         aria-multiline="true"
         aria-label="節點內容（原始碼）"
-        className="box-border min-h-full w-full cursor-text px-4 py-3 text-left text-14 leading-6 whitespace-pre-wrap text-ink outline-none select-text [overflow-wrap:anywhere]"
+        className="box-border min-h-full w-full cursor-text px-4 py-3 text-left text-14 leading-6 mobile:text-16 whitespace-pre-wrap text-ink outline-none select-text [overflow-wrap:anywhere]"
         contentEditable
         suppressContentEditableWarning
         spellCheck={false}
@@ -215,7 +234,8 @@ function SourceEditor({ store, session, initial }: SourceProps) {
         onDrop={(e) => e.preventDefault()}
         onBlur={(e) => {
           // 焦點移到節點或面板內不算結束編輯；連結視窗開著、切換到其他視窗（例如選擇圖片檔案）時也不算
-          if (link || isInEditPanel(e.relatedTarget) || !document.hasFocus()) return
+          // 手機的面板是全螢幕，只有按「完成」結束編輯
+          if (link || isInEditPanel(e.relatedTarget) || !document.hasFocus() || isMobile()) return
           if (e.relatedTarget instanceof Element && e.relatedTarget.closest('.mind-editor')) return
           actions.commit()
         }}
