@@ -11,6 +11,7 @@ import type { RelationPatch } from '../core/relations'
 import { addRelation, deleteRelation, relationsOf, updateRelation } from '../core/relations'
 import type { NoteTarget } from '../core/note'
 import { setNote } from '../core/note'
+import * as tags from '../core/tags'
 
 /** 新畫布與新檔案的根節點文字 */
 export const NEW_ROOT_TEXT = '中心主題'
@@ -59,6 +60,15 @@ export interface EditorStore {
   updateContent(id: string, content: Segment[]): void
   /** 保存節點或關聯線的備註（預設為目前畫布）；內容有改變才算一步，保留選取與編輯狀態；清空即刪除備註 */
   setNote(target: NoteTarget, note: Segment[], canvasId?: string): void
+  /** 以名稱替目前畫布的節點加上標籤（同名沿用，否則以 color 新增）；以下標籤操作有改變才算一步，保留選取 */
+  addTag(nodeId: string, name: string, color: string): void
+  /** 替目前畫布的節點貼上或撕下標籤 */
+  setNodeTag(nodeId: string, tagId: string, on: boolean): void
+  /** 改名；新名稱已存在時合併成該標籤 */
+  renameTag(tagId: string, name: string): void
+  recolorTag(tagId: string, color: string): void
+  /** 刪除標籤，所有畫布中的節點一併撕下 */
+  deleteTag(tagId: string): void
   moveNode(id: string, parentId: string, index: number): void
   /** 選取節點與同層的前一個（-1）或後一個（1）交換位置 */
   moveSelected(offset: -1 | 1): void
@@ -204,6 +214,11 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
     return true
   }
 
+  /** 套用整個檔案的修改（例如標籤清單），保留選取；檔案沒變時不新增紀錄 */
+  const applyFile = (next: MindFile) => {
+    if (next !== currentFile(state)) apply(next, state.selectedId, null, state.canvasId, state.selectedRelationId)
+  }
+
   const stopEditing = () => {
     if (state.editingId === null) return
     setState({ ...state, editingId: null })
@@ -326,6 +341,21 @@ export function createEditorStore(file: MindFile, { onNodeLimit }: EditorStoreOp
       if (next === current) return
       previewBase = null
       setState({ ...state, history: history.commit(state.history, ops.replaceCanvas(currentFile(state), next)) })
+    },
+    addTag(nodeId, name, color) {
+      applyFile(tags.addTagByName(currentFile(state), state.canvasId, nodeId, name, color))
+    },
+    setNodeTag(nodeId, tagId, on) {
+      applyFile(tags.setNodeTag(currentFile(state), state.canvasId, nodeId, tagId, on))
+    },
+    renameTag(tagId, name) {
+      applyFile(tags.renameTag(currentFile(state), tagId, name))
+    },
+    recolorTag(tagId, color) {
+      applyFile(tags.recolorTag(currentFile(state), tagId, color))
+    },
+    deleteTag(tagId) {
+      applyFile(tags.deleteTag(currentFile(state), tagId))
     },
     moveNode(id, parentId, index) {
       const expanded = ops.setCollapsed(canvas(), parentId, false)

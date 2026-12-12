@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest'
+import type { MindFile } from './model'
+import { addCanvas, addChild, createFile, replaceCanvas } from './operations'
+import {
+  addTagByName,
+  deleteTag,
+  findTagByName,
+  MAX_NODE_TAGS,
+  nextTagColor,
+  normalizeTagName,
+  recolorTag,
+  renameTag,
+  setNodeTag,
+  sortedTags,
+  tagsOf,
+} from './tags'
+
+const RED = '#e53e3e'
+const BLUE = '#3182ce'
+
+/** 兩個畫布：第一個有根節點與一個子節點，第二個只有根節點 */
+function setup() {
+  const file = createFile('主題', 0)
+  const first = file.canvases[0]
+  const child = addChild(first, first.rootId, 0)
+  const withChild = replaceCanvas(file, child.canvas)
+  const added = addCanvas(withChild, '第二', 0)
+  const second = added.file.canvases[1]
+  return { file: added.file, canvasId: first.id, rootId: first.rootId, childId: child.nodeId!, secondId: second.id, secondRoot: second.rootId }
+}
+
+const nodeTags = (file: MindFile, canvasId: string, nodeId: string) =>
+  file.canvases.find((c) => c.id === canvasId)!.nodes[nodeId].tags
+
+describe('normalizeTagName', () => {
+  it('去掉前後空白', () => {
+    expect(normalizeTagName('  待辦 ')).toBe('待辦')
+  })
+
+  it('空白、含空白或超過 20 個字時不接受', () => {
+    expect(normalizeTagName('  ')).toBeNull()
+    expect(normalizeTagName('待 辦')).toBeNull()
+    expect(normalizeTagName('一'.repeat(20))).toBe('一'.repeat(20))
+    expect(normalizeTagName('一'.repeat(21))).toBeNull()
+  })
+})
+
+describe('addTagByName', () => {
+  it('新增標籤並貼到節點，更新節點與檔案的修改時間', () => {
+    const { file, canvasId, rootId } = setup()
+    const next = addTagByName(file, canvasId, rootId, '待辦', RED, 100)
+    const tag = findTagByName(next, '待辦')!
+    expect(tag).toMatchObject({ name: '待辦', color: RED, updatedAt: 100 })
+    expect(nodeTags(next, canvasId, rootId)).toEqual([tag.id])
+    expect(next.canvases[0].nodes[rootId].updatedAt).toBe(100)
+    expect(next.updatedAt).toBe(100)
+  })
+
+  it('同名標籤（不分大小寫）已存在時沿用，不新增', () => {
+    const { file, canvasId, rootId, childId } = setup()
+    const a = addTagByName(file, canvasId, rootId, 'Todo', RED, 100)
+    const b = addTagByName(a, canvasId, childId, 'todo', BLUE, 200)
+    expect(Object.keys(tagsOf(b))).toHaveLength(1)
+    expect(nodeTags(b, canvasId, childId)).toEqual(nodeTags(b, canvasId, rootId))
+    expect(findTagByName(b, 'TODO')!.color).toBe(RED)
+  })
+
+  it('名稱不正確、已貼過或已滿 10 個時回傳原檔案', () => {
+    const { file, canvasId, rootId } = setup()
+    expect(addTagByName(file, canvasId, rootId, '待 辦', RED)).toBe(file)
+    const once = addTagByName(file, canvasId, rootId, '待辦', RED)
+    expect(addTagByName(once, canvasId, rootId, '待辦', RED)).toBe(once)
+    let full = file
+    for (let i = 0; i < MAX_NODE_TAGS; i++) full = addTagByName(full, canvasId, rootId, `t${i}`, RED)
+    expect(addTagByName(full, canvasId, rootId, '再一個', RED)).toBe(full)
+  })
+})
+
+describe('setNodeTag', () => {
+  it('撕下標籤；最後一個撕下時省略 tags', () => {
+    const { file, canvasId, rootId } = setup()
+    const tagged = addTagByName(file, canvasId, rootId, '待辦', RED)
+    const id = findTagByName(tagged, '待辦')!.id
+    const next = setNodeTag(tagged, canvasId, rootId, id, false, 300)
+    expect(next.canvases[0].nodes[rootId].tags).toBeUndefined()
+    expect(tagsOf(next)[id]).toBeDefined()
+  })
+
+  it('標籤不存在或已是該狀態時回傳原檔案', () => {
+    const { file, canvasId, rootId } = setup()
+    expect(setNodeTag(file, canvasId, rootId, 'x', true)).toBe(file)
+    const tagged = addTagByName(file, canvasId, rootId, '待辦', RED)
+    const id = findTagByName(tagged, '待辦')!.id
+    expect(setNodeTag(tagged, canvasId, rootId, id, true)).toBe(tagged)
+  })
+})
+
+describe('renameTag', () => {
+  it('改名後所有節點顯示新名稱', () => {
+    const { file, canvasId, rootId } = setup()
+    const tagged = addTagByName(file, canvasId, rootId, '待辦', RED)
+    const id = findTagByName(tagged, '待辦')!.id
+    const next = renameTag(tagged, id, 'TODO', 500)
+    expect(tagsOf(next)[id]).toMatchObject({ name: 'TODO', updatedAt: 500 })
+  })
+
+  it('只改大小寫時照樣改名', () => {
+    const { file, canvasId, rootId } = setup()
+    const tagged = addTagByName(file, canvasId, rootId, 'todo', RED)
+    const id = findTagByName(tagged, 'todo')!.id
+    expect(tagsOf(renameTag(tagged, id, 'Todo'))[id].name).toBe('Todo')
+  })
+
+  it('新名稱已存在時合併：跨畫布的節點改貼該標籤，同一節點不重複', () => {
+    const { file, canvasId, rootId, childId, secondId, secondRoot } = setup()
+    let f = addTagByName(file, canvasId, rootId, '待辦', RED)
+    f = addTagByName(f, canvasId, rootId, 'TODO', BLUE)
+    f = addTagByName(f, canvasId, childId, '待辦', RED)
+    f = addTagByName(f, secondId, secondRoot, '待辦', RED)
+    const from = findTagByName(f, '待辦')!.id
+    const to = findTagByName(f, 'TODO')!.id
+    const next = renameTag(f, from, 'todo', 600)
+    expect(Object.keys(tagsOf(next))).toEqual([to])
+    expect(tagsOf(next)[to].color).toBe(BLUE)
+    expect(nodeTags(next, canvasId, rootId)).toEqual([to])
+    expect(nodeTags(next, canvasId, childId)).toEqual([to])
+    expect(nodeTags(next, secondId, secondRoot)).toEqual([to])
+  })
+
+  it('名稱不正確或相同時回傳原檔案', () => {
+    const { file, canvasId, rootId } = setup()
+    const tagged = addTagByName(file, canvasId, rootId, '待辦', RED)
+    const id = findTagByName(tagged, '待辦')!.id
+    expect(renameTag(tagged, id, '待 辦')).toBe(tagged)
+    expect(renameTag(tagged, id, '待辦')).toBe(tagged)
+  })
+})
+
+describe('recolorTag', () => {
+  it('改顏色；顏色不正確或相同時回傳原檔案', () => {
+    const { file, canvasId, rootId } = setup()
+    const tagged = addTagByName(file, canvasId, rootId, '待辦', RED)
+    const id = findTagByName(tagged, '待辦')!.id
+    expect(tagsOf(recolorTag(tagged, id, BLUE, 700))[id]).toMatchObject({ color: BLUE, updatedAt: 700 })
+    expect(recolorTag(tagged, id, 'nope')).toBe(tagged)
+    expect(recolorTag(tagged, id, RED)).toBe(tagged)
+  })
+})
+
+describe('deleteTag', () => {
+  it('從清單移除，所有畫布的節點一併撕下；沒有標籤時省略清單', () => {
+    const { file, canvasId, rootId, secondId, secondRoot } = setup()
+    let f = addTagByName(file, canvasId, rootId, '待辦', RED)
+    f = addTagByName(f, secondId, secondRoot, '待辦', RED)
+    const id = findTagByName(f, '待辦')!.id
+    const next = deleteTag(f, id, 800)
+    expect(next.tags).toBeUndefined()
+    expect(nodeTags(next, canvasId, rootId)).toBeUndefined()
+    expect(nodeTags(next, secondId, secondRoot)).toBeUndefined()
+    expect(next.canvases[1].updatedAt).toBe(800)
+  })
+
+  it('沒有使用的畫布維持原樣', () => {
+    const { file, canvasId, rootId } = setup()
+    const f = addTagByName(file, canvasId, rootId, '待辦', RED)
+    const next = deleteTag(f, findTagByName(f, '待辦')!.id)
+    expect(next.canvases[1]).toBe(f.canvases[1])
+  })
+})
+
+describe('nextTagColor 與 sortedTags', () => {
+  it('依序使用顏色，用完從頭開始', () => {
+    const { file, canvasId, rootId } = setup()
+    const colors = [RED, BLUE]
+    expect(nextTagColor(file, colors)).toBe(RED)
+    let f = addTagByName(file, canvasId, rootId, 'b', nextTagColor(file, colors))
+    expect(nextTagColor(f, colors)).toBe(BLUE)
+    f = addTagByName(f, canvasId, rootId, 'a', nextTagColor(f, colors))
+    expect(nextTagColor(f, colors)).toBe(RED)
+    expect(sortedTags(f).map((t) => t.name)).toEqual(['a', 'b'])
+  })
+})

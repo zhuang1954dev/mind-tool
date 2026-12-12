@@ -491,6 +491,56 @@ describe('editorStore', () => {
     })
   })
 
+  describe('標籤', () => {
+    const tagsOfNode = (store: ReturnType<typeof setup>['store'], id: string) => file(store).nodes[id].tags ?? []
+
+    it('加入、撕下各算一步，可以復原', () => {
+      const { store, a } = setup()
+      store.addTag(a, '待辦', '#e53e3e')
+      const id = tagsOfNode(store, a)[0]
+      expect(currentFile(store.getState()).tags?.[id].name).toBe('待辦')
+      store.setNodeTag(a, id, false)
+      expect(tagsOfNode(store, a)).toEqual([])
+      store.undo()
+      expect(tagsOfNode(store, a)).toEqual([id])
+      store.undo()
+      expect(currentFile(store.getState()).tags).toBeUndefined()
+    })
+
+    it('改名合併一步完成，復原後恢復兩個標籤', () => {
+      const { store, a, b } = setup()
+      store.addTag(a, '待辦', '#e53e3e')
+      store.addTag(b, 'TODO', '#3182ce')
+      const from = tagsOfNode(store, a)[0]
+      const to = tagsOfNode(store, b)[0]
+      store.renameTag(from, 'todo')
+      expect(tagsOfNode(store, a)).toEqual([to])
+      expect(Object.keys(currentFile(store.getState()).tags ?? {})).toEqual([to])
+      store.undo()
+      expect(tagsOfNode(store, a)).toEqual([from])
+    })
+
+    it('刪除後節點撕下標籤，復原時一起恢復；保留選取', () => {
+      const { store, a } = setup()
+      store.addTag(a, '待辦', '#e53e3e')
+      const id = tagsOfNode(store, a)[0]
+      store.select(a)
+      store.recolorTag(id, '#3182ce')
+      store.deleteTag(id)
+      expect(tagsOfNode(store, a)).toEqual([])
+      expect(store.getState().selectedId).toBe(a)
+      store.undo()
+      expect(tagsOfNode(store, a)).toEqual([id])
+      expect(currentFile(store.getState()).tags?.[id].color).toBe('#3182ce')
+    })
+
+    it('沒有改變時不新增紀錄', () => {
+      const { store, a } = setup()
+      store.addTag(a, '待 辦', '#e53e3e')
+      expect(store.getState().history.past).toHaveLength(0)
+    })
+  })
+
   describe('畫布', () => {
     const state = (store: ReturnType<typeof setup>['store']) => store.getState()
     const canvases = (store: ReturnType<typeof setup>['store']) => currentFile(state(store)).canvases
