@@ -1,4 +1,4 @@
-import type { Canvas, MindFile, MindNode, Relation } from './model'
+import type { Canvas, MindFile, MindNode, Relation, Tag } from './model'
 import { relationsOf, removeDanglingRelations } from './relations'
 
 type Nodes = Record<string, MindNode>
@@ -135,6 +135,25 @@ function mergeRelations(base: Canvas | undefined, local: Canvas, remote: Canvas)
 }
 
 /**
+ * 標籤清單一個一個比對：兩邊都有時只有一邊改過取那邊、都改過取較晚者（改名、改顏色）；
+ * 只有一邊有時，上次同步時沒有就是新增（保留），有就是另一邊刪除（合併後仍有節點使用才保留）
+ */
+function mergeTags(base: MindFile | undefined, local: MindFile, remote: MindFile, canvases: Canvas[]): Record<string, Tag> {
+  const baseTags = base?.tags ?? {}
+  const localTags = local.tags ?? {}
+  const remoteTags = remote.tags ?? {}
+  const used = new Set(canvases.flatMap((canvas) => Object.values(canvas.nodes).flatMap((node) => node.tags ?? [])))
+  const result: Record<string, Tag> = {}
+  for (const id of new Set([...Object.keys(localTags), ...Object.keys(remoteTags)])) {
+    const l = localTags[id]
+    const r = remoteTags[id]
+    if (l && r) result[id] = pickNode(l, r, baseTags[id])
+    else if (!baseTags[id] || used.has(id)) result[id] = l ?? r
+  }
+  return result
+}
+
+/**
  * 合併本機與雲端的檔案：兩邊都有的畫布逐一合併；只有一邊有的畫布，
  * 上次同步時沒有就是新增（保留），有就是另一邊刪除（這邊改過才保留）。
  * 順序依本機，雲端新增的畫布補在後面
@@ -156,13 +175,18 @@ export function mergeFile(base: MindFile | undefined, local: MindFile, remote: M
   }
   for (const canvas of remote.canvases) if (!localIds.has(canvas.id)) keepOneSide(canvas)
 
-  return {
+  const mergedCanvases = canvases.length > 0 ? canvases : local.canvases
+  const merged: MindFile = {
     ...local,
     title: pickField(local, remote, base, (file) => file.title),
-    canvases: canvases.length > 0 ? canvases : local.canvases,
+    canvases: mergedCanvases,
     createdAt: Math.min(local.createdAt, remote.createdAt),
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
   }
+  delete merged.tags
+  const tags = mergeTags(base, local, remote, mergedCanvases)
+  if (Object.keys(tags).length > 0) merged.tags = tags
+  return merged
 }
 
 /** 依鍵排序後序列化，忽略 undefined 欄位與鍵的順序 */

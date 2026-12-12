@@ -3,14 +3,15 @@ import type { MindFile } from '../core/model'
 import { fileWithinLimit } from '../core/nodeLimit'
 import { sanitizeStyle } from '../core/nodeStyle'
 import { relationsOf, sanitizeRelation } from '../core/relations'
+import { sanitizeTags } from '../core/tags'
 import { isMindFile } from '../export/jsonFile'
 import type { MindStorage, SyncStorage } from '../storage/storage'
 import type { RemoteChange, RemoteStore } from './remote'
 
-/** 驗證雲端檔案結構與節點上限，並只保留合法的節點樣式與關聯線樣式；不符時回傳 undefined */
+/** 驗證雲端檔案結構與節點上限，並只保留合法的節點樣式、關聯線樣式與標籤顏色；不符時回傳 undefined */
 const readRemoteFile = (value: unknown): MindFile | undefined =>
   isMindFile(value) && fileWithinLimit(value)
-    ? {
+    ? sanitizeTags({
         ...value,
         canvases: value.canvases.map((canvas) => ({
           ...canvas,
@@ -21,7 +22,7 @@ const readRemoteFile = (value: unknown): MindFile | undefined =>
             relations: Object.fromEntries(Object.entries(relationsOf(canvas)).map(([id, r]) => [id, sanitizeRelation(r)])),
           }),
         })),
-      }
+      })
     : undefined
 
 /** 同步模組操作目前開啟檔案所需的介面（由 FileSession 提供） */

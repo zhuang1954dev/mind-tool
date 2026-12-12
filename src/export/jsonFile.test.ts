@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { setNote } from '../core/note'
 import { addCanvas, addChild, createFile, replaceCanvas, updateContent } from '../core/operations'
 import { addRelation, relationsOf, updateRelation } from '../core/relations'
+import { DEFAULT_TAG_COLOR } from '../core/tags'
 import { exportFileName } from './fileName'
 import { blobToDataUrl, buildExport, dataUrlToBlob, imageAssetIds, parseExport, prepareImport } from './jsonFile'
 
@@ -255,5 +256,42 @@ describe('JSON 備註', () => {
       { type: 'image', assetId: assetOf('n'), width: 40, height: 20 },
     ])
     expect(Object.values(relationsOf(newFirst))[0].note).toEqual([{ type: 'image', assetId: assetOf('r'), width: 40, height: 20 }])
+  })
+})
+
+describe('JSON 標籤', () => {
+  const tagged = () => {
+    const file = sampleFile()
+    const canvas = file.canvases[0]
+    const nodes = { ...canvas.nodes, [canvas.rootId]: { ...canvas.nodes[canvas.rootId], tags: ['t1'] } }
+    return {
+      ...replaceCanvas(file, { ...canvas, nodes }),
+      tags: { t1: { id: 't1', name: '待辦', color: '#e53e3e', updatedAt: 100 } },
+    }
+  }
+
+  it('匯出再匯入保留標籤清單與節點標籤', async () => {
+    const data = await buildExport(tagged(), async () => undefined, 500)
+    const parsed = parseExport(JSON.stringify(data))!
+    expect(parsed.file.tags).toEqual(tagged().tags)
+    let n = 0
+    const imported = prepareImport(parsed, () => `id${n++}`, 600).file
+    expect(imported.tags).toEqual(tagged().tags)
+    expect(imported.canvases[0].nodes[imported.canvases[0].rootId].tags).toEqual(['t1'])
+  })
+
+  it('標籤 ID 是程式保留名稱、名稱不合法或節點標籤不是字串時視為格式不正確', async () => {
+    const data = await buildExport(tagged(), async () => undefined, 500)
+    const json = JSON.stringify(data)
+    expect(parseExport(json.replace('"t1":{"id":"t1"', '"__proto__":{"id":"__proto__"'))).toBeNull()
+    expect(parseExport(json.replace('"name":"待辦"', '"name":"有 空白"'))).toBeNull()
+    expect(parseExport(json.replace('"tags":["t1"]', '"tags":[1]'))).toBeNull()
+    expect(parseExport(json.replace('"tags":["t1"]', '"tags":["constructor"]'))).toBeNull()
+  })
+
+  it('匯入時不正確的標籤顏色改回預設', async () => {
+    const data = await buildExport(tagged(), async () => undefined, 500)
+    const parsed = parseExport(JSON.stringify(data).replace('"color":"#e53e3e"', '"color":"abc"'))!
+    expect(prepareImport(parsed, () => 'x', 600).file.tags?.t1.color).toBe(DEFAULT_TAG_COLOR)
   })
 })

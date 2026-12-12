@@ -140,3 +140,19 @@ describe('套用 Markdown 時的備註', () => {
     expect('note' in cleared.nodes[a]).toBe(false)
   })
 })
+
+describe('標籤', () => {
+  it('標籤以新節點樹為準：加上、移除都算變化，相同時回傳原畫布', () => {
+    const { file: canvas, a } = sample()
+    const ids: Record<string, string> = { 待辦: 't1' }
+    const idOf = (name: string) => ids[name]
+    const tree = extractTree(canvas, canvas.rootId)!
+    expect(replaceTree(canvas, tree, 200, idOf)).toBe(canvas)
+    tree.children[0].tags = [{ name: '待辦' }]
+    const tagged = replaceTree(canvas, tree, 200, idOf)
+    expect(tagged.nodes[a].tags).toEqual(['t1'])
+    expect(tagged.nodes[a].style).toEqual(canvas.nodes[a].style)
+    const back = extractTree(canvas, canvas.rootId)!
+    expect(replaceTree(tagged, back, 300, idOf).nodes[a].tags).toBeUndefined()
+  })
+})

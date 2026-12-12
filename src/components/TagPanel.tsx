@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
 import { isLightColor } from '../core/color'
 import type { Tag } from '../core/model'
-import { MAX_NODE_TAGS, MAX_TAG_NAME_LENGTH, nextTagColor, nodeTags, normalizeTagName, sortedTags } from '../core/tags'
+import { MAX_NODE_TAGS, MAX_TAG_NAME_LENGTH, newTagColors, nextTagColor, nodeTags, normalizeTagName, sortedTags } from '../core/tags'
 import type { EditorStore } from '../store/editorStore'
 import { currentCanvas, currentFile } from '../store/editorStore'
 import { useEditorState } from '../store/useEditor'
@@ -18,9 +18,6 @@ interface Props {
   onClose: () => void
   onCoverChange: (height: number) => void
 }
-
-/** 新標籤依序使用深色色票的第 2～7 色 */
-const NEW_TAG_COLOR_RANGE = [1, 7] as const
 
 const chipStyle = (tag: Tag) => ({ background: tag.color, color: isLightColor(tag.color) ? '#1a202c' : '#ffffff' })
 const chipClass = 'inline-flex items-center rounded-full px-2 text-13 leading-6 mobile:leading-8'
@@ -49,8 +46,7 @@ export function TagPanel({ store, onClose, onCoverChange }: Props) {
 
   const add = (name: string) => {
     if (!node || !normalizeTagName(name)) return
-    const colors = palette.dark.slice(...NEW_TAG_COLOR_RANGE)
-    store.addTag(node.id, name, nextTagColor(currentFile(store.getState()), colors))
+    store.addTag(node.id, name, nextTagColor(currentFile(store.getState()), newTagColors(palette)))
   }
 
   /** 輸入空白視為加入：空白前的每一段各加入一個標籤，最後一段留在輸入框 */

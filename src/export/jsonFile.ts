@@ -3,6 +3,7 @@ import { remapCanvasLinks } from '../core/linkSyntax'
 import type { Canvas, MindFile, MindNode, Relation, Segment } from '../core/model'
 import { sanitizeStyle } from '../core/nodeStyle'
 import { isRelation, relationsOf, sanitizeRelation } from '../core/relations'
+import { normalizeTagName, sanitizeTags } from '../core/tags'
 
 export const EXPORT_FORMAT = 'sprout'
 export const EXPORT_VERSION = 2
@@ -75,7 +76,26 @@ function isNode(id: string, value: unknown): value is MindNode {
     typeof value.collapsed === 'boolean' &&
     isObject(value.style) &&
     isNoteField(value.note) &&
+    (value.tags === undefined || (Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string' && isSafeId(tag)))) &&
     typeof value.updatedAt === 'number'
+  )
+}
+
+/** 標籤清單：ID 不是程式保留名稱、與鍵相同，名稱合法；顏色只檢查是字串（不正確的由 sanitizeTags 改回預設） */
+function isTagList(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isObject(value) &&
+      Object.entries(value).every(
+        ([id, tag]) =>
+          isSafeId(id) &&
+          isObject(tag) &&
+          tag.id === id &&
+          typeof tag.name === 'string' &&
+          normalizeTagName(tag.name) === tag.name &&
+          typeof tag.color === 'string' &&
+          typeof tag.updatedAt === 'number',
+      ))
   )
 }
 
@@ -122,6 +142,7 @@ export function isMindFile(value: unknown): value is MindFile {
     typeof value.createdAt === 'number' &&
     typeof value.updatedAt === 'number' &&
     value.canvases.every(isCanvas) &&
+    isTagList(value.tags) &&
     new Set(ids).size === ids.length
   )
 }
@@ -204,7 +225,7 @@ export function prepareImport(data: ExportedFile, createId: () => string, now: n
     assets: assetIds,
   }
   const canvases = data.file.canvases.map((canvas) => renewCanvas(canvas, ids, createId))
-  return { file: { ...data.file, id: createId(), canvases, updatedAt: now }, assets }
+  return { file: sanitizeTags({ ...data.file, id: createId(), canvases, updatedAt: now }), assets }
 }
 
 export function dataUrlToBlob(dataUrl: string): Blob {

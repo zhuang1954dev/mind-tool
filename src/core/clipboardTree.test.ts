@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClipNode, ClipPayload } from './clipboardTree'
-import { decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineTrees } from './clipboardTree'
+import { collectTags, decodePayload, encodePayload, extractRelations, extractTree, insertTrees, outlineTrees } from './clipboardTree'
 import { addRelation, relationsOf, updateRelation } from './relations'
 import type { Canvas, Segment } from './model'
 import { setNote } from './note'
@@ -238,5 +238,50 @@ describe('備註隨分支複製', () => {
   it('備註格式不符時不視為本工具內容', () => {
     const bad = { app: 'sprout', version: 1, kind: 'nodes', fileId: 'f', trees: [{ ...leaf([text('x')]), note: 'x' }] }
     expect(decodePayload(JSON.stringify(bad))).toBeNull()
+  })
+})
+
+describe('分支的標籤', () => {
+  const tags = {
+    t1: { id: 't1', name: '待辦', color: '#e53e3e', updatedAt: T0 },
+    t2: { id: 't2', name: '前端', color: '#3182ce', updatedAt: T0 },
+  }
+
+  it('複製時帶入名稱與顏色（依加入順序），清單中已不存在的略過', () => {
+    const { file, a, b } = sample()
+    const tagged: Canvas = {
+      ...file,
+      nodes: { ...file.nodes, [a]: { ...file.nodes[a], tags: ['t2', 'gone', 't1'] }, [b]: { ...file.nodes[b], tags: ['t1'] } },
+    }
+    const tree = extractTree(tagged, a, tags)!
+    expect(tree.tags).toEqual([
+      { name: '前端', color: '#3182ce' },
+      { name: '待辦', color: '#e53e3e' },
+    ])
+    expect(tree.children[0].tags).toEqual([{ name: '待辦', color: '#e53e3e' }])
+    expect(extractTree(file, a, tags)!.tags).toBeUndefined()
+    expect(collectTags([tree]).map((tag) => tag.name)).toEqual(['前端', '待辦', '待辦'])
+  })
+
+  it('貼上時依名稱轉為 ID，對應不到的略過', () => {
+    const { file } = sample()
+    const ids: Record<string, string> = { 待辦: 'x1' }
+    const { canvas, ids: added } = insertTrees(
+      file,
+      file.rootId,
+      [{ ...leaf([text('新')]), tags: [{ name: '待辦' }, { name: '沒有' }] }],
+      T1,
+      [],
+      (name) => ids[name],
+    )
+    expect(canvas.nodes[added[0]].tags).toEqual(['x1'])
+  })
+
+  it('剪貼簿格式保留標籤；標籤格式不符時整個不接受', () => {
+    const tree = { ...leaf([text('a')]), tags: [{ name: '待辦', color: '#e53e3e' }] }
+    const payload: ClipPayload = { kind: 'nodes', fileId: 'f', trees: [tree] }
+    expect(decodePayload(encodePayload(payload))).toEqual(payload)
+    const broken = { ...payload, trees: [{ ...tree, tags: [{ name: 1 }] }] }
+    expect(decodePayload(JSON.stringify({ app: 'sprout', version: 1, ...broken }))).toBeNull()
   })
 })

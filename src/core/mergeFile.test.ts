@@ -248,3 +248,57 @@ describe('備註合併', () => {
     expect(relationsOf(merged)[r.relationId!].note).toEqual(text('線本機'))
   })
 })
+
+describe('標籤清單合併', () => {
+  const tag = (id: string, name: string, color: string, updatedAt: number) => ({ id, name, color, updatedAt })
+  /** 根節點貼著 t1 的檔案 */
+  function tagged() {
+    const file = createFile('主題', 100)
+    const canvas = file.canvases[0]
+    const nodes = { ...canvas.nodes, [canvas.rootId]: { ...canvas.nodes[canvas.rootId], tags: ['t1'] } }
+    return { ...replaceCanvas(file, { ...canvas, nodes }), tags: { t1: tag('t1', '待辦', '#e53e3e', 100) } } as MindFile
+  }
+  const withTags = (file: MindFile, tags: MindFile['tags'], at = 200): MindFile => ({ ...file, tags, updatedAt: at })
+  const untag = (file: MindFile, at: number): MindFile => {
+    const canvas = file.canvases[0]
+    const root = { ...canvas.nodes[canvas.rootId], updatedAt: at }
+    delete root.tags
+    return replaceCanvas(file, { ...canvas, nodes: { ...canvas.nodes, [root.id]: root }, updatedAt: at })
+  }
+
+  it('兩邊各新增不同的標籤：都保留', () => {
+    const base = tagged()
+    const local = withTags(base, { ...base.tags, t2: tag('t2', '甲', '#3182ce', 200) })
+    const remote = withTags(base, { ...base.tags, t3: tag('t3', '乙', '#38a169', 200) })
+    expect(Object.keys(mergeFile(base, local, remote).tags!).sort()).toEqual(['t1', 't2', 't3'])
+  })
+
+  it('改名、改顏色：只有一邊改過取那邊，都改過取較晚者', () => {
+    const base = tagged()
+    const renamed = withTags(base, { t1: tag('t1', 'TODO', '#e53e3e', 300) })
+    const recolored = withTags(base, { t1: tag('t1', '待辦', '#3182ce', 200) })
+    expect(mergeFile(base, renamed, base).tags!.t1.name).toBe('TODO')
+    expect(mergeFile(base, base, recolored).tags!.t1.color).toBe('#3182ce')
+    expect(mergeFile(base, recolored, renamed).tags!.t1).toEqual(tag('t1', 'TODO', '#e53e3e', 300))
+  })
+
+  it('一邊刪除、另一邊仍在使用：保留標籤', () => {
+    const base = tagged()
+    const deleted = withTags(untag(base, 200), undefined)
+    const remote = { ...base, updatedAt: 300 }
+    expect(mergeFile(base, deleted, remote).tags?.t1).toBeUndefined()
+    const reused = withTags(base, base.tags, 300)
+    const canvas = reused.canvases[0]
+    const root = { ...canvas.nodes[canvas.rootId], updatedAt: 300 }
+    const stillUsed = replaceCanvas(reused, { ...canvas, nodes: { ...canvas.nodes, [root.id]: root }, updatedAt: 300 })
+    const merged = mergeFile(base, deleted, stillUsed)
+    expect(merged.tags?.t1).toEqual(base.tags!.t1)
+    expect(merged.canvases[0].nodes[merged.canvases[0].rootId].tags).toEqual(['t1'])
+  })
+
+  it('兩邊都刪除時清單省略', () => {
+    const base = tagged()
+    const deleted = withTags(untag(base, 200), undefined)
+    expect(mergeFile(base, deleted, deleted).tags).toBeUndefined()
+  })
+})

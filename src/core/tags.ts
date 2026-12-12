@@ -1,9 +1,25 @@
 import { isColor } from './color'
 import { createId } from './id'
 import type { Canvas, MindFile, MindNode, Tag } from './model'
+import type { Palette } from './palette'
+import { DEFAULT_PALETTE } from './palette'
 
 export const MAX_TAG_NAME_LENGTH = 20
 export const MAX_NODE_TAGS = 10
+
+/** 標籤顏色不正確時改用的顏色：預設深色色票的第 2 色 */
+export const DEFAULT_TAG_COLOR = DEFAULT_PALETTE.dark[1]
+
+/** 複製的分支或 Markdown 中的標籤：以名稱表示，Markdown 沒有顏色 */
+export interface ClipTag {
+  name: string
+  color?: string
+}
+
+/** 新標籤依序使用深色色票的第 2～7 色 */
+export function newTagColors(palette: Palette): string[] {
+  return palette.dark.slice(1, 7)
+}
 
 export function tagsOf(file: MindFile): Record<string, Tag> {
   return file.tags ?? {}
@@ -30,6 +46,63 @@ export function nextTagColor(file: MindFile, colors: readonly string[]): string 
 /** 節點貼著的標籤（依加入順序）；清單中已不存在的略過 */
 export function nodeTags(all: Record<string, Tag> | undefined, node: MindNode): Tag[] {
   return (node.tags ?? []).flatMap((id) => (all?.[id] ? [all[id]] : []))
+}
+
+/** 節點的標籤改以名稱與顏色表示（複製用） */
+export function clipTagsOf(all: Record<string, Tag> | undefined, node: MindNode): ClipTag[] {
+  return nodeTags(all, node).map(({ name, color }) => ({ name, color }))
+}
+
+/**
+ * 依名稱（不分大小寫）對應到檔案的標籤：已存在時沿用（含顏色），沒有就新增；
+ * 新增的顏色用 ClipTag 的顏色，沒有或不正確時依序使用 colors。名稱不正確的略過。
+ * 回傳新檔案與「名稱 → 標籤 ID」的查詢
+ */
+export function resolveTags(
+  file: MindFile,
+  clips: ClipTag[],
+  colors: readonly string[],
+  now: number = Date.now(),
+): { file: MindFile; idOf: (name: string) => string | undefined } {
+  const tags = { ...tagsOf(file) }
+  const byName = new Map(Object.values(tags).map((tag) => [tag.name.toLocaleLowerCase(), tag.id]))
+  let added = false
+  for (const clip of clips) {
+    const name = normalizeTagName(clip.name)
+    if (!name || byName.has(name.toLocaleLowerCase())) continue
+    const color = clip.color && isColor(clip.color) ? clip.color : colors[Object.keys(tags).length % colors.length]
+    const tag: Tag = { id: createId(), name, color, updatedAt: now }
+    tags[tag.id] = tag
+    byName.set(name.toLocaleLowerCase(), tag.id)
+    added = true
+  }
+  const idOf = (name: string) => {
+    const normalized = normalizeTagName(name)
+    return normalized ? byName.get(normalized.toLocaleLowerCase()) : undefined
+  }
+  return { file: added ? withTags(file, tags, now) : file, idOf }
+}
+
+/** ClipTag 轉為標籤 ID：不重複、最多 10 個，對應不到的略過 */
+export function clipTagIds(clips: ClipTag[] | undefined, idOf: (name: string) => string | undefined): string[] {
+  const ids = new Set<string>()
+  for (const clip of clips ?? []) {
+    const id = idOf(clip.name)
+    if (id && ids.size < MAX_NODE_TAGS) ids.add(id)
+  }
+  return [...ids]
+}
+
+/** 不正確的標籤顏色改為 DEFAULT_TAG_COLOR；都正確時回傳原檔案 */
+export function sanitizeTags(file: MindFile): MindFile {
+  const tags = tagsOf(file)
+  if (Object.values(tags).every((tag) => isColor(tag.color))) return file
+  return {
+    ...file,
+    tags: Object.fromEntries(
+      Object.entries(tags).map(([id, tag]) => [id, isColor(tag.color) ? tag : { ...tag, color: DEFAULT_TAG_COLOR }]),
+    ),
+  }
 }
 
 /** 依名稱排序的標籤清單 */
